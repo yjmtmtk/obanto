@@ -1,6 +1,7 @@
 import { createHash, createPublicKey, createVerify } from "node:crypto";
 import { CONFIRM, NOTIFY, PERSON } from "./assets.gen.ts";
 import { ObantoError, fail, failTo } from "./errors.ts";
+import { rolesOf } from "./actors.ts";
 import { newSecret, same, sha256 } from "./ids.ts";
 import { opOf } from "./changes.ts";
 import { heard, lasting, type Messages, spoken, type Voice, voice } from "./messages.ts";
@@ -265,7 +266,9 @@ export async function handlePerson(workspace: Workspace, request: Request, url: 
       if (lost) workspace.people.recovered(secret);
       return { ...done, ...(workspace.people.member(actor.id) && workspace.people.passkeysOf(actor.id, url.hostname) === 1 ? { another: challenge(workspace, "another") } : {}) };
     }
-    return { name: actor.name, workspace: workspace.blueprint.name, user: digest(`${url.hostname}:${actor.id}`).toString("base64url"), challenge: challenge(workspace, `join:${actor.id}`) };
+    const { people } = workspace;
+    const why = people.passkeysOf(actor.id, url.hostname) ? "more" : rolesOf(people.member(actor.id) ?? actor).includes("owner") ? "owner" : "member";
+    return { name: actor.name, why, workspace: workspace.blueprint.name, user: digest(`${url.hostname}:${actor.id}`).toString("base64url"), challenge: challenge(workspace, `join:${actor.id}`) };
   }
 
   async function decide(id: string) {

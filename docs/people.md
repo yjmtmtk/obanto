@@ -14,6 +14,16 @@ There is no screen for this. Say it to your AI, and approve on your device.
 | "Mr. Sato has left" | All devices and keys of Mr. Sato stop at once. The history stays |
 | "I lost my old phone" | That device stops. See [When a device is lost](pages.md#when-a-device-is-lost) |
 
+## Who registers a device, and what for
+
+| Who | When | What for |
+|---|---|---|
+| The owner | Right after `obanto deploy` | The AI asks there before it invites people, makes keys, erases records for good or gives itself more rights. No AI can say yes itself |
+| Everyone who is invited | With the link they get | To sign in as themselves, connect an AI of their own, answer what waits for them, and get notices. The journal then says who did what |
+| Whoever only visits a public site or sends its form | Never | |
+
+A phone is best, since it is always at hand and gets the notices. A computer with a screen lock works too, and so does [any device like that](pages.md#which-devices-work). It is one person's device: the owner does not register the phones of the others, each does it with their own link.
+
 ## The first person
 
 The owner exists as soon as the workspace is made. `obanto init` and `obanto deploy` print a link. Open it on your device and register. It works once, within 3 days. After that, `obanto invite owner --owner` in the folder of a workspace on this computer makes another, or open `/join` and enter the owner's key.

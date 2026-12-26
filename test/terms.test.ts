@@ -248,7 +248,7 @@ test("somebody can be invited and register a device before the first day, and ge
   assert.equal((await post("/api/find", { collection: "orders" }, key)).status, 403);
   const phone = device(site);
   const asked = await post("/join", { key });
-  assert.equal(asked.body.name, "Ann");
+  assert.deepEqual([asked.body.name, asked.body.why], ["Ann", "member"]);
   const done = await post("/join", { key, passkey: phone.create(String(asked.body.challenge)) });
   assert.deepEqual([done.status, done.body.another], [200, undefined], JSON.stringify(done.body));
   const enter = async () => post("/notify", { enter: true, passkey: phone.get(String((await post("/notify", {})).body.enter)) });

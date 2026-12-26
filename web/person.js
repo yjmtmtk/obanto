@@ -103,7 +103,8 @@ async function join() {
     }
     const wrong = h("div", {});
     const button = h("button.go", { onclick: register }, t("joinButton"));
-    show(h("p.workspace", {}, who.workspace), h("h1", {}, t("joinFor", { name: who.name })), h("p", {}, t(usable === false ? "joinNoSensor" : "joinNotYet")), h("div.foot", {}, wrong, h("div.row", {}, button)));
+    show(h("p.workspace", {}, who.workspace), h("h1", {}, t("joinFor", { name: who.name })),
+      h("p", {}, t({ owner: "joinWhyOwner", member: "joinWhyMember", more: "joinWhyMore" }[who.why], { name: who.name })), h("p", {}, t(usable === false ? "joinNoSensor" : "joinNotYet")), h("div.foot", {}, wrong, h("div.row", {}, button)));
     if (go) await register();
     async function register() {
       const started = Date.now();

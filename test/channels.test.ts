@@ -81,8 +81,10 @@ test("approval: only the person with a registered device decides, once, the requ
   assert.equal((await post("/mcp", { jsonrpc: "2.0", id: 1, method: "ping" }, invite)).status, 403);
   assert.equal((await post("/join", { key: keys.banto })).status, 403, "an AI's key cannot register a device");
   const who = (await post("/join", { key: invite })).body;
+  assert.equal(who.why, "owner");
   assert.equal((await post("/join", { key: invite, passkey: phone.create(who.challenge) })).status, 200);
   assert.equal((await post("/join", { key: invite })).status, 401, "an invitation works once");
+  assert.equal((await post("/join", { key: keys.owner })).body.why, "more", "the page says what another device is for");
 
   const ask = async () => (await post("/api/save_member", { id: `m${randomBytes(3).toString("hex")}`, role: "staff", reason: "増員" }, keys.banto)).body;
   const { url, change: id } = await ask();

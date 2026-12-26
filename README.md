@@ -100,7 +100,7 @@ They are made outside, with whatever your AI finds best, and use the workspace o
 obanto deploy
 ```
 
-Run it in the folder of a workspace. It signs you in to Cloudflare, makes the Worker and the place for files, copies everything the workspace already has, and shows a link for registering your phone. After that, Claude Code in this folder works with the workspace online. So do the commands you type in it; `--here` reaches the copy that stayed on the computer.
+Run it in the folder of a workspace. It signs you in to Cloudflare, makes the Worker and the place for files, copies everything the workspace already has, and shows a link. **The owner opens it on their own phone and registers it**, so that weighty things, such as inviting people, making keys, erasing for good or giving the AI more rights, wait for a yes that no AI can give. Everybody else is invited afterwards and registers a device of their own ([who, and what for](docs/people.md#who-registers-a-device-and-what-for)). After that, Claude Code in this folder works with the workspace online. So do the commands you type in it; `--here` reaches the copy that stayed on the computer.
 
 - `--name` chooses the name of the Worker. A Worker that already has this name is never replaced.
 - `--temporary` tries it without an account. The workspace goes away after an hour unless you keep it.

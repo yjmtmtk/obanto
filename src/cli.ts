@@ -143,7 +143,7 @@ async function init({ rest, flags }: Call) {
   All commands        ${OBANTO} help
 
 There is no admin screen. Ask the AI you connect.
-Once a device is registered, you answer the AI's confirmations by unlocking it. Only what you asked to confirm, and what cannot be undone, needs that. The link works once, within 3 days.
+The owner registers a device of their own, so that the AI's confirmations reach them, which no AI can answer itself. Unlocking it is the answer. Only what you asked to confirm, what cannot be undone, and more rights for the AI need that. The link works once, within 3 days.
 The keys of the owner and banto are in .obanto/keys.json (git ignores it).`);
 }
 
@@ -198,7 +198,9 @@ ${out.keys ? `
   Connect an AI       ${out.url}/mcp (claude.ai, ChatGPT and others take this as a connector)${told ? `
   Claude Code         claude, in this folder. .mcp.json now points to the workspace online` : ""}
 
-Register your phone first. The link works once, within 3 days, and then unlocking the phone is all you need.
+Next, the owner opens the first link on their own phone (a computer with a screen lock works too) and registers it. It works once, within 3 days.
+What for: from then on the AI asks there before it invites people, makes keys, erases records for good or gives itself more rights, and only a person can say yes. Unlocking the phone is all it takes.
+Others come later. Ask the AI to invite them, and each registers a device of their own: to sign in as themselves, connect their own AI, answer what waits for them and get notices. Whoever only visits a public site registers nothing.
 The keys are in .obanto/${temporary ? "cloudflare-trial" : "cloudflare"}/place.json, in case you lose the device.` : ""}${out.moved ? `
 Everything in the workspace on this computer was copied. From now on use the one online: changes in one do not reach the other.` : ""}${out.files ? "" : `
 Files cannot be sent yet. ${temporary ? "A workspace without an account has no place for them." : "Turn on R2 in the Cloudflare dashboard, or set up another store (docs/files.md), and run obanto deploy again."}`}${lost.length ? `
