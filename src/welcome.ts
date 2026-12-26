@@ -29,7 +29,7 @@ export function forAi(name: string, origin: string): string {
   - Claude has a link that opens the filled-in form in a browser: https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent(title).replace(/[()*'!]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}&connectorUrl=${encodeURIComponent(`${origin}/mcp`)}
 - **You run on their computer and can add MCP servers**, such as Claude Code or Codex. Add ${origin}/mcp as a streamable HTTP server and start its sign-in. The person does the rest on the page that opens.
 - **You can run commands.** This needs no page. Use the command line of Obanto, with git and Node.js 22.18 or later: \`git clone https://github.com/yjmtmtk/obanto ~/obanto\`, then \`node ~/obanto/src/cli.ts login ${host} --code obnt_…\`. It keeps the key where only the user of the computer can read it. Without a code, \`--wait\` in its place prints a link for the person.
-- **None of these.** Say so plainly, and name what would work, such as the same AI in a browser or on a computer. Without an AI the person can still answer what waits for them and get notices at ${origin}/notify , once a device is registered. Whoever invited them sends the link for that.
+- **None of these.** Say so plainly, and name what would work, such as the same AI in a browser or on a computer, or another AI.
 
 A program or an app of its own uses REST, with a key or a sign-in that the owner of the workspace sets up: https://github.com/yjmtmtk/obanto/blob/main/docs/rest.md
 

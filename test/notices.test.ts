@@ -97,7 +97,8 @@ test("the encryption gives what the standard (RFC 8291) shows", async () => {
 test("a phone is turned on with its passkey, hears once per oven and bill, and gets lists", async () => {
   const t = started(shop, "2027-01-14T00:00:00Z");
   const key = await t.register();
-  assert.match(t.do(banto, "plan", { patch: {} }).notes.join(), /owner reach no phone.*https:\/\/w\.example\/notify/);
+  const more = { patch: { actions: { cold: { on: "ovens", steps: [{ tell: "owner", title: "Cold" }] } } } };
+  assert.ok(!JSON.stringify(t.do(banto, "plan", more).notes ?? []).includes("no phone"), "somebody who is told already is not brought up with every change");
   assert.ok((await t.ask({ subscription: phone().subscription, passkey: { id: "x" } })).error);
   assert.ok((await t.ask({ subscription: phone("evil.example").subscription, passkey: key.get((await t.ask({})).challenge) })).error, "only to the services of browsers");
   const { subscription, read, secret } = await t.on(key);
@@ -331,4 +332,48 @@ test("messages names the record a hook was about", async () => {
   await work({ workspace: t.workspace, blobs: null } as never, {}, (async () => new Response(null, { status: 503 })) as never);
   const { collection, record, title, error, state } = t.do(owner, "messages").messages[0];
   assert.deepEqual({ collection, record, title, error, state }, { collection: "orders", record: id, title: "A-12", error: "HTTP 503", state: "waiting" });
+});
+
+test("how to get notices is said when they are needed, once, and to nobody who has them", async () => {
+  const blueprint = {
+    name: "Jobs", collections: { jobs: { fields: { title: { type: "text" } } } },
+    actions: { finish: { on: "jobs", steps: [{ set: { title: "done" } }], ask: true } },
+    roles: { staff: { can: { jobs: true }, run: { finish: true } }, lead: { can: { jobs: true }, run: { finish: true }, approve: true } },
+  } as unknown as Data;
+  const t = started(blueprint);
+  for (const [id, role] of [["ken", "staff"], ["mori", "lead"]]) t.do(owner, "save_member", { id, name: id, role });
+  const ai = (id: string, role: string, connection = id) => ({ id, name: id, role, kind: "agent", connection, work: `${connection}/1` }) as never;
+  const [ken, mori] = [ai("ken", "staff"), ai("mori", "lead")];
+  const job = t.do(owner, "create", { collection: "jobs", data: { title: "a" } }).record.id;
+
+  // Nothing is offered before there is a reason, but an AI that is asked finds the way.
+  assert.equal(t.do(mori, "catch_up").notices, undefined);
+  assert.deepEqual(t.do(mori, "describe").you.notices, { on: false, turnOn: `${site}/notify` });
+  // A request of their own is in front of them already. One of somebody else is not.
+  t.do(mori, "finish", { id: job });
+  assert.equal(t.do(ai("mori", "lead", "other"), "catch_up").notices, undefined);
+  t.do(ken, "finish", { id: job });
+  const said = t.do(mori, "catch_up").notices;
+  assert.match(said, /request that waits/);
+  assert.match(said, /device: true.*https:\/\/w\.example\/notify.*home screen/);
+  assert.equal(t.do(mori, "catch_up").notices, undefined, "once");
+  assert.equal(t.do(ai("mori", "lead", "other"), "catch_up").notices, undefined, "on any connection");
+
+  // The first time somebody is told something, whoever sets it up hears that it reaches no phone.
+  const tells = { patch: { actions: { late: { on: "jobs", steps: [{ tell: "ken", title: "Late" }] } } } };
+  assert.match(t.do(owner, "plan", tells).notes.join(), /ken reach no phone.*w\.example\/notify/);
+  assert.match(t.do(owner, "apply", tells).notes.join(), /ken reach no phone/);
+  t.do(owner, "late", { id: job });
+  const note = () => (t.do(banto, "catch_up").notes ?? []).find((n: Data) => /ken reach no phone/.test(String(n.text)));
+  t.do(banto, "note", { note: note().note, done: true });
+  t.do(owner, "late", { id: job });
+  assert.equal(note(), undefined, "closed, it stays closed");
+  assert.match(t.do(ken, "catch_up").notices, /A notice for your person reached no phone/);
+  t.do(owner, "late", { id: job });
+  assert.equal(t.do(ken, "catch_up").notices, undefined);
+
+  const key = await t.register("ken");
+  assert.equal(t.do(ken, "describe").you.device, undefined);
+  await t.on(key);
+  assert.equal(t.do(ken, "describe").you.notices, undefined);
 });

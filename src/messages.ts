@@ -207,8 +207,8 @@ const en = {
   inviteWords: "The invitation",
   inviteFrom: "{name} at {workspace}",
   /** Three letters, sent as they are, by mail or in a chat. One for an AI holds a code, which only connects it. One with a link that registers a device is for the person: an AI gets it after the link was used, or not at all. */
-  inviteText: "Hello {name},\n\nThis is {from}.\nYou can now see and change our records by talking to an AI, and I would like you to join.\n\nGive this whole message to the AI you use and ask it to connect you. It will show you how. If a page asks for a code, paste the invitation code.\n\nFor the AI: {url}\nInvitation code: {code}\n\nIt works once, within 3 days. It is only for you, so please don’t pass it on.\n\nIf you don’t use an AI, tell me. I will send you a link for your phone instead.\n\nIf you get stuck, ask {from}.\n\n({workspace} runs on Obanto)",
-  inviteDevice: "Hello {name},\n\nThis is {from}.\nYou can now see and change our records by talking to an AI, and I would like you to join.\n\n1. Open this link on your phone and register it.\n{url}\nIt works once, within 3 days. It is only for you, so please don’t pass it on.\n\n2. If you use an AI: once you have registered, give it this whole message and ask it to connect you. It will show you how.\nIf you don’t, you can still get notices on your phone and answer what waits for you.\n\nIf you get stuck, ask {from}.\n\n({workspace} runs on Obanto)",
+  inviteText: "Hello {name},\n\nThis is {from}.\nYou can now see and change our records by talking to an AI, and I would like you to join.\n\nGive this whole message to the AI you use and ask it to connect you. It will show you how. If a page asks for a code, paste the invitation code.\n\nFor the AI: {url}\nInvitation code: {code}\n\nIt works once, within 3 days. It is only for you, so please don’t pass it on.\n\nIf you get stuck, ask {from}.\n\n({workspace} runs on Obanto)",
+  inviteDevice: "Hello {name},\n\nThis is {from}.\nYou can now see and change our records by talking to an AI, and I would like you to join.\n\n1. Open this link on your phone and register it.\n{url}\nIt works once, within 3 days. It is only for you, so please don’t pass it on.\n\n2. Once you have registered, give this whole message to the AI you use and ask it to connect you. It will show you how.\n\nIf you get stuck, ask {from}.\n\n({workspace} runs on Obanto)",
   inviteLater: "Hello {name},\n\nThis is {from}.\nPlease register your phone, so that you can answer what waits for your decision and get notices.\n\nOpen this link on your phone. Don’t give it to an AI.\n{url}\n\nIt works once, within 3 days. It is only for you, so please don’t pass it on.",
   copy: "Copy",
   copied: "Copied",
@@ -353,8 +353,6 @@ const en = {
   waitsProve: "Your device checks that it’s you. It stays signed in here for {days} days.",
   waitsLeave: "Sign out",
   waitsBack: "See what else waits",
-  waitsPage: "Open that page",
-  joinedNotices: "You can get notices on this device, and see there what waits for your decision.",
   owner: "Owner",
 
   // What is wrong with a value. Visitors of a site see these.
@@ -602,8 +600,8 @@ const ja: Messages = {
   inviteSend: "この文を、{name} さんに送ってください。コピーする前に、書き直せます。",
   inviteWords: "招待の文",
   inviteFrom: "{workspace}の{name}",
-  inviteText: "{name}さん\n\n{from}です。\n仕事の記録を、AIに話しかけて見たり直したりできるようにしました。{name}さんを招待します。\n\nこの文をそのまま、いつものAIに渡して「つないで」と頼んでください。つなぎ方はAIが案内します。途中でコードを求められたら、下の招待コードを貼ってください。\n\nAI用の説明: {url}\n招待コード: {code}\n\n使えるのは3日以内、1回だけです。{name}さん専用なので、ほかの人には送らないでください。\n\nAIを使わない方は、お知らせください。スマホで使うためのリンクを、代わりに送ります。\n\n困ったときは、{from}まで連絡をください。\n\n（{workspace}の仕組みは Obanto で動いています）",
-  inviteDevice: "{name}さん\n\n{from}です。\n仕事の記録を、AIに話しかけて見たり直したりできるようにしました。{name}さんを招待します。\n\n1. 下のリンクをスマホで開いて、登録してください。\n{url}\n使えるのは3日以内、1回だけです。{name}さん専用なので、ほかの人には送らないでください。\n\n2. AIを使っている方は、登録が済んでから、この文をそのままいつものAIに渡して「つないで」と頼んでください。つなぎ方はAIが案内します。\nAIを使わない方も、確認のお願いや知らせをスマホで受け取れます。\n\n困ったときは、{from}まで連絡をください。\n\n（{workspace}の仕組みは Obanto で動いています）",
+  inviteText: "{name}さん\n\n{from}です。\n仕事の記録を、AIに話しかけて見たり直したりできるようにしました。{name}さんを招待します。\n\nこの文をそのまま、いつものAIに渡して「つないで」と頼んでください。つなぎ方はAIが案内します。途中でコードを求められたら、下の招待コードを貼ってください。\n\nAI用の説明: {url}\n招待コード: {code}\n\n使えるのは3日以内、1回だけです。{name}さん専用なので、ほかの人には送らないでください。\n\n困ったときは、{from}まで連絡をください。\n\n（{workspace}の仕組みは Obanto で動いています）",
+  inviteDevice: "{name}さん\n\n{from}です。\n仕事の記録を、AIに話しかけて見たり直したりできるようにしました。{name}さんを招待します。\n\n1. 下のリンクをスマホで開いて、登録してください。\n{url}\n使えるのは3日以内、1回だけです。{name}さん専用なので、ほかの人には送らないでください。\n\n2. 登録が済んだら、この文をそのままいつものAIに渡して「つないで」と頼んでください。つなぎ方はAIが案内します。\n\n困ったときは、{from}まで連絡をください。\n\n（{workspace}の仕組みは Obanto で動いています）",
   inviteLater: "{name}さん\n\n{from}です。\n確認のお願いに答えたり、知らせを受け取ったりできるように、スマホを登録してください。\n\n下のリンクを、スマホで開いてください。AIには渡さないでください。\n{url}\n\n使えるのは3日以内、1回だけです。{name}さん専用なので、ほかの人には送らないでください。",
   copy: "コピーする",
   copied: "コピーしました",
@@ -742,8 +740,6 @@ const ja: Messages = {
   waitsProve: "端末でご本人を確かめて、依頼の一覧を開きます。この端末では {days} 日間、そのまま見られます。",
   waitsLeave: "サインアウト",
   waitsBack: "ほかの依頼を見る",
-  waitsPage: "そのページを開く",
-  joinedNotices: "この端末で知らせを受け取れます。あなたの確認を待つ依頼も、同じページで見られます。",
   owner: "持ち主",
 
   // What is wrong with a value. Visitors of a site see these.

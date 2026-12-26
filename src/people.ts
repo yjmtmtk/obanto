@@ -323,11 +323,6 @@ export class People {
     return this.db.all("SELECT 1 FROM passkeys WHERE member = ? LIMIT 1", member).length > 0;
   }
 
-  /** Whether this is a person who could not decide anything yet, for want of a device. */
-  lacksDevice(member: string): boolean {
-    return this.db.all("SELECT 1 FROM members WHERE id = ?1 AND kind = 'person' AND NOT EXISTS (SELECT 1 FROM passkeys WHERE member = ?1)", member).length > 0;
-  }
-
   /** Uses up the code of an invitation. It connects one AI, once. Says for whom. */
   spend(hash: string): Actor | null {
     const now = this.home.time().toISOString();

@@ -57,7 +57,7 @@ export function describe(workspace: Workspace, actor: Actor, only?: string) {
   );
   return {
     workspace: { name: bp.name, ...(bp.description ? { description: bp.description } : {}), timezone: bp.timezone ?? "UTC", now: workspace.now() },
-    you: { id: actor.id, name: actor.name, role: actor.role, ...(actor.roles ? { roles: actor.roles } : {}), kind: actor.kind, ...(actor.kind === "agent" && workspace.people.sessionOf(actor.connection) ? { confirmsInChatUntil: workspace.people.sessionOf(actor.connection)!.until } : {}), ...(actor.kind === "agent" && workspace.people.lacksDevice(actor.id) ? { device: false } : {}) },
+    you: { id: actor.id, name: actor.name, role: actor.role, ...(actor.roles ? { roles: actor.roles } : {}), kind: actor.kind, ...(actor.kind === "agent" && workspace.people.sessionOf(actor.connection) ? { confirmsInChatUntil: workspace.people.sessionOf(actor.connection)!.until } : {}), ...(actor.kind === "agent" ? workspace.phones.lacks(actor.id) : {}) },
     collections,
     actions,
     ...(!only && ["owner", "banto"].includes(actor.role) ? Object.fromEntries((["jobs", "when", "inbox", "apps"] as const).filter((k) => Object.keys(bp[k] ?? {}).length).map((k) => [k, bp[k]])) : {}),

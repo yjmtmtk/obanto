@@ -2,7 +2,9 @@
 
 [日本語](ja/people.md)
 
-There is no screen for this. Say it to your AI, and approve on your device.
+Everyone in a workspace works through an AI of their own. That goes for whoever decides too: before saying yes, they ask it what the request means, what it costs and how it was last time.
+
+There is no screen for people and keys. Say it to your AI, and approve on your device.
 
 | Say | What happens |
 |---|---|
@@ -20,9 +22,9 @@ There is no screen for this. Say it to your AI, and approve on your device.
 | Who | When | What for |
 |---|---|---|
 | The owner | Right after `obanto deploy` | The AI asks there before it invites people, makes keys, erases records for good or gives itself more rights. No AI can say yes itself |
-| Whoever decides requests, wants notices, or uses no AI | When it is first needed, or with the invitation | To answer what waits for them, get notices, sign in to apps, and connect further AIs without a code |
-| Whoever only works through their AI | Never, if they like | The code of the invitation connects the AI, which does what their role allows |
-| Whoever only visits a public site or sends its form | Never | |
+| Whoever decides requests, wants notices, uses several AIs, or signs in to an app made outside | When it is first needed, or with the invitation | To answer what waits for them, get notices, sign in to apps, and connect further AIs without a code |
+| Whoever only works through one AI | Never, if they like | The code of the invitation connects the AI, which does what their role allows |
+| Whoever only gets requests, visits a public site or sends its form | Never | |
 
 A phone is best, since it is always at hand and gets the notices. A computer with a screen lock works too, and so does [any device like that](pages.md#which-devices-work). It is one person's device: the owner does not register the phones of the others, each does it with their own link.
 
@@ -38,20 +40,24 @@ First [put it online](../README.md#on-cloudflare). On this computer only, the li
   - **The code connects one AI.** It is what you get unless you say otherwise. The person hands the whole text to their AI, which reads how to connect at `https://your-workspace.example/llms.txt`. An AI may hold the code, because it can never register a device with it, and so never approve anything.
   - **The link registers a device.** You get it when you ask for one ("register their phone too"), and always for an owner, for somebody who has a device already, and for somebody who starts later. It is for the person, not for an AI.
 - **A device can come later.** When something first waits for somebody without one, they tell their AI "register my phone". The owner approves and sends them the link. The AI that asked never sees it.
+- **Notices come when somebody wants them.** Nothing asks for them after registering. When a person says "tell me when the payment comes in", or something did not reach them, their AI shows them once how to get notices on their phone.
 - **With a device, no code is needed any more.** They connect any other AI, in any browser, by confirming on the page that it is them. Without a device, each further AI takes a new code, which they can ask for the same way. A connection ends after 90 days, and the same goes for renewing it.
-- **Not every AI can connect.** Some plans, phone apps and company accounts allow no connectors of one's own. Whoever has such an AI registers a device and gets [what works without one](#people-without-an-ai).
+- **Not every AI can connect.** Some plans, phone apps and company accounts allow no connectors of one's own. Then the same AI in a browser or on a computer may do, or another AI.
 - **The role decides everything**: what they see, what they may change, what they may approve. Somebody who does several things, or belongs to a group such as a committee, has several. Roles are in the blueprint. Ask "what can the front desk do?" before you invite.
 - **Inviting always needs your device**, also while you answer in the conversation. An AI must not let anyone in, itself included.
 - **Someone who starts later can be invited now.** They register their device with the link, and it lets them in from the first day of their role.
 - The workspace needs an owner. The last one cannot be stopped or given another role, or one that ends. A second owner is wise.
 
-## People without an AI
+## People outside
 
-Whoever registered a device can decide requests and get notices without an AI. Both are on one page, `/notify`: what waits for this person, and the notices for this device. Added to the home screen, it is one icon.
+Not everyone the work touches belongs in the workspace.
 
-- They show with the device that it is them. After that they stay signed in there for 30 days, and for a while a press is enough to decide ([how long](blueprint.md#roles-who-may-do-what)).
-- For work done over and over without an AI, such as counting stock or clocking in, have an app made outside. People sign in to it with the same device, and it does what their role allows. See [A page, chart or app for people](rest.md#a-page-chart-or-app-for-people).
-- **One device, one account.** A tablet everybody uses is a member of its own, such as "Shop tablet", with a role that does what is done there. Invite it like a person and open the link on the tablet. The journal then says that the tablet did it. What must have a name, people do on their own phone.
+- **Whoever only gets a request and answers it**, such as a craftsman, needs no account. An AI takes the request out of the workspace, writes to them by mail or in a chat, and enters the answer, with the rights of the person it works for. The AI needs a way to send mail or messages; Obanto has none of its own.
+- **Whoever needs a screen**, such as for counting stock or clocking in, gets a site or an app made outside and connected to the workspace. See [A page, chart or app for people](rest.md#a-page-chart-or-app-for-people).
+
+If such an app [signs people in with the workspace](rest.md#sign-in-for-your-own-app), they are members with a registered device: "invite Mr. Kato to the stock app, with a link for his phone". Before you send the invitation, put the address of the app in place of the step about the AI.
+
+**One device, one account.** A tablet everybody uses is a member of its own, such as "Shop tablet", with a role that does what is done there. Invite it the same way and open the link on the tablet. The journal then says that the tablet did it. What must have a name, people do on their own phone.
 
 ## Someone who builds, but does not own
 

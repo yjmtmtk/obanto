@@ -67,13 +67,15 @@ export class Design {
     this.home = home;
   }
 
+  /** A phone that takes no notices is worth a word when somebody is first told something, not with every change after it. */
   private notesOn(bp: Blueprint) {
     const unset = Object.entries(bp.inbox ?? {}).filter(([, i]) => this.home.post.hasSecret?.(i.secret.slice(1)) === false)
       .map(([name, i]) => `The inbox ${name} refuses everything until the environment variable ${i.secret.slice(1)} is set on the server. The sender's address for it is ${this.home.base}/inbox/${name}`);
-    const told = [...new Set(Object.values(bp.actions ?? {}).flatMap((a) => a.steps.flatMap((s) => namesSaid(s.tell))))];
-    const silent = told.flatMap((to) => {
+    const toldIn = (b: Blueprint) => new Set(Object.values(b.actions ?? {}).flatMap((a) => a.steps.flatMap((s) => namesSaid(s.tell))));
+    const before = toldIn(this.home.blueprint);
+    const silent = [...toldIn(bp)].flatMap((to) => {
       const people = this.home.peopleNamed(bp, to);
-      return !people.length ? [`tell names "${to}", but no person has this id or role`] : people.filter((p) => !p.phone).slice(0, 20).map((p) => this.home.phones.noPhone(p.id));
+      return !people.length ? [`tell names "${to}", but no person has this id or role`] : before.has(to) ? [] : people.filter((p) => !p.phone).slice(0, 20).map((p) => this.home.phones.noPhone(p.id));
     });
     const lost = Object.entries({ ...bp.collections, ...bp.actions }).flatMap(([name, { approver }]) =>
       namesSaid(approver).filter((who) => !this.home.peopleNamed(bp, who).length).map((who) => `The approver of ${name} is "${who}", but no person has this id or role, so only the owner can approve`));

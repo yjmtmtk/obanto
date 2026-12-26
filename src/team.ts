@@ -9,6 +9,7 @@ import { type Db, PAGE_MAX, type SqlRow } from "./sql.ts";
 import { DAY, duration, HOUR } from "./time.ts";
 import { writtenIn } from "./links.ts";
 import type { Past } from "./past.ts";
+import type { Phones } from "./phones.ts";
 import type { Sight } from "./rights.ts";
 import type { Actor, Blueprint, Data, Grant, Role, Row, Verb } from "./types.ts";
 
@@ -50,6 +51,7 @@ export interface Room {
   importsSince(from: string, work: string): Importing[];
   decidedSince(from: string, connection: string): Data[];
   waitingFor(actor: Actor, connection: string): Data[];
+  readonly phones: Phones;
 }
 
 /** Several who work here at once, each in a conversation of their own: what the others did meanwhile, the notes they leave, and who has taken what. */
@@ -133,6 +135,7 @@ export class Team {
     const all = [...lines.values()].map(({ seen, ...line }) => ({ ...line, ...(seen && seen.size > line.records!.length ? { count: seen.size } : {}) }));
     const decided = this.home.decidedSince(from, connection);
     const waiting = this.home.waitingFor(actor, connection);
+    const notices = this.home.phones.offer(actor, from, keeper, waiting.length > 0);
     const notes = this.openNotes(actor);
     const prepared = this.home.prepared(actor);
     this.db.all("INSERT INTO seen(work,connection,seq,at) VALUES(?1,?2,?3,?4) ON CONFLICT(work) DO UPDATE SET seq = ?3, at = ?4", work, connection, end, now.toISOString());
@@ -144,6 +147,7 @@ export class Team {
       ...(decided.length ? { decided } : {}),
       ...(waiting.length ? { waiting: waiting.slice(0, NEWS_MAX) } : {}),
       ...(waiting.length > NEWS_MAX ? { moreWaiting: waiting.length - NEWS_MAX } : {}),
+      ...(notices ? { notices } : {}),
       ...(prepared.length ? { prepared: prepared.slice(0, NEWS_MAX).map(({ change, state, name, by, releaseAt, failed }) => ({ change, ...(state === "prepared" ? {} : { state }), ...(name ? { name } : {}), by, ...(releaseAt ? { releaseAt } : {}), ...(failed ? { failed } : {}) })) } : {}),
       ...(notes.length ? { notes: notes.slice(0, NEWS_MAX) } : {}),
       ...(notes.length > NEWS_MAX ? { moreNotes: notes.length - NEWS_MAX } : {}),

@@ -134,7 +134,7 @@ test("who gets a link that registers a device", async () => {
   const t = start();
   await t.enter();
   const first = await t.invite({ ...sato, device: true });
-  assert.match(first.text, /once you have registered, give it this whole message/);
+  assert.match(first.text, /Once you have registered, give this whole message to the AI you use/);
   await t.register(first.url.split("#")[1]);
   const many = await t.invite({ people: [{ member: "sato" }, { member: "mori", name: "Mori", role: "staff" }, { member: "aoi", name: "Aoi", role: "owner" }, { member: "ken", name: "Ken", role: "staff", terms: { staff: { from: "2027-03-01" } } }] });
   assert.deepEqual(many.people.map((p: Data) => p.invite), ["device", "ai", "device", "device"]);

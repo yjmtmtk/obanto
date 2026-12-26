@@ -1,10 +1,11 @@
+import { loopback } from "./address.ts";
 import type { Copy } from "./copy.ts";
 import { type Changes, opOf } from "./changes.ts";
 import { newId, newSecret, sha256 } from "./ids.ts";
 import { type Messages, voice } from "./messages.ts";
 import type { Message } from "./post.ts";
 import type { Device } from "./push.ts";
-import { type Db, recall } from "./sql.ts";
+import { type Db, recall, remember } from "./sql.ts";
 import { DAY, HOUR } from "./time.ts";
 import type { Actor, Data } from "./types.ts";
 
@@ -116,11 +117,45 @@ export class Phones {
       this.home.db.all("INSERT INTO outbox(id,at,hook,url,body,next_at,state) VALUES(?,?,'',?,?,?,'waiting')", newId("msg", this.home.time().getTime()), at, `push:${String(d.id)}`, JSON.stringify({ notice: id }), when.toISOString());
     const state = this.home.copy.about ? "held" : devices.length ? "waiting" : "nobody";
     this.home.db.all("UPDATE notices SET state = ? WHERE id = ?", state, id);
-    if (state === "nobody") this.home.tell(`phone_${member}`, this.noPhone(member));
+    // Said once. Whoever does not want notices is not to hear of it with every one of them.
+    if (state === "nobody" && !this.said(member)) this.home.tell(`phone_${member}`, this.noPhone(member));
     return state;
   }
 
-  noPhone = (member: string) => `Notices for ${member} reach no phone. They can open ${this.home.base}/notify on it and turn them on.`;
+  noPhone = (member: string) => `Notices for ${member} reach no phone yet. ${this.howTo(member)} Say so once, then close this if it is a note.`;
+
+  private said = (member: string) => this.home.db.all("SELECT 1 FROM notes WHERE id = ?", `note_phone_${member}`).length > 0;
+  private get turnOn() { return `${this.home.base}/notify`; }
+  /** A phone cannot open what runs on this computer only. */
+  private get near() { return !URL.canParse(this.home.base) || loopback(new URL(this.home.base)); }
+
+  /** What an AI needs to lead somebody through it in the conversation. */
+  private howTo(member: string): string {
+    if (this.near) return "This workspace runs on this computer only, where no phone can open it. It has to go online first.";
+    const first = this.lacks(member).device === false ? `First the phone is registered: call invite with member: ${member} and device: true, and the owner sends them the link. Then they` : "They";
+    return `${first} open ${this.turnOn} on it and press the button that turns notices on. On an iPhone or iPad they add that page to the home screen first (in Safari, the share button) and open it from there.`;
+  }
+
+  /** What a person does without so far: a registered device, without which they decide nothing, and a phone that takes notices. Empty for an AI or a program of its own. */
+  lacks(member: string): { device?: false; notices?: { on: false; turnOn: string } } {
+    const row = this.home.db.all("SELECT EXISTS (SELECT 1 FROM passkeys WHERE member = ?1) device, EXISTS (SELECT 1 FROM devices WHERE member = ?1) phone FROM members WHERE id = ?1 AND kind = 'person'", member)[0];
+    return row ? { ...(row.device ? {} : { device: false }), ...(row.phone || this.near || this.home.copy.about ? {} : { notices: { on: false, turnOn: this.turnOn } }) } : {};
+  }
+
+  /**
+   * For the AI of somebody whom something did not reach since: how they would get notices. Once for each person, at the first time they
+   * would have been of use, and never again. keeper has the note about notices that reached nobody, and asks says that requests wait.
+   */
+  offer(actor: Actor, since: string, keeper: boolean, asks: boolean): string | null {
+    const key = `offered:${actor.id}`;
+    if (actor.kind !== "agent" || (keeper && !asks) || !this.lacks(actor.id).notices || recall(this.home.db, key) || (keeper && this.said(actor.id))) return null;
+    const person = this.home.member(actor.id);
+    const missed = !keeper && this.home.db.all("SELECT 1 FROM notices WHERE member = ? AND at > ? AND state = 'nobody' LIMIT 1", actor.id, since).length > 0;
+    const waits = asks && person !== null && this.home.changes.waiting().some((c) => this.unheard(person, { actor: c.asker!, op: opOf(c), subject: c.subject, named: c.named }));
+    if (!missed && !waits) return null;
+    remember(this.home.db, key, this.home.time().toISOString());
+    return `${missed ? "A notice for your person reached no phone" : "Your person did not hear of a request that waits for them"}. If they want to be told on their phone from now on: ${this.howTo(actor.id)} Offer it now, in one or two sentences. You are told this only once.`;
+  }
 
   /** The key for push services. Given one, keeps it unless there is one already. */
   pushKey(made?: string): string | null {

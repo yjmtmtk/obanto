@@ -167,7 +167,6 @@ async function join() {
     const test = h("button", { onclick: async () => { try { await prove("test"); tried.textContent = t("tryOk"); } catch (e) { tried.textContent = excuse(e); } } }, t("tryIt"));
     show(h("p.workspace", {}, who.workspace), h("div.mark.yes"), h("h1", {}, t("joined")),
       h("p", {}, t("joinedNote")),
-      h("p", {}, t("joinedNotices")), h("div.row", {}, h("a.button.go", { href: "/notify" }, t("waitsPage"))),
       h("div.row", {}, test), tried,
       h("section", {}, h("h2", {}, t("joinNext")), h("p", {}, t("joinNextNote")), h("code", {}, ask), h("div.row", {}, copier(ask, t("copy")))),
       kept.another && second(kept.another));
