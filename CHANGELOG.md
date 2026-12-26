@@ -4,6 +4,14 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.46.0
+
+2026-12-27
+
+- **Whoever is invited starts with their own AI.** The invitation is now a text with a code: they hand it to their AI, which reads how to connect at `/llms.txt` of the workspace. The page after approving shows the text, ready to send.
+- **A device is registered when it is needed**, such as for a first approval: "register my phone". The owner approves and sends the link. For somebody who should have one right away, say so when inviting (`device: true`).
+- `obanto login <workspace> --code …` connects a command line with an invitation. `invite` without `device: true` no longer gives a link to people without a device.
+
 ## 0.45.4
 
 2026-12-27
