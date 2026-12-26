@@ -21,6 +21,15 @@ const copier = (text, label) => {
   return button;
 };
 
+/** A text of several lines. Those that begin with "- " are a list, and the line before them says of what. */
+const told = (text) => text.split("\n").reduce((all, line) => {
+  if (!line.startsWith("- ")) return [...all, h("p", {}, line)];
+  const last = all.at(-1);
+  if (last?.tagName === "UL") last.append(h("li", {}, line.slice(2)));
+  else all.push(h("ul.dots", {}, h("li", {}, line.slice(2))));
+  return all;
+}, []);
+
 /* ---- One confirmation ---- */
 async function ask() {
   const request = await openRequest(location.href);
@@ -104,7 +113,7 @@ async function join() {
     const wrong = h("div", {});
     const button = h("button.go", { onclick: register }, t("joinButton"));
     show(h("p.workspace", {}, who.workspace), h("h1", {}, t("joinFor", { name: who.name })),
-      h("p", {}, t({ owner: "joinWhyOwner", member: "joinWhyMember", more: "joinWhyMore" }[who.why], { name: who.name })), h("p", {}, t(usable === false ? "joinNoSensor" : "joinNotYet")), h("div.foot", {}, wrong, h("div.row", {}, button)));
+      told(t({ owner: "joinWhyOwner", member: "joinWhyMember", more: "joinWhyMore" }[who.why], { name: who.name })), h("p", {}, t(usable === false ? "joinNoSensor" : "joinNotYet")), h("div.foot", {}, wrong, h("div.row", {}, button)));
     if (go) await register();
     async function register() {
       const started = Date.now();
