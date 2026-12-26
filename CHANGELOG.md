@@ -4,6 +4,12 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.45.3
+
+2026-12-27
+
+- **Registering a device now says who does it, and what for.** The page tells the owner, somebody invited, and somebody adding another device each their own reason. `obanto deploy` says it with the link, and [People and keys](docs/people.md#who-registers-a-device-and-what-for) has it in one table.
+
 ## 0.45.2
 
 2026-12-26
