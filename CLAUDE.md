@@ -20,6 +20,7 @@ This is for changing the engine. To set up or use a workspace, follow "For the A
   - How a change stands that did not end with its call, and which state may follow which: src/changes.ts. `move()` is the only one that changes a state. What carries one out, whoever began it: `perform()` in src/requests.ts, and whether it is what the person saw: `assertSame()` there, called by `concluded()`.
   - That nothing is saved over an open confirmation: `commit()`. Work that goes on in batches has to ask before it begins.
   - What a visitor hears of a refusal: `call()` in src/ops.ts.
+  - What an AI reads before it is connected (/llms.txt): src/welcome.ts. It is public: how to connect, nothing of what is here.
   - What a record is called: `titlesOf()`.
   - Which ways to write a word are the same for a search: `fold()` in src/fold.ts. When it or `keyOf()` there changes, raise `FOLDED`, and every workspace reads its records in again. Any piece of a text must stay a piece of what `fold()` makes of the text.
   - What is kept beside a record so that it is found: `spell()` in src/search.ts, in the column `plain`. Whatever writes `data` past `put()` writes that too.

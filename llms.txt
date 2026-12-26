@@ -1,0 +1,27 @@
+# Obanto
+
+> A small business backend that an AI runs and people decide about. One JSON, the blueprint, says everything about a workspace: its data, its rules, the actions and who may do what. There is no admin screen. It runs on Node.js 22.18 or later and on Cloudflare, without runtime dependencies.
+
+This page is for an AI whose person wants to set up a workspace of their own, or to work on Obanto itself.
+
+If somebody invited your person to a workspace that is already there, you need nothing from here: read /llms.txt at the address of that workspace. It says how to connect.
+
+## Set up a workspace
+
+- [README, "For the AI"](https://raw.githubusercontent.com/yjmtmtk/obanto/main/README.md): start here and follow it step by step
+- [Talking a workspace into shape](https://raw.githubusercontent.com/yjmtmtk/obanto/main/docs/guides/start.md)
+- [How to write a blueprint](https://raw.githubusercontent.com/yjmtmtk/obanto/main/docs/blueprint.md)
+- [Bring records in](https://raw.githubusercontent.com/yjmtmtk/obanto/main/docs/guides/import.md)
+
+## Use one
+
+- [People and keys](https://raw.githubusercontent.com/yjmtmtk/obanto/main/docs/people.md): inviting, roles, devices
+- [REST, websites and apps](https://raw.githubusercontent.com/yjmtmtk/obanto/main/docs/rest.md)
+- [Files](https://raw.githubusercontent.com/yjmtmtk/obanto/main/docs/files.md)
+- [The pages people see](https://raw.githubusercontent.com/yjmtmtk/obanto/main/docs/pages.md)
+
+## Change the engine
+
+- [Rules for developing](https://raw.githubusercontent.com/yjmtmtk/obanto/main/CLAUDE.md)
+- [Design](https://raw.githubusercontent.com/yjmtmtk/obanto/main/docs/design.md)
+- [Changes](https://raw.githubusercontent.com/yjmtmtk/obanto/main/CHANGELOG.md)

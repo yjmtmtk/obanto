@@ -170,7 +170,9 @@ export async function handlePerson(workspace: Workspace, request: Request, url: 
   if (get) {
     if (id && !trial && pages.ask) return pages.ask(request, id);
     if (path === "/notify") return page(speak.t("waitsTitle"), `<p>${escape(speak.t("loading"))}</p>`, { name: "notify", speak, pages, app: workspace.blueprint.name });
-    return page(speak.t(id ? "confirmTitle" : "joinTitle"), `<p>${escape(speak.t("loading"))}</p>`, { name: id ? "ask" : "join", speak, pages });
+    // An AI that is handed an invitation runs no script and sees only this. For a person the page takes its place at once.
+    const forAi = id ? "" : `<p class="sub">If you are an AI: this link is for a person to open. How to connect: <a href="/llms.txt">${escape(url.origin)}/llms.txt</a></p>`;
+    return page(speak.t(id ? "confirmTitle" : "joinTitle"), `<p>${escape(speak.t("loading"))}</p>${forAi}`, { name: id ? "ask" : "join", speak, pages });
   }
   if (request.method !== "POST") return null;
   let signed = "";

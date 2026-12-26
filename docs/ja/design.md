@@ -298,6 +298,7 @@ HTTP    MCP    CLI
           │     design.ts   設計図とその変更      past.ts      帳簿、取り消し、版
           │     drafts.ts   準備した変更と下見    eraser.ts    跡形なく消す
           │     people.ts   メンバー、鍵、端末    team.ts      同時に働く
+          │     welcome.ts  招かれた人とその AI の入り方
           │     shelf.ts    ファイルの記録
           │     jobs.ts     決まった時刻の仕事    post.ts      外への知らせと受け口
           │     events.ts   操作を動かす、そのほかの出来事

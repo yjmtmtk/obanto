@@ -255,7 +255,8 @@ const en = {
   secondMake: "Make a link for it",
   secondLink: "Open this link on the other device. It works once, within 3 days.",
   joinNext: "Next, connect your AI",
-  joinNextNote: "Add this address as a connector in claude.ai or another AI app.",
+  joinNextNote: "Give this to the AI you use. It will show you how.",
+  joinNextAsk: "Connect me to {workspace}. How to connect: {url}",
 
   // Sending files
   uploadTitle: "Send files",
@@ -284,6 +285,7 @@ const en = {
   connectSession: "If you confirm here that it’s you, you can answer confirmations in the conversation for {time}.",
   connectDays: "The connection ends after {days}. You can stop it at any time.",
   connectProve: "Confirm it’s you and connect",
+  connectFirst: "Just invited? Open the link in your invitation first and register, then come back here.",
   connectKey: "Connect with a key",
   connectKeyLabel: "Your key",
   connectFailed: "We couldn’t confirm it’s you. Please try again.",
@@ -639,7 +641,8 @@ const ja: Messages = {
   secondMake: "登録用のリンクを作る",
   secondLink: "このリンクを、もう 1 台の端末で開いてください。3 日のうちに 1 度だけ使えます。",
   joinNext: "次は、AI をつなぐ",
-  joinNextNote: "claude.ai などのコネクタに、この URL を追加します。",
+  joinNextNote: "いつもの AI に、この文を渡してください。つなぎ方は AI が案内します。",
+  joinNextAsk: "{workspace}につないでください。つなぎ方: {url}",
 
   uploadTitle: "ファイルを送る",
   uploadChoose: "ファイルを選ぶ",
@@ -665,6 +668,7 @@ const ja: Messages = {
   connectSession: "ここで本人の確認をすると、{time}は、確認に会話の中で答えられます。",
   connectDays: "接続は {days}で切れます。いつでも止められます。",
   connectProve: "本人の確認をして、つなぐ",
+  connectFirst: "招待されたばかりの方は、先に招待のリンクを開いて登録してから、ここへ戻ってください。",
   connectKey: "鍵でつなぐ",
   connectKeyLabel: "あなたの鍵",
   connectFailed: "本人だと確かめられませんでした。もう一度お試しください。",

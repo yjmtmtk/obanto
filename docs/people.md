@@ -35,7 +35,7 @@ First [put it online](../README.md#on-cloudflare). On this computer only, the li
 - **A link registers one device, once, within 3 days.** It opens nothing else, and only the page of the person who approved shows it. The AI never sees it. Whoever opens it first becomes that person, so send it only to them. If it went to the wrong place, stop the person or the device.
 - **The role decides everything**: what they see, what they may change, what they may approve. Somebody who does several things, or belongs to a group such as a committee, has several. Roles are in the blueprint. Ask "what can the front desk do?" before you invite.
 - **Inviting always needs your device**, also while you answer in the conversation. An AI must not let anyone in, itself included.
-- They then connect an AI of their own to `https://your-workspace.example/mcp` and confirm it is them. That AI can do what their role allows.
+- They then connect an AI of their own and confirm it is them. The AI reads how at `https://your-workspace.example/llms.txt`. That AI can do what their role allows.
 - **Someone who starts later can be invited now.** They register their device with the link, and it lets them in from the first day of their role.
 - The workspace needs an owner. The last one cannot be stopped or given another role, or one that ends. A second owner is wise.
 

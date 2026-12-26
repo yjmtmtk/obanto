@@ -298,6 +298,7 @@ HTTP    MCP    CLI
           │     design.ts   the blueprint and its changes    past.ts      journal, undo, versions
           │     drafts.ts   prepared changes and previews    eraser.ts    erasing for good
           │     people.ts   members, keys, devices           team.ts      working at the same time
+          │     welcome.ts  the way in for people and their AIs
           │     shelf.ts    files on record
           │     jobs.ts     scheduled work                   post.ts      messages and the inbox
           │     events.ts   what else sets off an action
