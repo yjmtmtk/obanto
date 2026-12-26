@@ -4,6 +4,12 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.45.4
+
+2026-12-27
+
+- The page that registers a device says what it is for as a short list, for the owner and for somebody invited. That the link is meant for one person now stands at the top.
+
 ## 0.45.3
 
 2026-12-27
