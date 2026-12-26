@@ -27,6 +27,8 @@ const DEVICES = 1000;
 const BODY_MAX = 64 * 1024;
 const DEVICE_MS = 10 * 60_000;
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+/** An AI that runs commands turns the code of an invitation into its key without a page. */
+const CODE_GRANT = "urn:obanto:invitation";
 const KEY_DAYS = 90;
 
 const json = (body: unknown, status = 200) =>
@@ -62,13 +64,15 @@ const said = (speak: Voice) => (...args: Parameters<Voice["t"]>) => escape(speak
 /** The button to decline comes after the hidden answer of the form. */
 const refuses = (form: URLSearchParams) => form.getAll("decision").at(-1) === "no";
 
-/** Who answered the page: a registered device, or a person's own key. */
-function whose(workspace: Workspace, url: URL, form: URLSearchParams, purpose: string, accept: string | null): { actor: Actor; passkey: boolean } {
+/** Who answered the page: a registered device, a person's own key, or the code of an invitation. The code counts as used only when the AI gets its key. */
+function whose(workspace: Workspace, url: URL, form: URLSearchParams, purpose: string, accept: string | null, codes = true): { actor: Actor; passkey: boolean; code?: string } {
   const passkey = form.get("passkey");
-  const { actor, scope } = passkey ? { actor: proven(workspace, url, purpose, JSON.parse(passkey)), scope: "all" } : workspace.people.authenticate((form.get("key") ?? "").trim());
-  if (scope !== "all") throw new Error("scope");
+  // People paste the whole invitation as readily as the code in it.
+  const secret = /obnt_[\w-]{43}/.exec(form.get("key") ?? "")?.[0] ?? (form.get("key") ?? "").trim();
+  const { actor, scope } = passkey ? { actor: proven(workspace, url, purpose, JSON.parse(passkey)), scope: "all" } : workspace.people.authenticate(secret);
+  if (scope !== "all" && !(codes && scope === "connect")) throw new Error("scope");
   workspace.people.speaks(actor.id, accept);
-  return { actor, passkey: !!passkey };
+  return { actor, passkey: !!passkey, ...(scope === "connect" ? { code: sha256(secret) } : {}) };
 }
 
 /** The page that asks a person whether an AI may connect. */
@@ -79,9 +83,9 @@ function permission(workspace: Workspace, o: { app: string; about: string; actio
     `<p class="workspace">${escape(workspace.blueprint.name)}</p><h1>${t("connectTitle")}</h1><p>${t("connectAsk", { app: o.app, workspace: workspace.blueprint.name })}</p>${o.about}
      <ul><li>${t("connectRole")}</li><li>${t("connectNoApprove")}</li>${o.device && o.chats && workspace.people.sessionMs ? `<li>${t("connectSession", { time: lasting(workspace.people.sessionText, o.speak) })}</li>` : ""}<li>${t("connectDays", { days: lasting(`${KEY_DAYS}d`, o.speak) })}</li></ul>
      <form class="foot" method="post" action="${o.action}">${o.keep}<input type="hidden" name="passkey"><input type="hidden" name="decision" value="yes"><p class="bad" role="alert">${o.notice}</p>
-     ${o.device ? `<div class="row"><button name="decision" value="no">${t("decline")}</button>${proving(workspace, o.purpose, t("connectProve"))}</div><details><summary>${t("connectKey")}</summary>` : ""}
+     ${o.device ? `<div class="row"><button name="decision" value="no">${t("decline")}</button>${proving(workspace, o.purpose, t("connectProve"))}</div><div class="or">` : ""}
      <label>${t("connectKeyLabel")}<input name="key" type="password" autocomplete="off" placeholder="obnt_…"></label>
-     <div class="row">${o.device ? "" : `<button name="decision" value="no">${t("decline")}</button>`}<button${o.device ? "" : ' class="go"'}>${t("connectKey")}</button></div>${o.device ? "</details>" : ""}</form>`,
+     <div class="row">${o.device ? "" : `<button name="decision" value="no">${t("decline")}</button>`}<button${o.device ? "" : ' class="go"'}>${t("connectKey")}</button></div>${o.device ? "</div>" : ""}</form>`,
     { name: "connect", ...(o.target ? { target: o.target } : {}), speak: o.speak, pages: o.pages },
   );
 }
@@ -195,7 +199,7 @@ export async function handleOauth(workspace: Workspace, request: Request, url: U
     if (request.method === "POST") {
       if (refuses(form)) return back({ error: "access_denied" });
       try {
-        const { actor, passkey } = whose(workspace, url, form, `connect:${challenge}`, accept);
+        const { actor, passkey, code: spent } = whose(workspace, url, form, `connect:${challenge}`, accept, !app);
         const code = newSecret("code");
         if (app) {
           if (!passkey) throw new Error("passkey");
@@ -205,7 +209,7 @@ export async function handleOauth(workspace: Workspace, request: Request, url: U
         }
         // Somebody uses it, so it stays.
         workspace.db.all("UPDATE oauth SET expires_at = ? WHERE id = ? AND kind = 'client'", new Date(Date.now() + CLIENT_MS).toISOString(), sha256(clientId));
-        put(workspace, "code", code, { member: actor.id, proven: passkey, client: clientId, name: client.name, redirect, challenge }, CODE_MS);
+        put(workspace, "code", code, { member: actor.id, proven: passkey, client: clientId, name: client.name, redirect, challenge, ...(spent ? { spent } : {}) }, CODE_MS);
         return back({ code });
       } catch {
         notice = t("connectFailed");
@@ -247,8 +251,8 @@ export async function handleOauth(workspace: Workspace, request: Request, url: U
         return page(speak.t("done_declined"), `<div class="mark"></div><h1>${t("done_declined")}</h1><p>${t("close")}</p>`, { speak, pages });
       }
       try {
-        const { actor } = whose(workspace, url, form, `connect:${code}`, accept);
-        settle({ member: actor.id });
+        const { actor, code: spent } = whose(workspace, url, form, `connect:${code}`, accept);
+        settle({ member: actor.id, ...(spent ? { spent } : {}) });
         return page(speak.t("connectDone"), `<div class="mark yes"></div><h1>${t("connectDone")}</h1><p>${t("connectGoBack")}</p>`, { speak, pages });
       } catch {
         notice = t("connectFailed");
@@ -279,7 +283,13 @@ export async function handleOauth(workspace: Workspace, request: Request, url: U
       if (asked.declined) return problem("access_denied", "the person declined");
       if (!asked.member) return problem("authorization_pending", "the person has not answered yet");
       if (!workspace.people.member(String(asked.member))) return problem("invalid_grant", "the member is gone");
+      if (asked.spent && !workspace.people.spend(String(asked.spent))) return problem("invalid_grant", "the invitation was already used");
       return json({ access_token: workspace.people.newKey(String(asked.member), String(asked.name), "cli", KEY_DAYS).key, token_type: "Bearer", expires_in: KEY_DAYS * 86_400 });
+    }
+    if (form.get("grant_type") === CODE_GRANT) {
+      const invited = workspace.people.spend(sha256(form.get("code") ?? ""));
+      if (!invited) return problem("invalid_grant", "this code was used, has ended, or is none");
+      return json({ access_token: workspace.people.newKey(invited.id, (form.get("client_name") || "Obanto CLI").slice(0, 80), "cli", KEY_DAYS).key, token_type: "Bearer", expires_in: KEY_DAYS * 86_400 });
     }
     if (form.get("grant_type") !== "authorization_code") return problem("unsupported_grant_type", "authorization_code or device_code");
     const secret = form.get("code") ?? "";
@@ -301,6 +311,7 @@ export async function handleOauth(workspace: Workspace, request: Request, url: U
       const { key, seconds } = workspace.people.appKey(member.id, String(code.app));
       return json({ access_token: key, token_type: "Bearer", expires_in: seconds, ...(code.openid ? { scope: "openid profile", id_token: await signedAs(workspace, member, { iss: issuer, aud: String(code.app), at: Number(code.at), nonce: code.nonce as string | undefined }) } : {}) });
     }
+    if (code.spent && !workspace.people.spend(String(code.spent))) return problem("invalid_grant", "the invitation was already used");
     const { id, key } = workspace.people.newKey(String(code.member), `${String(code.name)} (MCP)`, "mcp", KEY_DAYS);
     // A device check while connecting counts as the one at the start of the work.
     if (code.proven) workspace.people.startSession(workspace.people.member(String(code.member))!, id, String(code.member));

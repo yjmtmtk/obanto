@@ -17,7 +17,7 @@ const excuse = (e) => (!able() && typeof e.code !== "string" ? t("joinNoBrowser"
 /** For browsers inside other apps, which often cannot do it: the same page somewhere else. */
 const elsewhere = (title, link = location.href) => [h("p.bad", { role: "alert" }, title), h("p", {}, t("joinElsewhere")), h("div.row", {}, copier(link, t("copyLink")))];
 const copier = (text, label) => {
-  const button = h("button.go", { onclick: async () => { await navigator.clipboard.writeText(text); button.textContent = t("copied"); } }, label);
+  const button = h("button.go", { onclick: async () => { await navigator.clipboard.writeText(typeof text === "function" ? text() : text); button.textContent = t("copied"); } }, label);
   return button;
 };
 
@@ -82,9 +82,17 @@ const figure = (r) => {
   return [h("dt", {}, r.label), h("dd", {}, r.before !== null && h("del", {}, r.before), r.after !== null && h("ins", {}, cut(r.after)))];
 };
 
+/** What to send to somebody who is invited: the words around the link or code, to be changed before they are copied. */
+const letter = (one) => {
+  if (!one.text) return [h("code", {}, one.url), h("div.row", {}, copier(one.url, t("copy")))];
+  const words = h("textarea", { value: one.text, ariaLabel: t("inviteWords") });
+  return [words, h("div.row", {}, copier(() => words.value, t("copy")))];
+};
+
 /** A key or an invitation, shown only to the person who approved it. */
 function secret(result) {
-  if (result?.people) return h("section", {}, h("p", {}, t("secretLinks")), result.people.map((p) => h("section", {}, h("h2", {}, p.name || p.member), h("code", {}, p.url), h("div.row", {}, copier(p.url, t("copy"))))));
+  if (result?.people) return h("section", {}, h("p", {}, t("secretLinks")), result.people.map((p) => h("section", {}, h("h2", {}, p.name || p.member), letter(p))));
+  if (result?.text) return h("section", {}, h("p", {}, t("inviteSend", { name: result.name })), letter(result));
   const body = result?.url || result?.key;
   return body && h("section", {}, h("p", {}, t(result.url ? "secretLink" : "secretKey")), h("code", {}, body), h("div.row", {}, copier(body, t("copy"))));
 }
@@ -323,7 +331,7 @@ function connect() {
       form.elements.passkey.value = JSON.stringify(await prove(button.dataset.prove));
       form.elements.decision.value = "yes";
       form.submit();
-    } catch (e) { main.querySelector("[role=alert]").textContent = `${excuse(e)} ${t("connectFirst")}`; }
+    } catch (e) { main.querySelector("[role=alert]").textContent = form.elements.key ? `${excuse(e)} ${t("connectFirst")}` : excuse(e); }
   });
 }
 

@@ -12,6 +12,7 @@ import { type Device, pushKey, servesPush } from "./push.ts";
 import { escape, json } from "./reply.ts";
 import type { Actor, Data } from "./types.ts";
 import { moment, view } from "./view.ts";
+import { invitation } from "./welcome.ts";
 import type { Workspace } from "./workspace.ts";
 
 /**
@@ -261,6 +262,7 @@ export async function handlePerson(workspace: Workspace, request: Request, url: 
     const secret = String(input.key ?? "");
     const lost = recover && recover.length >= 16 && sha256(secret) === sha256(recover);
     const { actor, scope } = lost ? { actor: workspace.people.recovering(secret), scope: "all" } : workspace.people.authenticate(secret);
+    if (scope === "connect") return failTo("joinCode", "forbidden", "This code connects an AI. A device is registered with a link of its own");
     if (actor.kind !== "person" || !["all", "join"].includes(scope)) return failTo("joinPerson", "forbidden", "Only a person's key or an invitation can register a device");
     workspace.people.speaks(actor.id, accept);
     if (input.passkey) {
@@ -271,6 +273,12 @@ export async function handlePerson(workspace: Workspace, request: Request, url: 
     const { people } = workspace;
     const why = people.passkeysOf(actor.id, url.hostname) ? "more" : rolesOf(people.member(actor.id) ?? actor).includes("owner") ? "owner" : "member";
     return { name: actor.name, why, workspace: workspace.blueprint.name, user: digest(`${url.hostname}:${actor.id}`).toString("base64url"), challenge: challenge(workspace, `join:${actor.id}`) };
+  }
+
+  /** To each invitation in an answer, the words to send it with. */
+  function greeting(result: Data, by: Actor): Data {
+    if (Array.isArray(result.people)) return { ...result, people: (result.people as Data[]).map((p) => invitation(workspace, p, by, speak)) };
+    return invitation(workspace, result, by, speak);
   }
 
   async function decide(id: string) {
@@ -304,7 +312,7 @@ export async function handlePerson(workspace: Workspace, request: Request, url: 
     const done = await at.decide(person, { change: id, round, approve: answer === "approve", ...note }, pressed ? "page" : "faceId");
     if (pressed) workspace.people.answered(pressed.connection);
     else if (answer === "approve" && !trial) requests.startAfter(id, person);
-    return { state: done.state, ...(done.result ? { result: linked(done.result as Data, url.origin) } : {}) };
+    return { state: done.state, ...(done.result ? { result: greeting(linked(done.result as Data, url.origin), person) } : {}) };
   }
 }
 
@@ -329,13 +337,13 @@ h1{font-size:max(var(--t),min(calc(var(--t)*1.625),8vw));line-height:1.35;letter
 dl{display:grid;grid-template-columns:fit-content(50%) 1fr;margin:0}dl.key{grid-template-columns:1fr}dt{color:var(--dim);font-size:var(--small);padding-right:var(--t)}dd{margin:0;white-space:pre-wrap}section dl>*{padding-block:calc(var(--t)*.625);border-top:1px solid var(--line);line-height:calc(var(--t)*1.55)}
 .wide{grid-column:1/-1}section dd.wide{border:0;padding-top:0}dd.wide>*{display:block}dd small{margin-top:4px;color:var(--dim);font-size:var(--small)}@container(max-width:15rem){section dl{grid-template-columns:1fr}section dl>dd{border:0;padding-top:0}section dl>dt{padding-bottom:0}}
 del{color:var(--dim)}del:not(:only-child){text-decoration:none}ins{text-decoration:none;font-weight:650}del+ins::before{content:"→";color:var(--dim);font-weight:400;margin:0 .45em}dd.wide del+ins::before{margin-left:0}
-label{display:block;font-size:var(--small)}input:not([type=hidden]){display:block;width:100%;min-height:calc(var(--t)*3);padding:calc(var(--t)*.625) calc(var(--t)*.875);margin-top:4px;font:inherit;font-size:max(16px,var(--t));color:inherit;background:var(--paper);border:1px solid color-mix(in srgb,var(--ink) 45%,var(--paper));border-radius:var(--inner)}::placeholder{color:var(--dim);opacity:1}
+label{display:block;font-size:var(--small)}input:not([type=hidden]){display:block;width:100%;min-height:calc(var(--t)*3);padding:calc(var(--t)*.625) calc(var(--t)*.875);margin-top:4px;font:inherit;font-size:max(16px,var(--t));color:inherit;background:var(--paper);border:1px solid color-mix(in srgb,var(--ink) 45%,var(--paper));border-radius:var(--inner)}textarea{display:block;width:100%;padding:calc(var(--t)*.75) var(--t);font:inherit;font-size:max(16px,var(--t));line-height:1.6;color:inherit;background:var(--fill);border:0;border-radius:var(--inner);resize:vertical;field-sizing:content;min-height:calc(var(--t)*18)}::placeholder{color:var(--dim);opacity:1}
 .row{display:flex;flex-wrap:wrap;gap:calc(var(--t)*.625);margin-top:var(--t)}button,.button{flex:1 1 0;min-width:fit-content;display:grid;place-items:center;font:inherit;line-height:1.4;font-weight:600;min-height:max(48px,calc(var(--t)*3.25));padding:calc(var(--t)*.5) var(--t);border:0;background:var(--press);color:inherit;border-radius:var(--inner);cursor:pointer;text-align:center;text-decoration:none}.go{background:var(--main);color:var(--on-main)}button:disabled{opacity:.5;cursor:default}
 [hidden]{display:none!important}nav{margin-top:var(--t)}nav a{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:var(--t);padding:calc(var(--t)*.75) 0;border-top:1px solid var(--line);text-decoration:none;line-height:1.5}nav b,nav small{grid-column:1}nav small{color:var(--dim);font-size:var(--small)}nav a::after{content:"";grid-area:1/2/span 2;width:.55em;height:.55em;margin-right:3px;border:solid var(--main);border-width:2px 2px 0 0;rotate:45deg}
 @media(hover:hover){button:hover:enabled,.button:hover{filter:brightness(.94)}}.after{margin-top:calc(var(--t)*.75)}.after+.after{margin-top:calc(var(--t)*.25)}
 :focus-visible{outline:3px solid var(--main);outline-offset:2px}.bad{padding:calc(var(--t)*.625) calc(var(--t)*.875);margin:calc(var(--t)*.75) 0 0;border-radius:var(--inner);color:var(--alert);background:color-mix(in srgb,var(--alert) 9%,var(--paper))}.bad:empty{display:none}.trial{margin:calc(var(--t)*.5) 0;padding:calc(var(--t)*.5) calc(var(--t)*.875);border:2px dashed var(--main);border-radius:var(--inner);font-size:var(--small)}
 .mark{flex:none;width:calc(var(--t)*3.5);height:calc(var(--t)*3.5);margin:calc(var(--t)*2) 0 calc(var(--t)*.5);border-radius:50%;display:grid;place-items:center;background:var(--fill);color:var(--dim)}.mark::before{content:"";width:32%;border-top:3px solid}.mark.yes{background:var(--main);color:var(--on-main)}.mark.yes::before{width:22%;height:42%;border:solid;border-width:0 3px 3px 0;rotate:45deg;translate:0 -12%}
-code{display:block;font:var(--small)/1.6 ui-monospace,Menlo,monospace;background:var(--fill);border-radius:var(--inner);padding:calc(var(--t)*.75) var(--t)}.big{font-size:calc(var(--t)*1.6);letter-spacing:.08em;text-align:center;margin:var(--t) 0 calc(var(--t)*.5)}details{margin-top:calc(var(--t)*.75)}summary{cursor:pointer;color:var(--dim);font-size:var(--small);padding:calc(var(--t)*.6) 0}
+code{display:block;font:var(--small)/1.6 ui-monospace,Menlo,monospace;background:var(--fill);border-radius:var(--inner);padding:calc(var(--t)*.75) var(--t)}.or{margin-top:calc(var(--t)*1.5);padding-top:calc(var(--t)*.75);border-top:1px solid var(--line)}.big{font-size:calc(var(--t)*1.6);letter-spacing:.08em;text-align:center;margin:var(--t) 0 calc(var(--t)*.5)}details{margin-top:calc(var(--t)*.75)}summary{cursor:pointer;color:var(--dim);font-size:var(--small);padding:calc(var(--t)*.6) 0}
 @media(min-width:600px){body{display:grid;place-items:center;min-height:100vh;background:var(--back)}main{width:min(calc(var(--t)*29),calc(100vw - 32px));min-height:0;margin:24px 0;background:var(--paper);padding:calc(var(--t)*2);border-radius:calc(var(--radius)*1.3)}}`;
 
 /** Words the script on the page needs. JSON inside HTML, so "<" must not close the element. */

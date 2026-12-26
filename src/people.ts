@@ -14,6 +14,8 @@ import type { Actor, Blueprint, Data, Kind, Role } from "./types.ts";
 
 const MEMBER_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 const INVITE_MAX = 20;
+/** What the owner is called until somebody says their name. */
+export const UNNAMED = "Owner";
 /** How long a sign-in to an app lasts unless it says otherwise. */
 const APP_STAY = "1d";
 
@@ -205,9 +207,11 @@ export class People {
     if (member?.kind !== "person") return fail("refused", "Only a person who has not been stopped, and whose roles have not all ended, can be invited", "To let somebody back in, use save_member first. An AI or a program gets a key with issue_key.");
     const label = (role: string) => this.home.blueprint.roles?.[role]?.label ?? role;
     const { terms } = said(spansOf(this.db.all("SELECT * FROM members WHERE id = ?", id)[0]!), this.home.zone);
-    const key = this.newKey(member.id, "invitation", "join", 3);
-    tx.notes.push({ invited: key.id, member: member.id, name: member.name, role: [...new Set(all)].map(label).join(", "), ...(terms ? { terms: [...new Set(all)].flatMap((role) => [terms[role] ?? {}].flat().map((term) => ({ role: label(role), ...term }))) } : {}), ...(there ? {} : { added: true }) });
-    return { ...key, member: member.id, name: member.name, invite: true, ...about() };
+    // A code connects one AI and nothing else, so an AI may hold it. A link makes somebody's device, so it goes from person to person.
+    const device = input.device === true || all.includes("owner") || !this.member(id) || this.hasDevice(id);
+    const key = this.newKey(member.id, "invitation", device ? "join" : "connect", 3);
+    tx.notes.push({ invited: key.id, ...(device ? { device } : {}), member: member.id, name: member.name, role: [...new Set(all)].map(label).join(", "), ...(terms ? { terms: [...new Set(all)].flatMap((role) => [terms[role] ?? {}].flat().map((term) => ({ role: label(role), ...term }))) } : {}), ...(there ? {} : { added: true }) });
+    return { ...key, member: member.id, name: member.name, invite: device ? "device" : "ai", ...(there ? {} : { added: true }), ...about() };
   }
 
   private put(tx: Noted | null, input: Data) {
@@ -250,7 +254,7 @@ export class People {
     return { ...key, message: "This key is shown only now." };
   }
 
-  newKey(member: string, label: string | null, scope: "all" | "mcp" | "cli" | "join" | "dashboard" | `app:${string}`, days: number | null) {
+  newKey(member: string, label: string | null, scope: "all" | "mcp" | "cli" | "join" | "connect" | "dashboard" | `app:${string}`, days: number | null) {
     if (!this.expected(member)) return fail("not_found", `There is no member "${member}"`, "One who was stopped, or whose roles have all ended, gets no key.");
     const id = newId("key", this.home.time().getTime());
     const secret = newSecret("obnt");
@@ -298,7 +302,7 @@ export class People {
       // An invitation works once.
       this.db.all("UPDATE keys SET revoked_at = ? WHERE hash = ? AND scope = 'join'", this.home.time().toISOString(), sha256(invite));
       // The first device ends every other link that was made to register it. They are still in conversations.
-      if (this.db.all("SELECT 1 FROM passkeys WHERE member = ? LIMIT 2", member.id).length === 1) this.db.all("UPDATE keys SET revoked_at = ? WHERE member = ? AND scope = 'join' AND revoked_at IS NULL", this.home.time().toISOString(), member.id);
+      if (this.db.all("SELECT 1 FROM passkeys WHERE member = ? LIMIT 2", member.id).length === 1) this.db.all("UPDATE keys SET revoked_at = ? WHERE member = ? AND scope IN ('join', 'connect') AND revoked_at IS NULL", this.home.time().toISOString(), member.id);
       return { registered: member.name };
     });
   }
@@ -312,6 +316,23 @@ export class People {
   /** Whether a device is somebody's who may not come in now. */
   shutOut(id: string, site: string): boolean {
     return !this.passkey(id, site) && this.db.all("SELECT 1 FROM passkeys WHERE id = ? AND site = ?", id, site).length > 0;
+  }
+
+  /** Whether somebody registered any device, wherever. Until then they decide nothing. */
+  hasDevice(member: string): boolean {
+    return this.db.all("SELECT 1 FROM passkeys WHERE member = ? LIMIT 1", member).length > 0;
+  }
+
+  /** Whether this is a person who could not decide anything yet, for want of a device. */
+  lacksDevice(member: string): boolean {
+    return this.db.all("SELECT 1 FROM members WHERE id = ?1 AND kind = 'person' AND NOT EXISTS (SELECT 1 FROM passkeys WHERE member = ?1)", member).length > 0;
+  }
+
+  /** Uses up the code of an invitation. It connects one AI, once. Says for whom. */
+  spend(hash: string): Actor | null {
+    const now = this.home.time().toISOString();
+    const row = this.db.all("UPDATE keys SET revoked_at = ?1 WHERE hash = ?2 AND scope = 'connect' AND revoked_at IS NULL AND expires_at > ?1 RETURNING member", now, hash)[0];
+    return row ? this.member(String(row.member)) : null;
   }
 
   passkeysOf(member: string, site: string): number {
@@ -366,7 +387,7 @@ export class People {
   }
 
   /** Makes the keys of the owner and banto, once. */
-  open(owner = "Owner"): { owner: string; banto: string; invite: string } {
+  open(owner = UNNAMED): { owner: string; banto: string; invite: string } {
     return this.db.tx(() => {
       if (this.db.all("SELECT 1 FROM members LIMIT 1").length) fail("refused", "This workspace is already open");
       this.put(null, { id: "owner", name: owner, role: "owner", kind: "person" });

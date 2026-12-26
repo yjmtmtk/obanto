@@ -96,11 +96,7 @@ export async function login(url: string, self: string, say: (text: string) => vo
       if (answer.error === "access_denied") return ended("The person declined");
       return answer.error === "expired_token" || answer.error === "invalid_grant" ? ended("The link was not used in time") : fail("internal", `${url} could not answer`, `Try again: ${again}`);
     }
-    // One key per workspace. The one before is not left behind.
-    if (known?.key) await send(url, "/oauth/revoke", { token: known.key }).catch(() => {});
-    save(url, { key: answer.access_token, until: new Date(Date.now() + Number(answer.expires_in) * 1000).toISOString() });
-    return `Logged in to ${url}, as an AI with the role this person may give. It ends after ${Math.round(Number(answer.expires_in) / 86_400)} days, or with: ${self} logout ${url}
-Try it: ${self} describe${Object.keys(workspaces()).length > 1 ? ` --workspace ${url}` : ""}`;
+    return keep(url, known, answer, self);
   };
   const ended = (message: string): never => {
     save(url, known?.key ? { key: known.key, until: known.until! } : null);
@@ -137,6 +133,23 @@ Show it to the person, then run this at once. It returns by itself when they hav
   }
   say(`Nobody has answered yet. The link still works. Run it again: ${again}`);
   return null;
+}
+
+/** Turns the code of an invitation into a key at once. No person has to answer: having the code is what the invitation asks for. */
+export async function redeem(url: string, code: string, self: string): Promise<string> {
+  const known = workspaces()[url];
+  const answer = await send(url, "/oauth/token", { grant_type: "urn:obanto:invitation", code, client_name: `Obanto CLI (${hostname()})` });
+  if (answer.error === "unsupported_grant_type") return fail("invalid", `${url} does not know invitation codes`, "Its engine is older than this one. Update the workspace first.");
+  if (typeof answer.access_token !== "string") return fail("refused", "This code was used, has ended, or is none", "Whoever sent the invitation can make a new one.");
+  return keep(url, known, answer, self);
+}
+
+/** One key per workspace. The one before is not left behind. */
+async function keep(url: string, known: Known | undefined, answer: Data, self: string): Promise<string> {
+  if (known?.key) await send(url, "/oauth/revoke", { token: known.key }).catch(() => {});
+  save(url, { key: String(answer.access_token), until: new Date(Date.now() + Number(answer.expires_in) * 1000).toISOString() });
+  return `Logged in to ${url}, as an AI with the role this person may give. It ends after ${Math.round(Number(answer.expires_in) / 86_400)} days, or with: ${self} logout ${url}
+Try it: ${self} describe${Object.keys(workspaces()).length > 1 ? ` --workspace ${url}` : ""}`;
 }
 
 /** Ends the key at the workspace, then forgets it. */

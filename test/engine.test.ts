@@ -457,7 +457,7 @@ test("people and keys: banto may ask, the owner always approves, and only they s
   yes(t.do(banto, "save_member", { id: "hanako", name: "花子", role: "manager" }));
   const invited = t.do(banto, "invite", { member: "hanako" });
   const { key } = yes(invited);
-  assert.equal(t.workspace.people.authenticate(key).scope, "join");
+  assert.equal(t.workspace.people.authenticate(key).scope, "connect");
   const made = t.do(banto, "issue_key", { member: "banto" });
   const secret = yes(made).key;
   assert.equal(t.workspace.people.authenticate(secret).actor.id, "banto");
@@ -839,7 +839,7 @@ test("people: someone new is added and invited with one approval; an existing on
   const [note] = t.do(banto, "changes", { change: asked.change }).records;
   assert.deepEqual([note.name, note.role, note.added], ["佐藤", preset("booking").roles!.staff!.label, true]);
   const { result } = t.do(owner, "decide", { change: asked.change, approve: true });
-  assert.equal(t.workspace.people.authenticate(result.key).scope, "join");
+  assert.equal(t.workspace.people.authenticate(result.key).scope, "connect");
   assert.equal(t.do(banto, "members").members.find((m: Data) => m.id === "sato").role, "staff");
   refuses("refused", () => t.do(owner, "invite", { member: "sato", name: "佐藤", role: "manager" }), /already a member/);
   refuses("refused", () => t.do(owner, "invite", { member: "nobody" }), /no member/);

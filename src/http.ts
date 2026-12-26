@@ -175,6 +175,7 @@ async function route(request: Request, url: URL, given: Backend): Promise<Respon
   }
   const known = key ? workspace.people.authenticate(key) : null;
   if (known?.scope === "join") fail("forbidden", "This is an invitation. It only registers a device at /join");
+  if (known?.scope === "connect") fail("forbidden", "This is the code of an invitation. It only connects an AI", `How: ${url.origin}/llms.txt`);
   if (known?.scope === "dashboard") fail("forbidden", "This only opens the pages of the person it belongs to");
   // On one's own computer the address is whatever the caller wrote. Links in messages to others go by those who run the workspace.
   if (known && ["owner", "banto"].includes(known.actor.role)) workspace.base = url.origin;

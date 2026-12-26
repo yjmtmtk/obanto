@@ -2560,10 +2560,18 @@ export class Workspace {
     return this.entrust(actor, "save_member", input, options, (tx) => this.people.save(tx, input));
   }
 
-  /** Invites a person. Makes the secret of a link that registers one device and expires. */
+  /** Invites a person: a code that connects one AI, or a link that registers one device. Anybody may ask for their own, and the owner decides, so that no AI makes its person a device. */
   invite(actor: Actor, input: Data, options: WriteOptions) {
     const { requestId: _, ...rest } = options;
-    return this.entrust(actor, "invite", input, rest, (tx) => this.people.invite(tx, input));
+    if (["owner", "banto"].includes(actor.role)) return this.entrust(actor, "invite", input, rest, (tx) => this.people.invite(tx, input));
+    const { member = actor.id, device, ...more } = input;
+    if (member !== actor.id || Object.values(more).some((v) => v !== undefined)) return fail("forbidden", "Only the owner invites others", "You can ask for your own person: send only device: true, or nothing for another AI of theirs.");
+    const own = { member, ...(device === undefined ? {} : { device }) };
+    return this.write(actor, "invite", own, rest, (tx) => {
+      tx.asks.push({ why: this.opName("invite") });
+      const { attention: _, ...made } = this.people.invite(tx, own); // the owner hears of it, who can do something about it
+      return made;
+    });
   }
 
   issueKey(actor: Actor, input: Data, options: WriteOptions) {

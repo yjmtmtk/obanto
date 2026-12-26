@@ -9,7 +9,7 @@ import { coerce, content, parseArgs, type Parsed, parseJson, said, split } from 
 import { api, OBANTO, connect, type Connection, far, inTrial, NAMED, type Request_, SELF, theirs } from "./connect.ts";
 import { deploy, rewind } from "./deploy.ts";
 import { ObantoError, fail } from "./errors.ts";
-import { login, logout, WAIT, workspacesKnown, workspaceUrl } from "./login.ts";
+import { login, logout, redeem, WAIT, workspacesKnown, workspaceUrl } from "./login.ts";
 import { hasLocal, localKeys, openLocal, serve } from "./node.ts";
 import { isAsked, STANDARD, WAIT_MAX } from "./ops.ts";
 import { speak } from "./stdio.ts";
@@ -75,6 +75,7 @@ Which workspace
   Elsewhere, a workspace you logged in to:
     obanto login workspace.example.com     gives a link a person says yes on; no key is copied
     obanto login workspace.example.com --wait   returns as soon as they have
+    obanto login workspace.example.com --code obnt_…   with the code of an invitation, at once
     obanto logout [workspace.example.com]  ends it
   --workspace <url> chooses one, also inside a folder.
   For programs without a person: OBANTO_URL and OBANTO_KEY.
@@ -148,7 +149,9 @@ The keys of the owner and banto are in .obanto/keys.json (git ignores it).`);
 }
 
 async function logIn({ rest, flags }: Call) {
-  const done = await login(workspaceUrl(rest[0] ?? fail("invalid", "The URL of the workspace is needed")), OBANTO, print, flags.wait === true);
+  const url = workspaceUrl(rest[0] ?? fail("invalid", "The URL of the workspace is needed"));
+  if (typeof flags.code === "string") return print(await redeem(url, flags.code, OBANTO));
+  const done = await login(url, OBANTO, print, flags.wait === true);
   if (!done) process.exitCode = 2;
   return done ? print(done) : undefined;
 }
@@ -200,7 +203,7 @@ ${out.keys ? `
 
 Next, the owner opens the first link on their own phone (a computer with a screen lock works too) and registers it. It works once, within 3 days.
 What for: from then on the AI asks there before it invites people, makes keys, erases records for good or gives itself more rights, and only a person can say yes. Unlocking the phone is all it takes.
-Others come later. Ask the AI to invite them, and each registers a device of their own: to sign in as themselves, connect their own AI, answer what waits for them and get notices. Whoever only visits a public site registers nothing.
+Others come later. Ask the AI to invite them. Each connects an AI of their own with the code in the invitation, and registers a device once they have something to decide or want notices. Whoever only visits a public site registers nothing.
 The keys are in .obanto/${temporary ? "cloudflare-trial" : "cloudflare"}/place.json, in case you lose the device.` : ""}${out.moved ? `
 Everything in the workspace on this computer was copied. From now on use the one online: changes in one do not reach the other.` : ""}${out.files ? "" : `
 Files cannot be sent yet. ${temporary ? "A workspace without an account has no place for them." : "Turn on R2 in the Cloudflare dashboard, or set up another store (docs/files.md), and run obanto deploy again."}`}${lost.length ? `

@@ -345,8 +345,8 @@ export const STANDARD: Op[] = [
     kind: { type: "string", enum: ["person", "agent"], description: "A person, or an AI or a program" }, disabled: flag("true stops all their keys"),
   }, ["id"], keeper, (workspace, actor, input, options) => workspace.saveMember(actor, input, options)),
 
-  op("invite", "Invite a person", "Makes a link with which a person registers their device: once, within 3 days. For someone new, give name and role, or roles, too, and one approval adds and invites them. Only the owner who approves sees the link, and passes it on.", "write",
-    { member: text("id of the member. For someone new, make one from their name: lowercase letters, digits, - and _"), name: text("Someone new: display name"), role: text("Someone new: name of the role"), roles: strings("Someone new: several roles, the main one first"), terms: object('Someone new: from when and until when a role holds, such as {"support": {"until": "2027-03-31"}}'), people: { type: "array", items: { type: "object" }, description: 'Up to 20 at once, with one approval. Each is { "member": "…", "name": "…", "role": "…" }, or with roles and terms, and gets their own link' } }, [], keeper, (workspace, actor, input, options) => workspace.invite(actor, input, options), { args: ["member"] }),
+  op("invite", "Invite a person", "Makes a code with which a person connects one AI of their own: once, within 3 days. For someone new, give name and role, or roles, too, and one approval adds and invites them. With device: true it is a link that registers a device instead: to decide requests, get notices, or use the workspace without an AI. The owner, whoever has a device already, and whoever starts later get that link anyway. Only the owner who approves sees the code or link, in a text ready to send, and passes it on. Everybody else can ask for their own person only.", "write",
+    { member: text("id of the member. For someone new, make one from their name: lowercase letters, digits, - and _"), device: flag("true makes a link that registers a device"), name: text("Someone new: display name"), role: text("Someone new: name of the role"), roles: strings("Someone new: several roles, the main one first"), terms: object('Someone new: from when and until when a role holds, such as {"support": {"until": "2027-03-31"}}'), people: { type: "array", items: { type: "object" }, description: 'Up to 20 at once, with one approval. Each is { "member": "…", "name": "…", "role": "…" }, or with roles, terms and device, and gets their own invitation' } }, [], (_, actor) => actor.role !== "public", (workspace, actor, input, options) => workspace.invite(actor, input, options), { args: ["member"] }),
 
   op("issue_key", "Make a key", "Makes a key for a program. Only the owner who approves sees it, once. For people, use invite.", "write",
     { member: text("id of the member"), label: text("What it is for"), days: number("Days until it expires", 1) }, ["member"], keeper,
@@ -424,8 +424,12 @@ export function linked(result: Data, base: string): Data {
     return { ...rest, url: base + path };
   }
   if (Array.isArray(result.people)) return { ...result, people: (result.people as Data[]).map((p) => linked(p, base)) };
-  if (result.invite === true) {
-    const { key, invite: _, ...rest } = result;
+  if (result.invite === "ai") {
+    const { key, ...rest } = result;
+    return { ...rest, code: key, url: `${base}/llms.txt` };
+  }
+  if (result.invite === "device") {
+    const { key, ...rest } = result;
     return { ...rest, url: `${base}/join#${String(key)}`,
       ...(/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]?/.test(base) ? { note: "This link opens only on this computer, while Obanto runs here. For someone on another device, put it online first, then invite them." } : {}) };
   }

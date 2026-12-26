@@ -82,7 +82,7 @@ export const PAGES: Pages = {
 | `session` | How long this approval lets the person answer in the conversation, or `null` |
 | `open` | `true` when the person showed here with their device lately who they are. `approve()` and `decline()` then need no passkey. Never on another site |
 | `registered` | Whether any device is registered here. If not, link to `/join?next=/ask/<id>` |
-| `result` | After approval. A new key or invitation is here, once |
+| `result` | After approval. A new key or invitation is here, once. An invitation to somebody without a device has `text`, the words to send it with |
 
 `approve({ note })`, `decline({ note })` and `reveal()` throw when refused. Show `error.message`, or for `NotAllowedError` (the person cancelled, or this device is not registered) a link to `/join`. Set your own security headers on the page, and do not let other sites frame it.
 
