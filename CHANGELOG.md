@@ -4,6 +4,14 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.47.0
+
+2026-12-27
+
+- **Everyone works through an AI of their own.** The invitation and the guides no longer have a way for people without one. Whoever only gets a request and answers it, such as a craftsman, needs no account: an AI writes to them and enters the answer. Whoever needs a screen gets an app made outside. See [People outside](docs/people.md#people-outside).
+- **Notices are offered when they are needed.** When somebody says "tell me when …", or a notice or a request did not reach them, their AI shows them how to get notices on their phone, once. The page after registering a device no longer sends them there.
+- `describe` has `you.notices` with the address while a person's phone takes no notices. `plan` and `apply` say that somebody gets no notices only when they are first told something.
+
 ## 0.46.0
 
 2026-12-27
