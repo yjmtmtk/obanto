@@ -82,6 +82,18 @@ await as(session.customer, request.headers.get("Accept-Language") ?? "en")("find
 - **A letter to more than 1,000 people** is too much for one step. Let a `job` with `where` make them.
 - **When a customer goes**, [`erase`](blueprint.md#what-goes-by-itself-when-its-time-is-up-erase) also has to name the fields of orders and mails their name was copied to.
 
+### Keeping people apart: try it before you hand it over
+
+A site that signs people in decides who is who, and Obanto believes it. However they sign in, five things have to hold:
+
+1. **Ended means ended on the server.** After signing out, or when a device is removed or an account closed, a copy of the old cookie opens nothing.
+2. **A proof counts once, for one thing.** An answer from a device, a link or a code that was used, or was given for something else, lets nobody in.
+3. **What matters asks the person again, there and then**: new ways to get in, removing one, closing the account. A copied cookie alone must not be enough.
+4. **An address is no proof.** Whoever only knows the URL of an order sees none of it and cancels nothing, also when it was ordered without an account.
+5. **Nobody else's page acts or runs here**: forms sent from other sites, text of customers shown as HTML, cookies a neighbouring site could set.
+
+**Then attack it.** Knowing these is not enough: sites made with all of them in mind still had holes. Write a script that starts the site and tries to be somebody else in every way you can think of, for each page and each form, as a stranger, as another customer, and as somebody with a copy of all that went over the line. Repair the cause of what gets through, and run it all again until nothing does. Tell the person what you tried and what still remains.
+
 ### Protecting a form
 
 Whatever `public` may create, anyone may send, from anywhere, up to 30 a minute from one address. That is the address the call comes from: if a server of the site sends for everyone, they share the 30. For most inquiry forms it is enough. When you make one, mention in a sentence that a check against bots can be added, and leave it at that unless the person wants it.
