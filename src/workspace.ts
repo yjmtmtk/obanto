@@ -2396,8 +2396,15 @@ export class Workspace {
     for (const rule of def.noOverlap ?? []) if (written || rule.where || isComputed(def.fields[rule.to]!)) this.overlaps.assertApart({ now: tx.now, undo: tx.op === "undo", before: tx.entries.get(`${collection}/${id}`)?.before ?? null, inTheWay: (other, where = collection) => this.inTheWay(tx.actor, where, other), quotes: (place) => this.quotes(tx.actor, place) }, collection, id, data, rule);
   }
 
-  /** The record in the way, for those who may read it. */
-  private inTheWay = (actor: Actor, collection: string, id: string) => (this.visible(actor, collection, id) ? ` by "${id}" in ${collection}` : "");
+  /** The record in the way, for those who may read it: what it is called, as far as they see that, and its id. */
+  private inTheWay(actor: Actor, collection: string, id: string): string {
+    const data = this.visible(actor, collection, id);
+    if (!data) return "";
+    const [title] = this.titlesOf(actor, [{ collection, data, may: new Set(Object.keys(data)) }]);
+    if (!title) return ` by "${id}" in ${collection}`;
+    this.reads.gave(collection, [id]);
+    return ` by ${JSON.stringify(title)} ("${id}" in ${collection})`;
+  }
 
   /** Where records still refer to one of these. */
   private usersOf(collection: string, ids: string[]): { name: string; field: string; count: number }[] {

@@ -264,7 +264,7 @@ export function validate(input: unknown, had?: Blueprint): Blueprint {
       if (!shape(path, rule, { by: "array", from: "string", to: "string", where: "string", message: "string", max: "any", amount: "string", closed: "object" }, ["from", "to", "message"])) return;
       if (rule.by?.some((f) => !c.fields[f] || isComputed(c.fields[f]!) || "multiple" in c.fields[f]! && c.fields[f].multiple)) bad(`${path}.by`, "must be an array of this collection's field names, with one value each");
       const [from, to] = [c.fields[rule.from]?.type, c.fields[rule.to]?.type];
-      if ((to !== "formula" && from !== to) || (from !== "date" && from !== "datetime")) bad(path, "from must be a date or datetime field, and to a field of the same type, or a formula that gives one");
+      if ((to !== "formula" && from !== to) || (from !== "date" && from !== "datetime")) bad(path, `from (${rule.from}) must be a stored date or datetime field, not a formula, so that what is in the way is found at once. to (${rule.to}) is a field of the same type, or a formula that gives one. If the time stands in another record, such as the job, give from a default that takes it, such as =job.startsAt, and a when on that record that moves it along`);
       else if (rule.from === rule.to) bad(`${path}.to`, `must be another field than from: what ends as it starts takes no time. For one a day, use "unique": [["${[...(rule.by ?? []), rule.from].join('", "')}"]]`);
       if (rule.max !== undefined) {
         if (typeof rule.max !== "string" && !(typeof rule.max === "number" && rule.max >= 0)) bad(`${path}.max`, "must be a number or an expression, such as kind.count");

@@ -7,6 +7,7 @@ import { jsonSchema } from "./fields.ts";
 import { finished, readCsv, runImports, STILL } from "./imports.ts";
 import { openapi } from "./openapi.ts";
 import { askOf } from "./rights.ts";
+import { inParts } from "./parts.ts";
 import type { Actor, Data } from "./types.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -133,6 +134,8 @@ function previewLink(workspace: Workspace, actor: Actor, input: Data): Data {
   };
 }
 
+const part = number("Which part of a long guide. The first says what is in the others", 1);
+
 /** A blueprint as it was sent, or the one a trial leads to. */
 const given = (workspace: Workspace, input: Data, run: (rules: Data) => Data): Data | Promise<Data> =>
   input.fromTrial === true ? workspace.trial.taking(input).then((rules) => workspace.stacks.reaching(() => run(rules))).then((result) => ({ ...result, fromTrial: "Only the blueprint comes over. Records, and roles given to members in the trial, stay in the copy until end_trial." })) : run(input);
@@ -140,11 +143,11 @@ const given = (workspace: Workspace, input: Data, run: (rules: Data) => Data): D
 /** The standard operations. HTTP, MCP and the CLI all work from this table alone. */
 export const STANDARD: Op[] = [
   op("guide", "How to do larger work", "Returns a short guide for one kind of work: setting up a workspace, bringing records in, looking after a workspace, or using it from a program or a website. Without topic, lists them.", "read",
-    { topic: text("Name of the guide") }, [], (_, actor) => actor.kind !== "public", (workspace, _, input) => {
+    { topic: text("Name of the guide"), part }, [], (_, actor) => actor.kind !== "public", (workspace, _, input) => {
       const topics: Record<string, string> = { ...GUIDES, blueprint: GUIDE };
       if (input.topic === undefined) return { topics: Object.fromEntries(Object.entries(topics).map(([name, body]) => [name, /^# (.+)/.exec(body)?.[1] ?? name])) };
       const topic = String(input.topic);
-      return { guide: Object.hasOwn(topics, topic) ? topics[topic] : fail("not_found", `There is no guide "${topic}"`, `You can use: ${Object.keys(topics).join(", ")}`) };
+      return { guide: Object.hasOwn(topics, topic) ? inParts(topics[topic]!, input.part) : fail("not_found", `There is no guide "${topic}"`, `You can use: ${Object.keys(topics).join(", ")}`) };
     }, { args: ["topic"] }),
 
   op("describe", "What this workspace can do", "Returns your role, the collections and fields you can use, and the actions you can run. Call it first.", "read",
@@ -285,9 +288,9 @@ export const STANDARD: Op[] = [
     { change: text("id of the change"), leaveChanged: flag("true takes back the records where nothing stands in the way, and leaves the others as they are") }, ["change"], has("undo"),
     (workspace, actor, input, options) => soon(workspace, actor, workspace.past.undo(actor, input, options))),
 
-  op("blueprint", "Read the blueprint", "Returns the blueprint of the workspace. With guide: true, returns how to write one. Read that once before writing.", "read",
-    { path: text("Only this part, such as roles or actions.book"), revision: number("An earlier revision"), guide: flag("Return the guide") }, [], keeper,
-    (workspace, actor, input) => (input.guide ? { guide: GUIDE } : workspace.design.read(actor, input))),
+  op("blueprint", "Read the blueprint", "Returns the blueprint of the workspace. With guide: true, returns how to write one, in parts. Read all of them once before writing.", "read",
+    { path: text("Only this part, such as roles or actions.book"), revision: number("An earlier revision"), guide: flag("Return the guide"), part }, [], keeper,
+    (workspace, actor, input) => (input.guide ? { guide: inParts(GUIDE, input.part) } : workspace.design.read(actor, input))),
 
   op("plan", "Try a change to the blueprint", "Returns what would change, what it does to existing records, and whether a person must approve. Changes nothing.", "read", {
     blueprint: object("The whole blueprint"), patch: object("What to change in the current blueprint. null removes"),

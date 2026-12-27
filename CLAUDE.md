@@ -22,6 +22,7 @@ This is for changing the engine. To set up or use a workspace, follow "For the A
   - What a visitor hears of a refusal: `call()` in src/ops.ts.
   - What an AI reads before it is connected (/llms.txt): src/welcome.ts. It is public: how to connect, nothing of what is here. When an AI has the first word, and what it is for: `opening()` there.
   - What a record is called: `titlesOf()`.
+  - How a long guide comes in parts, so that no tool cuts it: `inParts()` in src/parts.ts. No section (`##`) may be longer than a part.
   - Which ways to write a word are the same for a search: `fold()` in src/fold.ts. When it or `keyOf()` there changes, raise `FOLDED`, and every workspace reads its records in again. Any piece of a text must stay a piece of what `fold()` makes of the text.
   - What is kept beside a record so that it is found: `spell()` in src/search.ts, in the column `plain`. Whatever writes `data` past `put()` writes that too.
   - Which records look like one that is there, and who hears of it: `pairs()` in src/similar.ts.

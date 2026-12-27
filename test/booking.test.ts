@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { openHours } from "../src/spans.ts";
 import type { Data } from "../src/types.ts";
@@ -192,7 +193,7 @@ test("answers say what an AI would otherwise miss", () => {
     }
     return assert.fail("it fits");
   };
-  assert.equal(clash().hint, `Taken by "${id}" in cuts from 2027-05-07 10:00 (Asia/Tokyo) to 2027-05-07 11:00 (Asia/Tokyo). Nothing was saved.`);
+  assert.equal(clash().hint, `Taken by "A" ("${id}" in cuts) from 2027-05-07 10:00 (Asia/Tokyo) to 2027-05-07 11:00 (Asia/Tokyo). Nothing was saved.`);
 });
 
 test("a visit that grows through its lines cannot reach into the next one", () => {
@@ -272,4 +273,50 @@ test("a booking that a later closure covers can still be changed", () => {
   refuses("refused", () => s.do(owner, "create", { collection: "stays", data: { room: "1", from: "2027-03-02", to: "2027-03-03" } }), /closed/);
   s.do(owner, "undo", { change: tx });
   assert.equal(s.do(owner, "get", { collection: "stays", id }).record.to, "2027-03-04");
+});
+
+test("a crew: the time of each person follows the job, and a job cannot move onto another one", () => {
+  // As docs/blueprint.md writes it, from the document itself.
+  const guide = readFileSync(new URL("../docs/blueprint.md", import.meta.url), "utf8");
+  const line = guide.split("\n").find((l) => l.startsWith("- **Several people on one job**"))!;
+  const [startsAt, when, action] = [...line.matchAll(/`("(?:startsAt|when|move_shifts)": \{.*?)`/g)].map(([, json]) => JSON.parse(`{${json}}`));
+  const time = { startsAt: { type: "datetime" }, endsAt: { type: "datetime" } };
+  const s = open({
+    name: "crew", timezone: "Asia/Tokyo",
+    collections: {
+      jobs: { fields: { name: { type: "text" }, ...time } },
+      people: { reads: true, fields: { name: { type: "text" } } },
+      shifts: {
+        reads: true,
+        fields: { job: { type: "ref", to: "jobs", required: true }, who: { type: "ref", to: "people", required: true }, ...startsAt, endsAt: { ...startsAt.startsAt, default: "=job.endsAt" } },
+        title: "job", noOverlap: [{ by: ["who"], from: "startsAt", to: "endsAt", message: "Booked twice" }],
+      },
+    },
+    actions: { ...action }, ...when,
+    roles: { desk: { can: { jobs: { read: true }, people: { read: true }, shifts: { read: { fields: ["who"] }, create: true } } } },
+  } as never);
+  const add = (collection: string, data: Data): string => s.do(banto, "create", { collection, data }).record.id;
+  const day = (from: string, to: string) => ({ startsAt: `2027-05-07 ${from}`, endsAt: `2027-05-07 ${to}` });
+  const [north, south] = [add("jobs", { name: "North roof", ...day("09:00", "11:00") }), add("jobs", { name: "South wall", ...day("13:00", "15:00") })];
+  const [mori, ito] = [add("people", { name: "Mori" }), add("people", { name: "Ito" })];
+  for (const who of [mori, ito]) add("shifts", { job: north, who });
+  const later = add("shifts", { job: south, who: mori });
+  s.do(banto, "update", { collection: "jobs", id: north, data: day("10:00", "12:00") });
+  assert.deepEqual((s.do(banto, "find", { collection: "shifts", where: `job == '${north}'` }).records as Data[]).map((r) => [r.startsAt, r.endsAt]), Array(2).fill(["2027-05-07T01:00:00.000Z", "2027-05-07T03:00:00.000Z"]));
+  refuses("refused", () => s.do(banto, "update", { collection: "jobs", id: north, data: day("12:00", "14:00") }), /Booked twice/);
+  // The refusal says which one is in the way in words, and whoever keeps account of what is read hears of it.
+  const hint = (actor: never, data: Data) => { try { s.do(actor, "create", { collection: "shifts", data }); } catch (e) { return (e as { hint: string }).hint; } return assert.fail("it fits"); };
+  const count = () => Number(s.db.all("SELECT count(*) n FROM reads WHERE collection = 'shifts'")[0]!.n);
+  const before = count();
+  assert.match(hint(owner as never, { job: south, who: mori }), new RegExp(`^Taken by "South wall" \\("${later}" in shifts\\) from 2027-05-07 13:00`));
+  assert.ok(count() > before);
+  // Who does not read which job it is, does not hear it here either.
+  s.db.all("INSERT INTO members(id,name,kind,role,created_at) VALUES('desk','Desk','person','desk','2026-01-01')");
+  const desk = { id: "desk", name: "Desk", role: "desk", kind: "person" };
+  assert.doesNotMatch(hint(desk as never, { job: south, who: mori }), /South wall/);
+});
+
+test("a start that is computed is refused with the way to do it", () => {
+  const plan = { patch: { collections: { cuts: { fields: { begins: { type: "formula", expr: "start" } }, noOverlap: [{ by: ["staff"], from: "begins", to: "end", message: "x" }] } } } };
+  assert.match(JSON.stringify(refuses("invalid", () => open(blueprint as never).do(owner, "plan", plan)).details), /from \(begins\) must be a stored.*default/);
 });

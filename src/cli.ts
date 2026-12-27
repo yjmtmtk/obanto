@@ -48,7 +48,7 @@ Decide as a person (with the owner's key)
   obanto decline <id> --owner     decline
 
 Change the workspace
-  obanto blueprint --guide        how to write a blueprint
+  obanto blueprint --guide        how to write a blueprint (then --part 2 and so on)
   obanto plan blueprint.json      see what would change
   obanto apply blueprint.json     change it (--patch '{…}' sends only what changes)
 
