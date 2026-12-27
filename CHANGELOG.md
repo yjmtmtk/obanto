@@ -4,6 +4,14 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.48.1
+
+2026-12-27
+
+- **Long guides come in parts.** The guide to writing a blueprint was so long that the tools of some AIs cut out its middle. Now each part is short enough to be read whole, and names the next (`part: 2`, or `--part 2` on the command line).
+- When something is refused because the time is taken, the answer says what is in the way by its name, not only by its id, to those who may read it.
+- Several people on one job: the blueprint guide shows how the time of each person follows the job, and the error for a computed `from` says so.
+
 ## 0.48.0
 
 2026-12-27
