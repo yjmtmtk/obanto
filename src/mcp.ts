@@ -9,6 +9,7 @@ import type { Pages } from "./pages.ts";
 import type { Actor, Data } from "./types.ts";
 import { VERSION } from "./version.ts";
 import { view } from "./view.ts";
+import { opening } from "./welcome.ts";
 import type { Workspace } from "./workspace.ts";
 
 /**
@@ -100,9 +101,11 @@ function instructions(workspace: Workspace, actor: Actor): string {
   const names = Object.entries(bp.collections)
     .filter(([name]) => (["read", "create", "update", "delete"] as const).some((v) => workspace.grants(actor, name, v).length))
     .map(([name, c]) => `${name}${c.label ? ` (${c.label})` : ""}`);
+  const begin = opening(workspace, actor);
   return [
     `This is "${bp.name}". ${bp.description ?? ""}`,
     `You are ${actor.name}, with the ${actor.roles ? `roles ${actor.roles.join(", ")}` : `role ${actor.role}`}. You can work with: ${names.join(", ") || "nothing yet"}`,
+    ...(begin ? [`- ${begin}`] : []),
     "- Talk to people in their own language. Labels in the workspace stay as they are written.",
     "- Call describe first, to see the fields and what you can do.",
     "- Before larger work you have not done here yet, such as setting up a workspace, bringing records in, a website, or a program that uses this workspace, read its guide first (guide lists them).",

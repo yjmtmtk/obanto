@@ -55,7 +55,7 @@ You need git and Node.js 22.18 or later. There is nothing to install.
    obanto init ~/my-workspace --preset booking     # or start from booking, stock (stock and orders), approval (expense claims), news (a website)
    ```
    A preset is for when nearly all of it fits as it is. Otherwise start empty and read it as an example: `blueprints/`. `--lang ja` gives it in Japanese.
-3. **Work in it now.** You do not have to wait for a connection: every operation is a command in that folder. Start with `obanto guide start`, which says how to talk the workspace into shape.
+3. **Work in it now.** You do not have to wait for a connection: every operation is a command in that folder. Start with `obanto guide start`, which says how to talk the workspace into shape. If the person has not said what they want to keep track of, begin with the question at its top.
    If the person asks to bring Obanto up to date, run [`obanto upgrade`](#upgrade) in that folder. In a copy from before 0.2.1, run `git pull` in `~/obanto` first.
 4. **For next time**, Claude Code finds the workspace by itself when it is started in the folder (`.mcp.json`). For other AIs, register `node ~/obanto/src/cli.ts mcp --dir ~/my-workspace` as an MCP server over stdio.
 5. **Tell the person** what you made, how to come back to it, and that everyday work asks nothing. The first thing that needs them, such as an invitation, prints the link that registers this computer. A workspace kept on this computer opens only there: to let other people in, it has to go online first. That is done [on Cloudflare](#on-cloudflare), when they ask for it. Then stop: no list of what else could be done.

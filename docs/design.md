@@ -89,6 +89,8 @@ An AI that gave someone a link can wait for the answer with `wait` on `changes`,
 
 The same goes for talking. An AI connected to Obanto does what was asked and stops. It brings something up unasked only when staying silent would do real harm: lost data, wrong money, a broken promise, or private things seen by others. New versions, tidying up and better ways to work wait until someone asks.
 
+There is one exception. In a workspace that keeps nothing yet, there is nothing to ask about, and whoever stands before it does not know what to ask for. So there the AI has the first word, to whoever may set it up: what is the most trouble to keep track of today? There is no list of templates to choose from. The better an AI is, the more it makes of the photo of a whiteboard, and what it finds in there is what makes the workspace theirs.
+
 ### A new field is hidden until somebody shows it
 
 A workspace grows by fields, and the AI that adds one thinks of the person asking, not of everybody else who reads the collection. If `true` in a role meant "whatever is there", the cost price added in spring would be on the website in summer, and nobody would have decided it. So `true` stands for the fields there are when it is written, and is stored as that list. `show` gives a new field to roles in the same call, and the answer names the roles that do not see it, so it is not forgotten either. Whoever is to see everything gets `"*"`.

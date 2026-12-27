@@ -1,3 +1,4 @@
+import { EMPTY } from "./blueprint.ts";
 import type { Voice } from "./messages.ts";
 import { UNNAMED } from "./people.ts";
 import type { Actor, Data } from "./types.ts";
@@ -35,8 +36,18 @@ A program or an app of its own uses REST, with a key or a sign-in that the owner
 
 ## Once you are connected
 
-Call describe first. It says what is here and what your person may do.
+Call describe right away, without waiting to be asked. It says what is here, what your person may do, and how to begin.
 `;
+}
+
+/**
+ * The first word in a workspace that keeps nothing yet, for the AI of whoever may set it up. Nobody else is asked to: null.
+ * Whoever sees empty land does not know what to ask for, so the AI asks. It says what the first word is for, not how it reads: an AI finds better words for its person.
+ */
+export function opening(workspace: Workspace, actor: Actor): string | null {
+  const { name, collections } = workspace.blueprint;
+  if (actor.kind !== "agent" || !["owner", "banto"].includes(actor.role) || Object.keys(collections).length) return null;
+  return `This workspace keeps nothing yet, and your person may not know what to ask for. So the first word is yours, as soon as they turn to it or have just connected it, and have not said what they want to keep track of. In two or three short sentences: ${name === EMPTY.name ? "it is ready and still empty (it has no name yet; use the name of their business if you know it, and set it with the first apply)" : `"${name}" is ready and still empty`}; which of the things they now keep on paper, in Excel or in their head is the most trouble; and one word, a file or a photo of a note is enough for an answer. Ask only that. No list of what could be made, and nothing about how Obanto works. If they have already said it, begin with that instead, and if they are talking about something else, leave it. With their answer, read the guide start and make it at once.`;
 }
 
 /** An invitation as it is sent. Whoever adds another device of their own, or has one already, needs just the link. */

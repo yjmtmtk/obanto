@@ -4,6 +4,7 @@ import { alike } from "./json.ts";
 import { askNotes } from "./reach.ts";
 import { askOf, STAMPS } from "./rights.ts";
 import { type Actor, type Data, type Field, type Grant, isOpen } from "./types.ts";
+import { opening } from "./welcome.ts";
 import type { Workspace } from "./workspace.ts";
 
 /** The workspace as this member sees it. Collections, fields and actions out of sight are not even named. */
@@ -55,7 +56,9 @@ export function describe(workspace: Workspace, actor: Actor, only?: string) {
       }]];
     }),
   );
+  const begin = opening(workspace, actor);
   return {
+    ...(begin ? { begin } : {}),
     workspace: { name: bp.name, ...(bp.description ? { description: bp.description } : {}), timezone: bp.timezone ?? "UTC", now: workspace.now() },
     you: { id: actor.id, name: actor.name, role: actor.role, ...(actor.roles ? { roles: actor.roles } : {}), kind: actor.kind, ...(actor.kind === "agent" && workspace.people.sessionOf(actor.connection) ? { confirmsInChatUntil: workspace.people.sessionOf(actor.connection)!.until } : {}), ...(actor.kind === "agent" ? workspace.phones.lacks(actor.id) : {}) },
     collections,

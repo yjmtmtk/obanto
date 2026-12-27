@@ -148,3 +148,30 @@ test("an owner who never said their name writes in the name of the workspace", a
   t.do(owner, "save_member", { id: "owner", name: "Owner", role: "owner" });
   assert.match((await t.invite(sato)).text, /This is Midori \(Works\)\./);
 });
+
+test("an AI has the first word while a workspace keeps nothing, and only the one that may set it up", async () => {
+  const t = open();
+  const tell = async (role: "banto" | "owner" | "staff") => {
+    const member = role === "staff" ? "mori" : role;
+    if (role === "staff") t.workspace.db.all("INSERT INTO members(id,name,kind,role,created_at) VALUES('mori','Mori','person','staff','2026-01-01')");
+    const { key } = t.workspace.people.newKey(member, "test", "mcp", 3);
+    const reply = await handle(new Request(`${site}/mcp`, {
+      method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "x", version: "1" } } }),
+    }), { workspace: t.workspace, blobs: null, origin: "1.2.3.4" } as never);
+    return ((await reply.json()) as any).result.instructions as string;
+  };
+  const { begin } = t.do(banto, "describe");
+  assert.match(begin, /the first word is yours/);
+  assert.match(begin, /has no name yet/);
+  assert.equal(begin.includes("New workspace"), false, "nobody named it so");
+  for (const role of ["banto", "owner"] as const) assert.ok((await tell(role)).includes(begin), role);
+  assert.equal((await tell("staff")).includes("first word"), false, "whoever cannot set it up is not asked to");
+  assert.equal(t.do(owner, "describe").begin, undefined, "a program with the key of a person");
+  assert.equal(t.do(banto, "describe", { as: "public" }).begin, undefined);
+  t.do(banto, "apply", { patch: { name: "Midori" } });
+  assert.match(t.do(banto, "describe").begin, /"Midori" is ready and still empty/);
+  t.do(banto, "apply", { patch: { collections: { jobs: { fields: { title: { type: "text" } } } } } });
+  assert.equal(t.do(banto, "describe").begin, undefined, "from the first collection on, it is quiet");
+  assert.equal((await tell("banto")).includes("first word"), false);
+});
