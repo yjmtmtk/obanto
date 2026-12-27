@@ -4,6 +4,12 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.48.0
+
+2026-12-27
+
+- **In an empty workspace, the AI speaks first.** It asks what is the most trouble to keep track of today. One word, a file or a photo of a note is enough: it makes the workspace from that, enters what is there, and says what it found.
+
 ## 0.47.0
 
 2026-12-27
