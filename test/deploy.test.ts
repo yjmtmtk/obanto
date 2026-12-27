@@ -92,12 +92,17 @@ process.exit(answer.code);`);
     assert.match((await obanto("deploy", "--domain", "localhost.")).text, /domain takes a name/);
     assert.match((await obanto("deploy", "--domain", "desk.example.com", "--temporary")).text, /needs an account/);
     assert.equal(calls.filter((c) => c[0] === "deploy").length, deployed);
+    assert.match((await obanto("deploy", "--only-domain")).text, /needs an address of your own/);
     // The address of their own answers only on the real Cloudflare. What matters here is that it is asked for, kept, and asked for again with every later version.
     await obanto("deploy", "--domain", "desk.obanto.invalid");
     for (const again of [false, true]) {
       if (again) await obanto("deploy");
       assert.deepEqual([configured().workers_dev, configured().routes], [true, [{ pattern: "desk.obanto.invalid", custom_domain: true }]]);
       assert.equal(JSON.parse(readFileSync(join(workspace, ".obanto", "cloudflare", "place.json"), "utf8")).url, "https://desk.obanto.invalid");
+    }
+    for (const flags of [["--only-domain"], []]) {
+      await obanto("deploy", ...flags);
+      assert.deepEqual([configured().workers_dev, configured().preview_urls, configured().routes.length], [false, false, 1]);
     }
   } finally {
     control.close();

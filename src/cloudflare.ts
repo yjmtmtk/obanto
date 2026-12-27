@@ -272,5 +272,10 @@ export class ObantoWorkspace extends DurableObject<Env> {
 }
 
 export default {
-  fetch: (request: Request, env: Env): Promise<Response> => env.WORKSPACE.get(env.WORKSPACE.idFromName("workspace")).fetch(request),
+  fetch: async (request: Request, env: Env): Promise<Response> => {
+    // Keys and names go over the open net only encrypted. On a computer of one's own there is no other way.
+    const url = new URL(request.url);
+    if (url.protocol === "http:" && request.headers.has("CF-Ray")) return Response.redirect(`https:${request.url.slice(5)}`, 308);
+    return env.WORKSPACE.get(env.WORKSPACE.idFromName("workspace")).fetch(request);
+  },
 };

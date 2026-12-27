@@ -16,6 +16,8 @@ interface Place {
   url?: string;
   /** A name of the person's own, beside the one on workers.dev. It is then the address. */
   domain?: string;
+  /** The address on workers.dev is off. */
+  only?: boolean;
   setup?: string;
   keys?: { owner: string; banto: string; join: string };
   /** The data of this computer still has to go there. */
@@ -35,6 +37,7 @@ interface Deployed {
 interface Options {
   name?: string;
   domain?: string;
+  only?: boolean;
   /** Without an account, for an hour. */
   temporary?: boolean;
   /** Copies the workspace of this computer to the new one. Not called when it was already there. */
@@ -91,6 +94,7 @@ export async function deploy(folder: string, options: Options): Promise<Deployed
   if (known && known.name !== name) fail("refused", `This workspace is already on Cloudflare as "${known.name}"`, `Leave out --name. For a second workspace, use another folder.`);
 
   const domain = options.domain?.toLowerCase();
+  if (options.only && !domain && !known?.domain) fail("invalid", "--only-domain needs an address of your own", "Give it one first with --domain, and have people register their devices there.");
   if (domain !== undefined && domain !== known?.domain) {
     if (temporary) fail("invalid", "--domain needs an account", "Leave out --temporary.");
     if (!/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(domain)) fail("invalid", "domain takes a name such as desk.example.com");
@@ -136,7 +140,8 @@ export async function deploy(folder: string, options: Options): Promise<Deployed
     main: here.replace(/deploy\.(ts|js)$/, "cloudflare.$1"),
     compatibility_date: "2026-12-01",
     compatibility_flags: ["nodejs_compat"],
-    workers_dev: true,
+    workers_dev: !(options.only ?? place.only),
+    ...(options.only ?? place.only ? { preview_urls: false } : {}),
     ...(domain ?? place.domain ? { routes: [{ pattern: domain ?? place.domain, custom_domain: true }] } : {}),
     durable_objects: { bindings: [{ name: "WORKSPACE", class_name: "ObantoWorkspace" }] },
     migrations: [{ tag: "v1", new_sqlite_classes: ["ObantoWorkspace"] }],
@@ -156,6 +161,7 @@ export async function deploy(folder: string, options: Options): Promise<Deployed
   rmSync(report, { force: true });
   const before = known?.url;
   if (domain) place.domain = domain;
+  if (options.only) place.only = true;
   if (place.domain) place.url = `https://${place.domain}`;
   else if (target) place.url = `${target[1] ?? "https://"}${target[2]}`;
   if (!place.url) fail("internal", "The workspace has no address yet", "Turn on workers.dev for this Worker in the Cloudflare dashboard, then run obanto deploy again.");

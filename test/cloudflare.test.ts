@@ -20,6 +20,8 @@ test("the same workspace runs on workerd, the Cloudflare runtime", async () => {
       return { status: res.status, body: (await res.json()) as any };
     };
     assert.equal((await post("open", {}, "wrong")).status, 401);
+    const plain = await mf.dispatchFetch(`${url}/join?a=1`, { redirect: "manual", headers: { "CF-Ray": "x" } });
+    assert.deepEqual([plain.status, plain.headers.get("location")], [308, "https://workspace.example/join?a=1"], "on Cloudflare nothing is said over plain http");
     const keys = (await post("open", {}, "0123456789abcdef-setup")).body;
     assert.equal((await post("open", {}, "0123456789abcdef-setup")).status, 409);
     const applied = await post("apply", { blueprint: preset("booking") }, keys.owner);

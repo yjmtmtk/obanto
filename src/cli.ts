@@ -183,7 +183,7 @@ async function putOnline({ folder, flags }: Call) {
     const temporary = flags.temporary === true;
     let lost: string[] = [];
     const out = await deploy(folder, {
-      ...given({ name: said(flags, "name"), domain: said(flags, "domain") }), temporary, full: revision > 0,
+      ...given({ name: said(flags, "name"), domain: said(flags, "domain"), only: flags["only-domain"] === true || undefined }), temporary, full: revision > 0,
       move: async (url, key, files) => {
         const path = join(folder, ".obanto", "moving.json");
         try {
