@@ -7,6 +7,7 @@ import { add, type Entry, changesOf, differing, type Glimpse, isChange, KEEP_REQ
 import { Changes } from "./changes.ts";
 import { Copy, type Hull } from "./copy.ts";
 import { type Counterpart, Customers } from "./customers.ts";
+import { type Admitted, type Gate, Tickets } from "./tickets.ts";
 import { type Basis, Design } from "./design.ts";
 import { liftAsks } from "./diff.ts";
 import { Drafts, type Stage } from "./drafts.ts";
@@ -233,6 +234,7 @@ export class Workspace {
     get cold() { return on.cold; },
     get archived() { return on.archived; },
     get people() { return on.people; },
+    get customers() { return on.customers; },
     called: (who: Actor, reader?: Actor | null) => on.customers.called(who, reader),
     get eraser() { return on.eraser; },
     get design() { return on.design; },
@@ -342,7 +344,7 @@ export class Workspace {
     get copy() { return on.copy; },
     get trial() { return on.trial; },
     get arrival() { return on.arrival; },
-  }) satisfies Reader & Witness & Home & House & Keeper & Sender & Works & Books & Room & Stage & Ground & Archive & Basis & Ties & Vault & Counter & Window & Cellar & Store & Scene & Desk & Ledger & Lookout & Hull & Stead & Ledge & Counterpart)(this);
+  }) satisfies Reader & Witness & Home & House & Keeper & Sender & Works & Books & Room & Stage & Ground & Archive & Basis & Ties & Vault & Counter & Window & Cellar & Store & Scene & Desk & Ledger & Lookout & Hull & Stead & Ledge & Counterpart & Gate)(this);
 
   readonly changes = new Changes(this.own);
   readonly requests = new Requests(this.own);
@@ -352,6 +354,7 @@ export class Workspace {
   readonly locks = new Locks(this.own);
   readonly people = new People(this.own);
   readonly customers = new Customers(this.own);
+  readonly tickets = new Tickets(this.own);
   readonly shelf = new Shelf(this.own);
   readonly phones = new Phones(this.own);
   readonly post = new Post(this.own);
@@ -1944,12 +1947,22 @@ export class Workspace {
   // ---- Writing: actions ----
 
   run(actor: Actor, input: Data, options: WriteOptions) {
-    const { action, id, version } = input as { action: string; id?: string; version?: number };
-    return this.write(actor, `run.${action}`, input, options, (tx) => {
+    const { oneTime, ...asked } = input;
+    const { action, id, version } = asked as { action: string; id?: string; version?: number };
+    // Sending it again with the same requestId would go around what works only once.
+    const once = this.tickets.asked(actor, this.blueprint.actions?.[action]);
+    const { requestId: _, ...rest } = options;
+    const done = this.write(actor, `run.${action}`, asked, once ? rest : options, (tx) => {
       const grants = this.runGrants(actor, action);
       if (!grants.length) return fail("not_found", `There is no action "${action}"`, "Call describe to see the actions you can use.");
+      if (once && !options.preview) this.tickets.use(actor, action, oneTime);
       return this.perform(tx, action, grants, id, version, (input.input as Data | undefined) ?? {});
     });
+    // The ticket is made last, so that it stands in no answer that is kept. Whoever sends the same requestId again gets another one.
+    const { lets, ...told } = done;
+    // What waits for a person changed nothing yet, but the value was used for it.
+    if (once && told.state === "waiting") this.tickets.use(actor, action, oneTime);
+    return { ...told, ...(lets ? this.tickets.open(actor, lets as Admitted) : {}) };
   }
 
   /** Runs actions the blueprint sets off beside something that is no change itself. All of them or none. Nobody is asked, and it is no write of theirs. */
@@ -2076,8 +2089,18 @@ export class Workspace {
         ...(record ? { record: this.after(tx.actor, record.collection, record.id) } : {}),
         ...(Object.keys(made).length ? { made } : {}),
         ...(answer ? { answer } : {}),
+        ...(action.ticket && this.customers.spokenFor(tx.actor).length ? this.admitted(action.ticket, make(), record) : {}),
       };
     };
+  }
+
+  /** Whom an action lets in. Nobody, when the expression gives nothing. */
+  private admitted({ of, id, with: along }: NonNullable<Action["ticket"]>, make: (params: Params) => Scope, record?: { collection: string; id: string }): { lets?: Admitted } {
+    const [name, held] = Object.entries(along ?? {})[0] ?? [];
+    const [who, by] = this.evaluate([id, ...(held ? [held] : [])].map((e) => e.slice(1)), make, record);
+    if (who == null) return {};
+    if (held && by == null) return fail("refused", `The ticket is to end with a record of ${name}, and there is none`);
+    return { lets: { of, id: String(who), ...(held ? { with: [name!, String(by)] as [string, string] } : {}) } };
   }
 
   /** What an action tells whoever ran it, as the fields it is made from would be shown. */
@@ -2668,6 +2691,7 @@ export class Workspace {
     this.db.all("DELETE FROM requests WHERE at < ?", old);
     this.db.all("DELETE FROM outbox WHERE state != 'waiting' AND at < ?", old);
     this.db.all("DELETE FROM oauth WHERE expires_at < ?", now.toISOString());
+    this.tickets.tidy(now.toISOString());
     // The history itself ends after 30 days.
     this.db.all("DELETE FROM marks WHERE seq IN (SELECT seq FROM (SELECT seq, at FROM marks ORDER BY seq LIMIT 1000) WHERE at < ?)", ago(31 * DAY));
     this.db.all("DELETE FROM sessions WHERE proven_at < ?", ago(7 * DAY));

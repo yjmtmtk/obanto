@@ -42,7 +42,7 @@ const LOAD_MAX = 64 * 1024 * 1024;
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization, Content-Type, Obanto-For, Mcp-Method, Mcp-Name, MCP-Protocol-Version, Mcp-Session-Id, Range, If-Range",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, Obanto-For, Obanto-Ticket, Mcp-Method, Mcp-Name, MCP-Protocol-Version, Mcp-Session-Id, Range, If-Range",
   "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id, Accept-Ranges, Content-Range, Content-Length, ETag",
   "Access-Control-Max-Age": "86400",
 };
@@ -186,11 +186,11 @@ async function route(request: Request, url: URL, given: Backend): Promise<Respon
   if (app && path === "/mcp") fail("forbidden", "The key of an app works at /api");
 
   // A program that speaks for somebody else acts as them from here on, whatever it asks for.
-  const whom = request.headers.get("Obanto-For");
-  if (whom !== null && (!known || known.scope !== "all")) fail("forbidden", "Obanto-For needs the key of a member who may speak for others");
-  const other = whom === null ? null : await workspace.stacks.reaching(() => workspace.customers.behalf(known!.actor, whom));
+  const [ticket, whom] = [request.headers.get("Obanto-Ticket"), request.headers.get("Obanto-For")];
+  if ((ticket ?? whom) !== null && (!known || known.scope !== "all")) fail("forbidden", "Obanto-For and Obanto-Ticket need the key of a member who may speak for others");
+  const other = ticket !== null ? await workspace.stacks.reaching(() => workspace.tickets.holder(known!.actor, ticket)) : whom === null ? null : await workspace.stacks.reaching(() => workspace.customers.behalf(known!.actor, whom));
 
-  if (path === "/mcp") return await converse(request, url, backend, other ? fail("forbidden", "Obanto-For works at /api") : known?.actor);
+  if (path === "/mcp") return await converse(request, url, backend, other ? fail("forbidden", "Speaking for others works at /api") : known?.actor);
 
   // Keys given through OAuth are for MCP only. They do not open the API, where they would act as the person. The one of the command line acts as an AI there too.
   if (known && !app && !["all", "cli"].includes(known.scope)) fail("forbidden", "This key only works for MCP");

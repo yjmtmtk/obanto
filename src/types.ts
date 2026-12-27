@@ -170,6 +170,10 @@ export interface Action {
   steps: Step[];
   /** What whoever runs it hears back, computed after the steps with the blueprint's rights. */
   answer?: Data;
+  /** Whom it lets in once it is done: the program that ran it, and speaks for them, gets a ticket. with names a record the ticket ends with, such as their device. */
+  ticket?: { of: string; id: string; with?: Record<string, string> };
+  /** A program that speaks for others, and those it speaks for, have to bring a value that works once, and this long after it was given. */
+  oneTime?: string;
 }
 export interface Grant {
   where?: string;
@@ -193,8 +197,10 @@ export interface Role {
   /** Who has this role: not members, but the records of this collection, such as customers. With where, only those that fit, at the moment they do. */
   of?: string;
   where?: string;
-  /** Whoever has this role may speak for the records of this collection, such as a website for its customers. */
-  for?: string;
+  /** Whoever has this role may speak for the records of these collections, such as a website for its customers. */
+  for?: string | string[];
+  /** It speaks for them with tickets only, which last this long, and not by naming anyone. */
+  tickets?: string;
   /** Whom they could share shortcuts with, which there were until 0.35.0. It does nothing. */
   shortcuts?: boolean | string[];
 }
@@ -316,6 +322,8 @@ export interface Actor {
   lang?: string;
   /** The collection a customer is a record of. */
   of?: string;
+  /** The ticket a customer came with, as it is kept. */
+  ticket?: string;
   /** An app made elsewhere does this for them. It works with records, and never touches the blueprint, people or keys. */
   outside?: true;
   /** Which connection it came from. A device check only counts for this one. */

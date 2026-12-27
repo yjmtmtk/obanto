@@ -141,7 +141,8 @@ export function openapi(workspace: Workspace, actor: Actor, ops: Op[], safe: Rea
   }
 
   const others = workspace.customers.spokenFor(actor);
-  if (others) for (const path of Object.values(paths) as Data[]) path.parameters = [{ name: "Obanto-For", in: "header", required: false, schema: { type: "string" }, description: `id of a record in ${others}. The call is then made by that one, with their rights and limits` }];
+  const tickets = workspace.tickets.lasting(actor) !== null;
+  if (others.length) for (const path of Object.values(paths) as Data[]) path.parameters = [{ name: tickets ? "Obanto-Ticket" : "Obanto-For", in: "header", required: false, schema: { type: "string" }, description: `${tickets ? `The ticket of somebody in ${others.join(" or ")}, as the action that let them in answered it` : `id of a record in ${others.join(" or ")}`}. The call is then made by that one, with their rights and limits` }];
 
   const open = !!workspace.roles(PUBLIC).length;
   return {

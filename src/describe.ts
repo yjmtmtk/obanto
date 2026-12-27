@@ -51,6 +51,8 @@ export function describe(workspace: Workspace, actor: Actor, only?: string) {
         ...(a.on ? { on: a.on } : {}),
         ...(a.input ? { input: Object.fromEntries(Object.entries(a.input).map(([n, f]) => [n, short(f)])) } : {}),
         ...(a.answer ? { answers: Object.keys(a.answer) } : {}),
+        ...(a.ticket ? { letsIn: a.ticket.of } : {}),
+        ...(workspace.tickets.asked(actor, a) ? { oneTime: `needs a value from one_time, up to ${a.oneTime} old` } : {}),
         ...(a.require?.length ? { requires: a.require.map((r) => r.message) } : {}),
         ...(asks.length ? { ask: asks.length > 1 ? asks : asks[0] } : {}),
       }]];
@@ -58,11 +60,12 @@ export function describe(workspace: Workspace, actor: Actor, only?: string) {
   );
   const begin = opening(workspace, actor);
   const others = workspace.customers.spokenFor(actor);
+  const tickets = workspace.tickets.lasting(actor) !== null;
   return {
     ...(begin ? { begin } : {}),
     workspace: { name: bp.name, ...(bp.description ? { description: bp.description } : {}), timezone: bp.timezone ?? "UTC", now: workspace.now() },
     you: { id: actor.id, name: actor.name, role: actor.role, ...(actor.roles ? { roles: actor.roles } : {}), kind: actor.kind, ...(actor.kind === "agent" && workspace.people.sessionOf(actor.connection) ? { confirmsInChatUntil: workspace.people.sessionOf(actor.connection)!.until } : {}), ...(actor.kind === "agent" ? workspace.phones.lacks(actor.id) : {}) },
-    ...(others && !only ? { speaksFor: { collection: others, how: `With the header Obanto-For: <id of a record in ${others}>, a call at /api is made by that one, with their rights and limits instead of yours. Send it with whatever somebody does who signed in to you.` } } : {}),
+    ...(others.length && !only ? { speaksFor: { collection: others.join(", "), how: `With the header ${tickets ? "Obanto-Ticket: <the ticket an action answered with>" : `Obanto-For: <id of a record in ${others.join(" or ")}>`}, a call at /api is made by that one, with their rights and limits instead of yours. Send it with whatever somebody does who signed in to you.` } } : {}),
     collections,
     actions,
     ...(!only && ["owner", "banto"].includes(actor.role) ? Object.fromEntries((["jobs", "when", "inbox", "apps"] as const).filter((k) => Object.keys(bp[k] ?? {}).length).map((k) => [k, bp[k]])) : {}),

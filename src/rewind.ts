@@ -41,7 +41,7 @@ export interface Kept {
 }
 
 /** Access goes by these. An old copy of them would let in who was shut out, and shut out who came since. */
-export const ACCESS = ["members", "keys", "passkeys", "devices", "oauth", "proofs"];
+export const ACCESS = ["members", "keys", "passkeys", "devices", "oauth", "proofs", "tickets", "spent"];
 /** Every other table, and what becomes of it. A new table belongs in one of the two; a test asks for it. */
 export const GOES_BACK: Record<string, string> = {
   cold: "like stacks", carried: "goes back with the records",
@@ -156,7 +156,7 @@ export function putBack(db: Db, kept: Kept) {
   };
   for (const name of ACCESS) {
     db.all(`DELETE FROM ${name}`);
-    insert(name, kept.tables[name]!);
+    insert(name, kept.tables[name] ?? []); // missing from what an earlier version wrote down
   }
   db.all("DELETE FROM sessions");
   db.all("DELETE FROM meta WHERE key IN (SELECT value FROM json_each(?))", JSON.stringify(SETTINGS));

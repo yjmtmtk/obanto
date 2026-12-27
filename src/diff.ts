@@ -125,10 +125,13 @@ export function diff(before: Blueprint, after: Blueprint, held: ReadonlySet<stri
     && Object.values(before.roles ?? {}).some((r) => runOf(r, name));
   // So is a notice. What the owner gets, the owner could see anyway.
   const others = (old: Action | undefined, now: Action | undefined) => !!now?.steps.some((s) => s.tell && s.tell !== "owner") && !alike(old?.steps ?? null, now.steps);
+  /** It lets somebody in, or no longer asks for a value that works once. */
+  const admits = (old: Action | undefined, now: Action | undefined) => (!!now?.ticket && !alike([old?.ticket ?? null, old?.steps ?? null, old?.require ?? null], [now.ticket, now.steps, now.require ?? null]))
+    || (!!old?.oneTime && !!now && !(now.oneTime && duration(now.oneTime)! <= duration(old.oneTime)!));
   section("actions", before.actions as Data, after.actions as Data, (_, name, old, now) => !onlyTighter(old, now) && (
     // It says who may approve, with or without a right of their role.
     (old as Action | undefined)?.approver !== (now as Action | undefined)?.approver ||
-    others(old as Action | undefined, now as Action | undefined) ||
+    others(old as Action | undefined, now as Action | undefined) || admits(old as Action | undefined, now as Action | undefined) ||
     tells(name, old as Action | undefined, now as Action | undefined) || (!!now && reached.under(`actions.${name}`)) ||
     (!!old && watched.has(name)) ||
     guard.actions.has(name) || (!!now && guard.written(now as Action).some((f) => guard.fields.has(f)))));

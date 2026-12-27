@@ -403,6 +403,7 @@ const en = {
   because: "{what} ({problems})",
   fileTooLarge: "The file is too large. At most {size}.",
   filesFull: "Files cannot be received right now. Please try again later.",
+  confirmAgain: "Please confirm once more. It was too long ago, or it was used already.",
   tooOften: "Too many requests. Please try again in {n} seconds.",
 };
 
@@ -794,6 +795,7 @@ const ja: Messages = {
   because: "{what}（{problems}）",
   fileTooLarge: "ファイルが大きすぎます。{size} までです。",
   filesFull: "いまはファイルを受け取れません。時間をおいてお試しください。",
+  confirmAgain: "もう一度お確かめください。時間がたったか、すでに使われています。",
   tooOften: "短い時間に多く送られています。{n} 秒後にもう一度お試しください。",
 };
 

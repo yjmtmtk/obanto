@@ -110,7 +110,7 @@ test("no everyday operation reads a whole table or asks once per row", async () 
     ["purge", 21, () => s.do(owner, "purge", { collection: "bookings", id })],
     ["telling a person", 14, () => s.do(ai, "ring", { id: sessions[2] })],
     ["messages", 9, () => s.do(ai, "messages")],
-    ["the regular round", 24, () => s.workspace.tick()],
+    ["the regular round", 26, () => s.workspace.tick()],
     ["the next wake", 8, () => s.workspace.nextWake()],
   ];
   // Once a minute, a read also looks whether a job is late.
@@ -485,4 +485,17 @@ test("whom a site speaks for is found by id, however many there are", async () =
   assert.equal(who.role, "customer");
   assert.ok(found <= 4, `${found}`);
   assert.ok(await s.watch("find as a customer", () => assert.equal(s.do(who, "find", { collection: "orders" }).records.length, 1)) <= 4);
+});
+
+test("a ticket is looked up in a few steps, however many are out", async () => {
+  const s = workspace();
+  s.do(owner, "apply", { blueprint: { name: "Shop", collections: { customers: { fields: { name: { type: "text" } } }, devices: { fields: { customer: { type: "ref", to: "customers" } } } },
+    actions: { enter: { input: { customer: { type: "ref", to: "customers", required: true }, device: { type: "ref", to: "devices", required: true } }, oneTime: "10m", steps: [], ticket: { of: "customers", id: "=input.customer", with: { devices: "=input.device" } } } },
+    roles: { customer: { of: "customers", can: { customers: { read: { where: "id == actor.id" } } } }, site: { for: "customers", tickets: "30d", run: { enter: true } } } } });
+  const customer = s.do(owner, "create", { collection: "customers", data: { name: "a" } }).record.id as string, device = s.do(owner, "create", { collection: "devices", data: { customer } }).record.id as string;
+  s.all("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000) INSERT INTO tickets SELECT 'x' || i, 'site', 'customers', 'c' || (i % 5000), NULL, NULL, '2026', '2999' FROM n");
+  const site: Actor = { id: "site", name: "Site", role: "site", kind: "agent" }, oneTime = s.do(site, "one_time", { action: "enter" }).oneTime;
+  let ticket = "", who!: Actor;
+  const [entered, held, ended] = [await s.watch("enter", () => { ticket = s.do(site, "enter", { customer, device, oneTime }).ticket; }), await s.watch("hold", () => { who = s.workspace.tickets.holder(site, ticket); }), await s.watch("end", () => { s.do(who, "end_ticket"); })];
+  assert.ok(entered <= 24 && held <= 5 && ended <= 3, `${entered}, ${held}, ${ended}`);
 });

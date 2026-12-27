@@ -7,6 +7,7 @@ import { SIGNATURES } from "./inbox.ts";
 import { BUILTIN_ROLES, fileSize, parseLimit } from "./rights.ts";
 import { scheduleProblems } from "./schedule.ts";
 import { Params } from "./sql.ts";
+import { ONE_TIME_MAX, TICKET_MAX } from "./tickets.ts";
 import { DAY, duration, MINUTE, offsetMinutes } from "./time.ts";
 import { checkLinks, linkScope } from "./links.ts";
 import { eventOf, happenedVar, kindOfWhen, KINDS } from "./events.ts";
@@ -23,7 +24,7 @@ const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 const RESERVED = new Set([
   "describe", "openapi", "check", "guide", "hook_secret", "find", "get", "summarize", "free_time", "create", "update", "delete", "run", "journal", "undo",
   // Those from before 0.21.0 stay taken: whoever still calls them hears what they are called now.
-  "changes", "import_status", "asks", "decide", "plan", "apply", "blueprint", "members", "reads", "erasures", "save_member", "issue_key", "revoke_key",
+  "changes", "import_status", "asks", "decide", "plan", "one_time", "end_ticket", "apply", "blueprint", "members", "reads", "erasures", "save_member", "issue_key", "revoke_key",
   "purge", "history", "restore", "prepare", "prepared", "preview", "preview_link", "release", "dump", "load", "files", "file_link", "upload", "upload_link", "uploads", "delete_file", "catch_up", "note", "messages", "retry", "help", "invite", "join", "ask", "open", "start_trial", "in_trial", "end_trial",
 ]);
 
@@ -306,12 +307,21 @@ export function validate(input: unknown, had?: Blueprint): Blueprint {
     const at = `actions.${name}`;
     if (RESERVED.has(name)) bad(at, "is the name of a standard tool");
     if (!shape(at, value, {
-      label: "string", description: "string", on: "string", input: "object", require: "array", ask: "any", approver: "string", faceId: "boolean", steps: "array", answer: "object",
+      label: "string", description: "string", on: "string", input: "object", require: "array", ask: "any", approver: "string", faceId: "boolean", steps: "array", answer: "object", ticket: "object", oneTime: "string",
     }, ["steps"])) continue;
     const a = value as unknown as Action;
     approverShape(at, a.approver, !!a.ask || Object.values(bp.roles ?? {}).some((r) => asksIn(r?.run?.[name] ?? r?.run?.["*"])));
     if (a.ask !== undefined && a.ask !== true && typeof a.ask !== "string") bad(`${at}.ask`, "must be true or an expression");
     if (a.on !== undefined && !bp.collections[a.on]) bad(`${at}.on`, `there is no collection "${a.on}"`);
+    if (a.ticket !== undefined && shape(`${at}.ticket`, a.ticket, { of: "string", id: "string", with: "object" }, ["of", "id"])) {
+      const { of, id, with: along } = a.ticket;
+      if (!Object.values(bp.roles ?? {}).some((r) => r?.tickets && [r.for ?? []].flat().includes(of))) bad(`${at}.ticket.of`, `needs a role with "for": "${of}" and "tickets", which may speak for them`);
+      if (!isExpression(id)) bad(`${at}.ticket.id`, 'is an expression that gives the id of their record, such as "=customer.id"');
+      if (along && (Object.keys(along).length !== 1 || !Object.entries(along).every(([c, e]) => Object.hasOwn(bp.collections, c) && isExpression(e)))) bad(`${at}.ticket.with`, 'names one record the ticket ends with, such as { "devices": "=device.id" }');
+    }
+    if (a.oneTime !== undefined && !lasts(a.oneTime, ONE_TIME_MAX)) bad(`${at}.oneTime`, `is how long the value works, such as "10m". 1m to ${ONE_TIME_MAX}`);
+    // What waits for a person runs later, when nobody is there any more to be let in or to have confirmed.
+    for (const key of ["ticket", "oneTime"] as const) if (a[key] !== undefined && a.ask) bad(`${at}.${key}`, "does not go with ask");
     if (a.input) fieldsShape(`${at}.input`, a.input, "input");
     checksShape(`${at}.require`, a.require);
     a.steps.forEach((step, i) => {
@@ -369,7 +379,7 @@ export function validate(input: unknown, had?: Blueprint): Blueprint {
     if (BUILTIN_ROLES.includes(name)) bad(at, "owner, banto and system are built in and cannot be changed");
     if (!shape(at, value, {
       label: "string", description: "string", can: "object", run: "object", approve: "any",
-      journal: "boolean", undo: "boolean", upload: "any", limit: "string", of: "string", where: "string", for: "string", shortcuts: "any",
+      journal: "boolean", undo: "boolean", upload: "any", limit: "string", of: "string", where: "string", for: "any", tickets: "string", shortcuts: "any",
     })) continue;
     const role = value as unknown as Role;
     for (const [c, grants] of Object.entries(role.can ?? {})) {
@@ -396,13 +406,16 @@ export function validate(input: unknown, had?: Blueprint): Blueprint {
     // Until 0.35.0 there were shortcuts. Like the settings of plugins, what a role says about them may stay as it was.
     if (role.shortcuts !== undefined && !alike(role.shortcuts, had?.roles?.[name]?.shortcuts ?? null)) bad(`${at}.shortcuts`, "there are no shortcuts any more. What people use without an AI is an app made outside: see the guide rest");
     if (role.upload !== undefined && typeof role.upload !== "boolean" && fileSize(role.upload) === null) bad(`${at}.upload`, "is true, or the largest file, such as 50mb or 2gb");
-    for (const key of ["of", "for"] as const)
-      if (role[key] !== undefined && !Object.hasOwn(bp.collections, role[key])) bad(`${at}.${key}`, "is the name of a collection, such as customers");
+    const others = [role.for ?? []].flat();
+    if (role.of !== undefined && !Object.hasOwn(bp.collections, role.of)) bad(`${at}.of`, "is the name of a collection, such as customers");
+    if (role.for !== undefined && (!others.length || !others.every((c) => typeof c === "string" && Object.hasOwn(bp.collections, c)))) bad(`${at}.for`, "is the name of a collection, such as customers, or a list of them");
+    if (role.tickets !== undefined && !lasts(role.tickets, TICKET_MAX)) bad(`${at}.tickets`, `is how long a sign-in lasts, such as "30d". 1m to ${TICKET_MAX}`);
+    if (role.tickets !== undefined && !role.for) bad(`${at}.tickets`, "goes with for");
     if (name === "public" && (role.of || role.for)) bad(at, "is for visitors nobody knows, so of and for do not work here");
     if (role.of && role.for) bad(`${at}.for`, "does not go with of: whoever is a record here speaks only for themself");
     if (role.where !== undefined && !role.of) bad(`${at}.where`, "works with of: it says which records of that collection have this role");
     for (const key of ["approve", "undo"] as const) if (role.of && role[key]) bad(`${at}.${key}`, "is for members, not for the records of a collection");
-    if (role.for && !Object.values(bp.roles ?? {}).some((r) => r?.of === role.for)) bad(`${at}.for`, `needs a role with "of": "${role.for}", which says what those it speaks for may do`);
+    for (const c of others) if (!Object.values(bp.roles ?? {}).some((r) => r?.of === c)) bad(`${at}.for`, `needs a role with "of": "${c}", which says what those it speaks for may do`);
     if (role.limit !== undefined && !parseLimit(role.limit)) bad(`${at}.limit`, "is written like 10/minute (second minute hour day)");
   }
   for (const [at, value] of [["keepFiles", bp.keepFiles], ...Object.entries(bp.collections).map(([n, c]) => [`collections.${n}.keepFiles`, c?.keepFiles])] as [string, unknown][])
@@ -702,6 +715,7 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
       if (step.as) vars[step.as] = { kind: "row", collection: (step.create ?? step.find)!, id: null };
     });
     for (const [key, value] of Object.entries(a.answer ?? {})) if (isExpression(value)) attempt(`${at}.answer.${key}`, value.slice(1), { vars, ...own });
+    for (const [key, value] of Object.entries({ id: a.ticket?.id, ...a.ticket?.with })) if (isExpression(value)) attempt(`${at}.ticket.${key}`, value.slice(1), { vars, ...own });
   }
   for (const [name, role] of Object.entries(bp.roles ?? {})) {
     const at = `roles.${name}`;
@@ -796,6 +810,7 @@ function walk(value: unknown, visit: (expression: string) => void) {
 export const SESSION = "8h";
 export const SESSION_MAX = "24h";
 const SESSION_MAX_MS = 7 * DAY;
+const lasts = (text: unknown, most: string) => typeof text === "string" && (duration(text) ?? 0) >= MINUTE && duration(text)! <= duration(most)!;
 
 /** Values such as ask.url in the messages about a request. */
 export const ASK: Var = {

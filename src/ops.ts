@@ -60,7 +60,7 @@ const WRITE: Record<string, Schema> = {
 /** What may also be asked with GET, because it changes nothing and shows no secret. */
 export const SAFE = new Set(["describe", "openapi", "find", "get", "summarize", "free_time", "changes", "blueprint", "members", "messages", "file_link", "files", "history", "reads", "erasures"]);
 /** What an app made elsewhere may use of these. Actions of the workspace come beside them. How the workspace works, its people and its keys are not for it, whoever signed in. */
-const OUTSIDE = new Set(["describe", "openapi", "find", "get", "summarize", "free_time", "create", "update", "delete", "history", "changes", "file_link", "files"]);
+const OUTSIDE = new Set(["describe", "openapi", "find", "get", "summarize", "free_time", "create", "update", "delete", "history", "changes", "file_link", "files", "one_time", "end_ticket"]);
 /** What a copy for a trial does not do: keys and ways in are those of the real workspace, and so are files and what leaves it. */
 const REAL_ONLY = new Set(["invite", "issue_key", "revoke_key", "end_session", "hook_secret", "dump", "load", "export_csv", "import_csv", "read_csv", "file_link", "upload_link", "delete_file", "preview_link", "retry", "start_trial", "in_trial", "end_trial"]);
 const collection = text("Name of the collection");
@@ -113,6 +113,7 @@ function planned(workspace: Workspace, actor: Actor, change: Data, i: number): D
   const { op: name, ...sent } = change;
   const found = [...STANDARD.filter((o) => ["create", "update", "delete"].includes(o.name) && o.open(workspace, actor)), ...custom(workspace, actor)].find((o) => o.name === name);
   if (!found) return fail("invalid", `Step ${i + 1}: op must be create, update, delete or an action you can run`);
+  if (workspace.tickets.asked(actor, workspace.blueprint.actions?.[found.name])) fail("invalid", `Step ${i + 1}: ${name} needs a value that works once, so it cannot be prepared`);
   const input = named(workspace, actor, found, sent);
   for (const key of Object.keys(WRITE)) if (key in input) fail("invalid", `Step ${i + 1}: ${key} goes with prepare, not with one step`);
   assertInput(found, input);
@@ -206,6 +207,22 @@ export const STANDARD: Op[] = [
     { change: text("id of the change"), approve: flag("true approves, false declines"), note: text("A note"), round: number("From changes, when it was asked more than once: which of them was looked at", 1) }, ["change", "approve"],
     (workspace, actor) => actor.kind === "person" && (actor.role === "owner" || workspace.roles(actor).some((role) => role.approve) || [...Object.values(workspace.blueprint.actions ?? {}), ...Object.values(workspace.blueprint.collections)].some((d) => d.approver)),
     (workspace, actor, input) => workspace.requests.decide(actor, input), { mcp: false, args: ["change"] }),
+
+  op("one_time", "Value that works once", "For a program that speaks for others: a value for one action that asks for one. Have the person confirm, by whatever way of signing in the program has, and send the value as oneTime with the action. A second time it is refused.", "read",
+    { action: text("Name of the action") }, ["action"], (workspace, actor) => custom(workspace, actor).some((o) => workspace.tickets.asked(actor, workspace.blueprint.actions![o.name])),
+    (workspace, actor, input) => {
+      const name = String(input.action);
+      if (!custom(workspace, actor).some((o) => o.name === name) || !workspace.tickets.asked(actor, workspace.blueprint.actions![name])) return fail("not_found", `No action "${name}" asks you for such a value`, "describe says which do, under oneTime.");
+      return workspace.tickets.give(actor, name);
+    }, { mcp: false }),
+
+  op("end_ticket", "Sign somebody out", "Ends the sign-in of somebody from outside, such as a customer: at once, and wherever copies of the ticket are. A customer ends the one they came with, or with all every one of theirs. The owner and banto say whose, and end them all.", "write",
+    { of: text("For the owner and banto: whose, as collection/id, such as customers/cust_…"), all: flag("For a customer: true ends every one of theirs, on all devices") }, [], (workspace, actor) => (actor.kind === "customer" ? !!actor.ticket : keeper(workspace, actor) && Object.values(workspace.blueprint.roles ?? {}).some((r) => r.tickets)),
+    (workspace, actor, input) => {
+      if (actor.kind === "customer") return { ended: workspace.tickets.end(actor.of!, actor.id, input.all ? undefined : actor.ticket) };
+      const [of, id] = String(input.of ?? "").split("/");
+      return of && id ? { ended: workspace.tickets.end(of, id) } : fail("invalid", "of is needed: whose, as collection/id");
+    }, { bare: true }),
 
   op("end_session", "Stop confirming in the conversation", "Ends the time in which confirmations can be answered in the conversation. The next one needs the person's device. Use it when they ask to lock or close it.", "write",
     {}, [], (_, actor) => actor.kind !== "public", (workspace, actor, _, options) => (options.preview ? { preview: true } : workspace.people.endSession(actor))),
@@ -387,13 +404,14 @@ function custom(workspace: Workspace, actor: Actor): Op[] {
         ...(action.on ? { id: text(`id of the record in ${action.on}`), version } : {}),
         ...Object.fromEntries(Object.entries(fields).map(([n, f]) => [n, jsonSchema(f)])),
         ...WRITE,
+        ...(workspace.tickets.asked(actor, action) ? { oneTime: text(`A value from one_time with "action": "${name}", once the person has confirmed. It works once, for ${action.oneTime}`) } : {}),
         ...(keeper(workspace, actor) && !Object.hasOwn(fields, "as") ? TRY_AS : {}),
       },
       required: [...(action.on && !workspace.blueprint.collections[action.on]?.single ? ["id"] : []), ...Object.entries(fields).filter(([, f]) => f.required && f.default === undefined).map(([n]) => n)],
       open: () => true,
       mcp: true,
-      run: (s: Workspace, a: Actor, { id: target, version: v, ...input }: Data, options: WriteOptions) =>
-        s.run(a, { action: name, ...(target === undefined ? {} : { id: target }), ...(v === undefined ? {} : { version: v }), input }, options),
+      run: (s: Workspace, a: Actor, { id: target, version: v, oneTime, ...input }: Data, options: WriteOptions) =>
+        s.run(a, { action: name, ...(oneTime === undefined ? {} : { oneTime }), ...(target === undefined ? {} : { id: target }), ...(v === undefined ? {} : { version: v }), input }, options),
     }];
   });
 }
