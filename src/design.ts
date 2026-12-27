@@ -1,4 +1,4 @@
-import { validate } from "./blueprint.ts";
+import { namesIn, validate } from "./blueprint.ts";
 import type { Tx, WriteOptions } from "./change.ts";
 import type { Arrival } from "./arrival.ts";
 import type { Copy } from "./copy.ts";
@@ -71,6 +71,8 @@ export class Design {
   private notesOn(bp: Blueprint) {
     const unset = Object.entries(bp.inbox ?? {}).filter(([, i]) => this.home.post.hasSecret?.(i.secret.slice(1)) === false)
       .map(([name, i]) => `The inbox ${name} refuses everything until the environment variable ${i.secret.slice(1)} is set on the server. The sender's address for it is ${this.home.base}/inbox/${name}`);
+    const wanted = new Map(Object.entries(bp.hooks ?? {}).flatMap(([name, h]) => [...(h.url.startsWith("$") ? [h.url] : []), ...Object.values(h.headers ?? {})].flatMap(namesIn).map((v) => [v, name] as const)));
+    unset.push(...[...wanted].filter(([v]) => this.home.post.hasSecret?.(v) === false).map(([v, name]) => `The hook ${name} sends nothing until the environment variable ${v} is set on the server. The person sets it there themself, never in a conversation`));
     const toldIn = (b: Blueprint) => new Set(Object.values(b.actions ?? {}).flatMap((a) => a.steps.flatMap((s) => namesSaid(s.tell))));
     const before = toldIn(this.home.blueprint);
     const silent = [...toldIn(bp)].flatMap((to) => {

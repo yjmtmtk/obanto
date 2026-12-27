@@ -32,6 +32,8 @@ This is for changing the engine. To set up or use a workspace, follow "For the A
   - When a role of a member begins and ends: src/terms.ts. `member()` in src/people.ts gives the roles somebody has at this moment, and `among()` there finds the people of a role. Never read `role`, `roles` or `terms` of the table members elsewhere.
   - How several roles come together: what is seen of a record in `sightOf()` in src/rights.ts, which `select()` and expressions of a caller go by; what is written in `fitting()`, `writable()` and `enforce()` in src/workspace.ts, one role for the whole change; what takes two rights at once in `within()` in src/actors.ts. `readable()` names fields that show somewhere, `sees()` those of one record.
   - Who may sign in to an app made elsewhere: `mayEnter()` in src/people.ts. It is asked again with every request. What such an app may do here: `OUTSIDE` in src/ops.ts.
+  - Who a customer is, a record with a role (`of`), and which roles fit it at this moment: `who()` in src/customers.ts. Whom a program speaks for: `behalf()` there. They are no members: never let one through by `kind !== "public"` where only members belong. What is written down about them is the id; the name comes from `called()`.
+  - Which headers go with a hook, and what they may hold: src/blueprint.ts, with `filledIn()`. A secret is put in only in src/work.ts, at the moment of sending.
   - What `true` of a role stands for: `writtenOut()` in src/rights.ts when a blueprint is read, `spelledOut()` in src/reach.ts when one is saved.
   - Whether a refusal may quote its condition: `quotes()` in src/workspace.ts. Whatever new refuses by an expression asks it.
   - Whether two values say the same: `alike()` in src/json.ts.

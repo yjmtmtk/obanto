@@ -59,6 +59,28 @@ const { records, next } = await obanto("find", { collection: "news" });
 - **フォーム。** ページから直接 `POST /api/create` か操作を呼ぶ。断るときの言葉は、ブラウザが送る `Accept-Language` の言語になる。`message` を見せ、`details` は各項目の横に出す。公開する前に、`"as": "public"` で訪問者に見えるものを確かめる。
 - **公開前に見る。** `preview_link` のアドレスに `/api/<名前>` を続けて POST すると、準備した変更が済んだものとして答える。
 
+### サインインするサイト
+
+会員のいる店や会のサイトでは、サイトのサーバーが、サインインした人の代わりに話す。その人に何ができるかは設計図に書く。[お客様](blueprint.md#お客様-外の人にその人の権利を持たせる)を見る。
+
+```js
+const as = (customer) => (name, input = {}) => fetch(`${WORKSPACE}/api/${name}`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Authorization: `Bearer ${KEY}`, ...(customer ? { "Obanto-For": customer } : {}) },
+  body: JSON.stringify(input),
+}).then((response) => response.json());
+await as(session.customer)("find", { collection: "orders" });
+```
+
+- **`Obanto-For` に、その人の記録の id を入れる。** 呼び出しはその人として行われ、権利も上限もその人のものになる。ファイルも同じ。付けなければ、サイト自身として動く。サインインした人のページで付け忘れないようにする。403 は、退会したなどで、いまは何もできないということ。
+- **サインインはサイトの仕事。** パスワードなしなら操作で作れる。乱数の札の SHA-256 を 30 分の期限で置き、フックでリンクをメールする。リンクを開いたらボタンを見せ、ボタンで初めて札を使う。メールのソフトが、リンクを勝手に開くことがあるため。もう 1 つの乱数を `HttpOnly` の Cookie に、その SHA-256 をサインインの記録に置く。
+- **メールアドレスには、大文字と小文字の違いがある。** 操作の中で `lower(trim(…))` にしてから入れる。そうしないと、1 つのアドレスから 2 人できる。
+- **合計は、ワークスペースが計算したものを見せる。** 同じ操作を `"preview": true` で呼ぶ。見せた額も一緒に送り、`require` で比べる。サイトで値段を足さない。
+- **注文には必ず `requestId` を付ける。** ページを出すときに作っておけば、2 度押しても注文は 1 つ。
+- **支払い。** Stripe Checkout などのページは、注文の id を入れてサイトが作る。払われたことは [`inbox`](blueprint.md#inbox-ほかのサービスから知らせが来たとき) で受け取る。ブラウザが戻ってきたことでは決めない。払われないものは `job` が取り消し、在庫を戻す。
+- **1,000 人を超えるお知らせ**は、1 つの手順では作れない。`where` の付いた `job` に作らせる。
+- **お客様がやめるとき**は、名前を写した注文やメールの項目も [`erase`](blueprint.md#期限が来たら自動で消す-erase) に書く。
+
 ### フォームを守る
 
 `public` に作らせたものは、だれでも、どこからでも送れる。上限は、1 つの送信元につき 1 分 30 回。送信元は、呼び出しが来た場所のこと。サイトのサーバーがまとめて送ると、全員で 30 回になる。たいていの問い合わせフォームは、これで足りる。フォームを作ったら、ボット対策を足せることを一言だけ伝える。望まれなければ、それ以上は勧めない。
@@ -100,4 +122,4 @@ const { records, next } = await obanto("find", { collection: "news" });
 
 ## 変化を知らせてもらう
 
-設計図の hook は、何かが起きた後に POST を送る（[設計図の書き方](blueprint.md)の hooks）。ワークスペースから来たものかは `Obanto-Signature: t=<時刻>,v1=<署名>` で確かめる。署名は、`<時刻>.<本文>` を HMAC-SHA256 にした 16 進の値。秘密は `obanto hook_secret <hook の名前> --owner` で表示される。時刻（秒）が 5 分より古いものは断る。同じ知らせが 2 度届くことがあるので、`Obanto-Message` を覚えておく。
+設計図の hook は、何かが起きた後に POST を送る（[設計図の書き方](blueprint.md)の hooks）。ワークスペースから来たものかは `Obanto-Signature: t=<時刻>,v1=<署名>` で確かめる。署名は、`<時刻>.<本文>` を HMAC-SHA256 にした 16 進の値。秘密は `obanto hook_secret <hook の名前> --owner` で表示される。時刻（秒）が 5 分より古いものは断る。同じ知らせが 2 度届くことがあるので、`Obanto-Message` を覚えておく。同じものが `Idempotency-Key` でも届く。自分の鍵を求めるサービスには、hook の `headers` で渡す。

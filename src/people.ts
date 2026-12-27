@@ -230,6 +230,8 @@ export class People {
     const unknown = roles.length ? roles.find((r) => !RUNS.includes(r) && !Object.hasOwn(this.home.blueprint.roles ?? {}, r)) : "";
     if (unknown !== undefined)
       fail("invalid", `There is no role "${unknown}"`, `Roles you can use: ${["owner", "banto", ...Object.keys(this.home.blueprint.roles ?? {})].join(", ")}`);
+    const taken = roles.find((r) => this.home.blueprint.roles?.[r]?.of);
+    if (taken && !was.some((s) => s.role === taken)) fail("invalid", `The role "${taken}" is for the records of ${this.home.blueprint.roles![taken]!.of}, not for members`, "A site or an app acts for them. Give members a role without of.");
     if (RUNS.includes(roles[1] ?? "")) fail("invalid", "Nobody is owner and banto at once");
     if (role === "owner" && kind === "agent") fail("invalid", "An AI cannot be owner", "The role of the AI that runs the workspace is banto.");
     const now = this.home.time();

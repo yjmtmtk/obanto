@@ -42,7 +42,7 @@ const LOAD_MAX = 64 * 1024 * 1024;
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization, Content-Type, Mcp-Method, Mcp-Name, MCP-Protocol-Version, Mcp-Session-Id, Range, If-Range",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, Obanto-For, Mcp-Method, Mcp-Name, MCP-Protocol-Version, Mcp-Session-Id, Range, If-Range",
   "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id, Accept-Ranges, Content-Range, Content-Length, ETag",
   "Access-Control-Max-Age": "86400",
 };
@@ -185,11 +185,16 @@ async function route(request: Request, url: URL, given: Backend): Promise<Respon
   if (app && !app.work) fail("forbidden", "This app only hears who signed in", 'To let it read and write with the rights of whoever signed in, the owner sets "work": true for it in apps of the blueprint.');
   if (app && path === "/mcp") fail("forbidden", "The key of an app works at /api");
 
-  if (path === "/mcp") return await converse(request, url, backend, known?.actor);
+  // A program that speaks for somebody else acts as them from here on, whatever it asks for.
+  const whom = request.headers.get("Obanto-For");
+  if (whom !== null && (!known || known.scope !== "all")) fail("forbidden", "Obanto-For needs the key of a member who may speak for others");
+  const other = whom === null ? null : await workspace.stacks.reaching(() => workspace.customers.behalf(known!.actor, whom));
+
+  if (path === "/mcp") return await converse(request, url, backend, other ? fail("forbidden", "Obanto-For works at /api") : known?.actor);
 
   // Keys given through OAuth are for MCP only. They do not open the API, where they would act as the person. The one of the command line acts as an AI there too.
   if (known && !app && !["all", "cli"].includes(known.scope)) fail("forbidden", "This key only works for MCP");
-  const actor: Actor = known ? (app ? { ...asAgent(known.actor), outside: true } : known.scope === "cli" ? asAgent(known.actor) : known.actor) : visitor;
+  const actor: Actor = other ?? (known ? (app ? { ...asAgent(known.actor), outside: true } : known.scope === "cli" ? asAgent(known.actor) : known.actor) : visitor);
   const signed = (path.startsWith("/files/") && url.searchParams.has("sign")) || path.startsWith("/files/csv/");
   if (!known && !signed && !workspace.roles(actor).length) fail("unauthorized", "A key is needed", "Add Authorization: Bearer <key>.");
   if (/^\/(api\/)?(files|uploads)(\/|$)/.test(path) && !(path === "/api/files" && request.method === "GET")) {

@@ -33,6 +33,8 @@ export interface Home {
   member(id: string): Actor | null;
   /** The language of a member. */
   speaks(member: string): string;
+  /** What people call whoever asked. */
+  called(who: Actor): string;
   mayDecide(person: Actor, ask: Waiting): boolean;
   opName(op: string): string;
   /** Leaves a note for the AI under this name, or takes it away. */
@@ -92,7 +94,7 @@ export class Phones {
     const open = this.home.changes.waiting(since, 100).map((c) => ({ id: c.id, op: opOf(c), actor: c.asker!, subject: c.subject, named: c.named })).filter((a) => this.unheard(person, a));
     if (!open.length) return this.home.db.all("DELETE FROM notices WHERE id = ?", id);
     const what = (a: (typeof open)[number]) => (a.op.startsWith("run.") ? this.home.opName(a.op) : (all[`op_${a.op}` as keyof Messages] ?? a.op));
-    const from = (a: (typeof open)[number]) => (a.actor.kind === "person" || a.actor.kind === "agent" ? a.actor.name : "");
+    const from = (a: (typeof open)[number]) => (["person", "agent", "customer"].includes(a.actor.kind) ? this.home.called(a.actor) : "");
     const lines = open.slice(0, LINES_MAX).map((a) => [what(a), from(a)].filter(Boolean).join(" / "));
     const title = open.length === 1 ? t("noticeAsk", { what: what(open[0]!) }) : t("noticeAsks", { n: open.length });
     this.home.db.all("UPDATE notices SET title = ?, text = ?, records = ?, at = ? WHERE id = ?", title, open.length === 1 ? from(open[0]!) : lines.join("\n"), JSON.stringify(open.slice(0, LINES_MAX).map((a) => a.id)), this.home.time().toISOString(), id);

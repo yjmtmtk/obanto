@@ -242,7 +242,9 @@ function narrowerGrant(before: Grant | null, after: Grant | null): boolean {
 export function narrower([was, before]: [Blueprint, Role], [is, after]: [Blueprint, Role]): boolean {
   const keys = (a: object = {}, b: object = {}) => new Set(["*", ...Object.keys(a), ...Object.keys(b)]);
   const within = (a: boolean | string[] | undefined, b: boolean | string[] | undefined) => !b || a === true || (Array.isArray(a) && Array.isArray(b) && b.every((x) => a.includes(x)));
-  return within(before.approve, after.approve)
+  // Whoever is in a role by a condition may become fewer. Everybody else from outside is somebody new.
+  const same = (!after.of || (after.of === before.of && (!before.where || (!!after.where && follows(after.where, before.where))))) && (!after.for || after.for === before.for);
+  return same && within(before.approve, after.approve)
     && [...keys(before.can, after.can)].every((k) => !asksFree(is, after, k) || asksFree(was, before, k))
     && (["journal", "undo"] as const).every((k) => !after[k] || before[k])
     && uploads(after) <= uploads(before)

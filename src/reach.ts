@@ -1,4 +1,5 @@
 import { expressions, isExpression } from "./blueprint.ts";
+import { chosenRoles } from "./customers.ts";
 import { asksFree, readable, runOf, writes, writtenOut } from "./rights.ts";
 import { type Action, type Blueprint, isComputed, isFound, type Role } from "./types.ts";
 
@@ -200,7 +201,8 @@ export const silentTells = (bp: Blueprint): string[] =>
 
 /** What is easy to get wrong with confirmations: one set only on a role does not apply to banto, and an approver can be one that the asker chooses. */
 export function askNotes(bp: Blueprint): string[] {
-  const notes = chosenApprovers(bp);
+  const uses = Object.values(bp.roles ?? {}).some((r) => r.of && r.where) ? usesOf(bp).fields : [];
+  const notes = [...chosenApprovers(bp), ...chosenRoles(bp, uses, (role, collection, field) => writes(bp, role, collection, field))];
   for (const [name, role] of Object.entries(bp.roles ?? {})) {
     const who = role.label ?? name;
     for (const [action, p] of Object.entries(role.run ?? {}))
