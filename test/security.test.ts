@@ -287,21 +287,21 @@ test("one question cannot cost more than a few would, and the journal shows no m
 
 test("whatever comes out to someone and however a field gets into it, one they may not read asks a person", () => {
   const read = { read: { fields: ["name", "info", "boss"] } };
-  /** Where the field info comes out, each to people who may not read salary. */
+  /** Where the field info comes out, joined to nothing where it is compared, since it becomes a number in some ways, each to people who may not read salary. */
   const places: Record<string, Data> = {
     members: { roles: { staff: { can: { staff: read } } } },
     visitors: { roles: { public: { can: { staff: read } } } },
     answers: { roles: { public: { can: { staff: { read: { fields: ["name", "boss"] } } }, run: { say: true } } }, actions: { say: { on: "staff", steps: [{ set: { n: 1 } }], answer: { x: "=target.info" } } } },
-    refusals: { roles: { public: { can: { staff: { read: { fields: ["name", "boss"] } } }, run: { say: true } } }, actions: { say: { on: "staff", input: { q: { type: "text" } }, require: [{ check: "info > input.q", message: "No" }], steps: [{ set: { n: 1 } }] } } },
-    searches: { roles: { public: { can: { staff: { read: { fields: ["name", "boss"] } } }, run: { say: true } } }, actions: { say: { input: { q: { type: "text" } }, steps: [{ find: "staff", as: "x", where: "info > input.q", message: "No" }] } } },
+    refusals: { roles: { public: { can: { staff: { read: { fields: ["name", "boss"] } } }, run: { say: true } } }, actions: { say: { on: "staff", input: { q: { type: "text" } }, require: [{ check: "'' & info > input.q", message: "No" }], steps: [{ set: { n: 1 } }] } } },
+    searches: { roles: { public: { can: { staff: { read: { fields: ["name", "boss"] } } }, run: { say: true } } }, actions: { say: { input: { q: { type: "text" } }, steps: [{ find: "staff", as: "x", where: "'' & info > input.q", message: "No" }] } } },
     rules: { roles: { clerk: { can: { staff: { read: { fields: ["name", "boss"] }, update: { fields: ["name"] } } } } } },
     freeTimes: { roles: { public: { can: { staff: { read: { fields: ["name", "boss"] }, free: true } } } } },
     titles: { roles: { clerk: { can: { staff: { read: { fields: ["name", "boss"] } } } } }, actions: { tell: { on: "staff", steps: [{ tell: "clerk", title: "=info" }] } } },
     texts: { roles: { clerk: { can: { staff: { read: { fields: ["name", "boss"] } } } } }, actions: { tell: { on: "staff", steps: [{ tell: "=boss", title: "A", text: "=target.info" }] } } },
     lists: { roles: { clerk: { can: { staff: { read: { fields: ["name", "boss"] } } } } }, actions: { tell: { steps: [{ tell: "clerk", title: "A", list: { from: "staff", where: "true", line: "=info" } }] } } },
-    chosen: { roles: { clerk: { can: { staff: { read: { fields: ["name", "boss"] } } } } }, actions: { tell: { steps: [{ tell: "clerk", title: "A", list: { from: "staff", where: "info == 'x'", line: "=name" } }] } } },
+    chosen: { roles: { clerk: { can: { staff: { read: { fields: ["name", "boss"] } } } } }, actions: { tell: { steps: [{ tell: "clerk", title: "A", list: { from: "staff", where: "'' & info == 'x'", line: "=name" } }] } } },
     repeats: { roles: { clerk: { can: { staff: { read: { fields: ["name", "boss"] } } } } }, actions: { tell: { steps: [{ each: { from: "staff" }, tell: "clerk", title: "=item.info" }] } } },
-    chosenEach: { roles: { clerk: { can: { staff: { read: { fields: ["name", "boss"] } } } } }, actions: { tell: { steps: [{ each: { from: "staff", where: "info == 'x'" }, tell: "clerk", title: "=item.name" }] } } },
+    chosenEach: { roles: { clerk: { can: { staff: { read: { fields: ["name", "boss"] } } } } }, actions: { tell: { steps: [{ each: { from: "staff", where: "'' & info == 'x'" }, tell: "clerk", title: "=item.name" }] } } },
     hooks: { hooks: { out: { on: "staff.update", url: "https://out.example/x", body: { deep: [{ i: "=info" }] } } } },
   };
   const formula = (expr: string) => ({ type: "formula", expr });
@@ -316,13 +316,13 @@ test("whatever comes out to someone and however a field gets into it, one they m
     fresh: { more: formula("salary"), info: formula("more") },
     swapped: { extra: formula("salary") },
     counted: { info: { type: "rollup", from: "staff", via: "boss", op: "count", where: "salary > 10", expr: null } },
-    countedBetween: { inner: { type: "rollup", from: "staff", via: "boss", op: "count", where: "extra == 'x'", expr: null }, extra: formula("salary") },
+    countedBetween: { inner: { type: "rollup", from: "staff", via: "boss", op: "count", where: "'' & extra == 'x'", expr: null }, extra: formula("salary") },
   };
   const harmless: Data[] = [{ info: formula("lower(name)") }, { inner: formula("upper(name) & name") }, { info: { type: "rollup", from: "staff", via: "boss", op: "count", expr: null } }, { apart: formula("salary") }, { salary: { label: "Pay" } }];
   for (const [place, more] of Object.entries(places)) {
     const t = made({ name: "x", collections: { staff: { fields: {
       name: { type: "text" }, from: { type: "date" }, to: { type: "date" }, n: { type: "number" }, salary: { type: "number" }, boss: { type: "ref", to: "staff" }, extra: formula("name"), inner: formula("name & extra"), info: formula("inner"),
-    }, ...(place === "rules" ? { rules: [{ check: "name != info", message: "No" }] } : {}), ...(place === "freeTimes" ? { noOverlap: [{ by: ["boss"], from: "from", to: "to", where: "info != 'x'", message: "No" }] } : {}) } }, ...more });
+    }, ...(place === "rules" ? { rules: [{ check: "name != '' & info", message: "No" }] } : {}), ...(place === "freeTimes" ? { noOverlap: [{ by: ["boss"], from: "from", to: "to", where: "'' & info != 'x'", message: "No" }] } : {}) } }, ...more });
     const plan = (fields: Data) => t.do(banto, "plan", { patch: { collections: { staff: { fields } } } });
     for (const [way, fields] of Object.entries(ways)) assert.equal(plan(fields).needsApproval, true, `${way} to ${place}`);
     for (const fields of harmless) assert.ok(!plan(fields).needsApproval, `${JSON.stringify(fields)} to ${place}`);
@@ -347,7 +347,7 @@ test("whatever comes out to someone and however a field gets into it, one they m
   const find = (where: string) => ({ actions: { look: { steps: [{ find: "rooms", as: "x", where, message: "No" }] } } });
   assert.deepEqual([overlap({ max: "room.secret" }), overlap({ where: "vip" }), overlap({ max: 2 })].map(change), [true, true, false]);
   assert.deepEqual([rules("n < room.secret"), rules("n >= 0", "from <= to"), rules("empty(room.name) or n > 1", "n >= 0"), rules("vip or empty(vip)")].map(change), [true, false, false, false]);
-  assert.deepEqual([find("name == 'A' and secret > input.q"), find("name == 'A' and secret > 5"), find("name == input.q")].map(change), [true, false, false]);
+  assert.deepEqual([find("name == 'A' and secret > input.q"), find("name == 'A' and secret > 5"), find("name == '' & input.q")].map(change), [true, false, false]);
 
   // Someone who writes a field chooses what is compared as well, and whoever sees every booking may ask when something is free.
   const member = made({ name: "x", collections: {

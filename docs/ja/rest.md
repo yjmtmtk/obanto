@@ -37,7 +37,7 @@ const { records, next } = await obanto("find", { collection: "news" });
 |---|---|---|
 | 200 | | 済んだ |
 | 202 | | `state: "waiting"`: 人が `url` で決めるまで待つ。送り直さない。`changes` に、その `change` と `wait: 45` を渡すと、決まりしだい結果が返る。`yourPersonCanDecide: false` なら、決めるのは、いま頼んでいる人とは別の人 |
-| 422 | `invalid` | 入力が違う。`details` に項目ごとの理由がある |
+| 422 | `invalid` | 入力が違う。`details` に項目ごとの理由がある。`Accept-Language` を送れば、`error` と同じように、人に見せる `text` も付く |
 | 401, 403 | `unauthorized`, `forbidden` | 鍵か、その役割では許されていない |
 | 404 | `not_found` | ないか、見せられない |
 | 409 | `refused` | ワークスペースの決まりで断られた。送り直しても同じ。`message` を人に見せる |
@@ -56,7 +56,7 @@ const { records, next } = await obanto("find", { collection: "news" });
 - **値は文字。Markdown だけが別。** `html: true` を付けると、そのまま使える安全な HTML になっている項目の名前が `html` に並ぶ。ほかの値は、必ずエスケープする。選択肢の言葉は `labels`、時間帯は `zone` に入る。ファイルはワークスペースの `/files/<id>` にあるので、前にワークスペースのアドレスを付ける。Markdown の HTML の中も同じ。
 - **`where` に入れる値** は引用符で囲む。中の引用符は `\'`、`\` は `\\` と書く。`contains()` は大文字と小文字を区別しない。
 - **新しさ。** 鍵のない GET の答えは、15 秒まで使い回してよい。変更は、すぐ後に出る。混むページでは手前で長めに持つか、[フック](#変化を知らせてもらう)が来たら作り直す。
-- **フォーム。** ページから直接 `POST /api/create` か操作を呼ぶ。断るときの言葉は、ブラウザが送る `Accept-Language` の言語になる。`message` を見せ、`details` は各項目の横に出す。公開する前に、`"as": "public"` で訪問者に見えるものを確かめる。
+- **フォーム。** ページから直接 `POST /api/create` か操作を呼ぶ。ブラウザは `Accept-Language` を送るので、断りにはその言語の `text` が付く。`error` のものはフォームの上に、`details` のものは各項目の横に出す。公開する前に、`"as": "public"` で訪問者に見えるものを確かめる。
 - **公開前に見る。** `preview_link` のアドレスに `/api/<名前>` を続けて POST すると、準備した変更が済んだものとして答える。
 
 ### サインインするサイト
@@ -64,15 +64,16 @@ const { records, next } = await obanto("find", { collection: "news" });
 会員のいる店や会のサイトでは、サイトのサーバーが、サインインした人の代わりに話す。その人に何ができるかは設計図に書く。[お客様](blueprint.md#お客様-外の人にその人の権利を持たせる)を見る。
 
 ```js
-const as = (customer) => (name, input = {}) => fetch(`${WORKSPACE}/api/${name}`, {
+const as = (customer, language) => (name, input = {}) => fetch(`${WORKSPACE}/api/${name}`, {
   method: "POST",
-  headers: { "Content-Type": "application/json", Authorization: `Bearer ${KEY}`, ...(customer ? { "Obanto-For": customer } : {}) },
+  headers: { "Content-Type": "application/json", "Accept-Language": language, Authorization: `Bearer ${KEY}`, ...(customer ? { "Obanto-For": customer } : {}) },
   body: JSON.stringify(input),
 }).then((response) => response.json());
-await as(session.customer)("find", { collection: "orders" });
+await as(session.customer, request.headers.get("Accept-Language") ?? "en")("find", { collection: "orders" });
 ```
 
 - **`Obanto-For` に、その人の記録の id を入れる。** 呼び出しはその人として行われ、権利も上限もその人のものになる。ファイルも同じ。付けなければ、サイト自身として動く。サインインした人のページで付け忘れないようにする。403 は、退会したなどで、いまは何もできないということ。
+- **ブラウザの `Accept-Language` を、そのまま渡す。** すると断りには、その人の言語の `text` が付く。`error` にも、`details` の項目ごとにもあり、サイト自身として動くときも同じ。`message` はプログラム向けで、英語のまま。
 - **サインインはサイトの仕事。** パスワードなしなら操作で作れる。乱数の札の SHA-256 を 30 分の期限で置き、フックでリンクをメールする。リンクを開いたらボタンを見せ、ボタンで初めて札を使う。メールのソフトが、リンクを勝手に開くことがあるため。もう 1 つの乱数を `HttpOnly` の Cookie に、その SHA-256 をサインインの記録に置く。
 - **メールアドレスには、大文字と小文字の違いがある。** 操作の中で `lower(trim(…))` にしてから入れる。そうしないと、1 つのアドレスから 2 人できる。
 - **合計は、ワークスペースが計算したものを見せる。** 同じ操作を `"preview": true` で呼ぶ。見せた額も一緒に送り、`require` で比べる。サイトで値段を足さない。

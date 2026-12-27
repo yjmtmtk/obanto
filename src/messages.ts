@@ -1,4 +1,4 @@
-import type { ObantoError, ErrorCode, Say } from "./errors.ts";
+import type { ErrorCode, ObantoError, Say, Told } from "./errors.ts";
 import { DAY, duration, HOUR } from "./time.ts";
 
 /**
@@ -827,13 +827,24 @@ export function voice(accept: string | null | undefined, more: Readonly<Record<s
  * and never the message meant for a program.
  */
 export function heard({ code, say }: { code: ErrorCode; say?: Say | undefined }, speak: Voice): string {
-  if (say && "words" in say && (!say.lang || say.lang === speak.lang)) return say.words;
-  if (say && "entry" in say && Object.hasOwn(speak.all, say.entry)) return speak.t(say.entry as keyof Messages, say.values);
+  if (say && ("words" in say ? !say.lang || say.lang === speak.lang : Object.hasOwn(speak.all, say.entry))) return tell(say, speak);
   return speak.t(`code_${code}`);
 }
 
-/** What a page gets of an error: everything a program gets, and as text what to show. */
-export const spoken = (e: ObantoError, speak: Voice) => ({ error: { ...e.toJSON().error, text: heard(e, speak) } });
+/** Something to say in the language of whoever reads it, with everything in it. */
+export function tell(told: Told, speak: Voice): string {
+  if (typeof told !== "object") return String(told);
+  if (Array.isArray(told)) return told.map((one) => tell(one, speak)).join("");
+  if ("words" in told) return told.words;
+  return speak.t(told.entry as keyof Messages, Object.fromEntries(Object.entries(told.values ?? {}).map(([name, value]) => [name, typeof value === "number" ? value : tell(value, speak)])));
+}
+
+/** What a page gets of an error: everything a program gets, and as text what to show, also beside each field. */
+export const spoken = (e: ObantoError, speak: Voice) => {
+  const fields = e.say && "entry" in e.say ? e.say.fields : undefined;
+  const details = fields && Array.isArray(e.details) ? { details: e.details.map((d: object, i) => (fields[i] ? { ...d, text: tell(fields[i], speak) } : d)) } : {};
+  return { error: { ...e.toJSON().error, text: heard(e, speak), ...details } };
+};
 
 function speak(lang: string, tag: string, words: Language): Voice {
   const all = { ...en, ...words };

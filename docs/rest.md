@@ -37,7 +37,7 @@ const { records, next } = await obanto("find", { collection: "news" });
 |---|---|---|
 | 200 | | Done |
 | 202 | | `state: "waiting"`: a person decides at `url` first. Do not send it again. `changes` with its `change` and `wait: 45` answers as soon as they decide. With `yourPersonCanDecide: false`, somebody other than the person you work for decides |
-| 422 | `invalid` | The input is wrong. `details` names each field |
+| 422 | `invalid` | The input is wrong. `details` names each field. With `Accept-Language` it has a `text` for people, as `error` itself does |
 | 401, 403 | `unauthorized`, `forbidden` | The key or its role does not allow it |
 | 404 | `not_found` | Not there, or not for you |
 | 409 | `refused` | A rule of the workspace says no. Trying again does not help. Show `message` to the person |
@@ -56,7 +56,7 @@ The workspace holds the content and decides what visitors get. The site is made 
 - **Values are text, except Markdown.** With `html: true` the answer lists in `html` the fields that are safe HTML already. Escape every other value. It also has `labels`, the words for the options of a field, and `zone`, the time zone. Files are at `/files/<id>` of the workspace, so put its address in front, also in the HTML of a Markdown field.
 - **A value inside `where`** stands in quotes, with `\'` for a quote and `\\` for a backslash. `contains()` ignores case.
 - **Fresh.** Answers to GET without a key may be kept for 15 seconds, so a change shows soon after. Keep them longer in front of a busy page, or build again when a [hook](#hearing-about-changes) says so.
-- **Forms.** The page sends `POST /api/create`, or an action, itself. Refusals come in the language of `Accept-Language`, which browsers send: show `message`, and the `details` beside the fields. Before publishing, look at what visitors get with `"as": "public"`.
+- **Forms.** The page sends `POST /api/create`, or an action, itself. Browsers send `Accept-Language`, so every refusal has a `text` in that language: show the one of the `error` above the form, and those in `details` beside the fields. Before publishing, look at what visitors get with `"as": "public"`.
 - **Before a release**, `preview_link` gives an address whose `/api/<name>` answers with POST as if the prepared changes were done.
 
 ### A site people sign in to
@@ -64,15 +64,16 @@ The workspace holds the content and decides what visitors get. The site is made 
 For a shop with accounts or a club, the server of the site speaks for each person who signed in to it. The blueprint says what they may do: see [Customers](blueprint.md#customers-people-from-outside-with-rights-of-their-own).
 
 ```js
-const as = (customer) => (name, input = {}) => fetch(`${WORKSPACE}/api/${name}`, {
+const as = (customer, language) => (name, input = {}) => fetch(`${WORKSPACE}/api/${name}`, {
   method: "POST",
-  headers: { "Content-Type": "application/json", Authorization: `Bearer ${KEY}`, ...(customer ? { "Obanto-For": customer } : {}) },
+  headers: { "Content-Type": "application/json", "Accept-Language": language, Authorization: `Bearer ${KEY}`, ...(customer ? { "Obanto-For": customer } : {}) },
   body: JSON.stringify(input),
 }).then((response) => response.json());
-await as(session.customer)("find", { collection: "orders" });
+await as(session.customer, request.headers.get("Accept-Language") ?? "en")("find", { collection: "orders" });
 ```
 
 - **`Obanto-For` holds the id of their record.** The call is made as them, with their rights and limits, and files work the same way. Without it, the site acts for itself. So take care that a page for somebody who signed in never leaves it out. A 403 means that this person may do nothing here now, for example because they left.
+- **Pass on the `Accept-Language` of the browser.** Then every refusal has a `text` in the language of the person, in `error` and beside each field in `details`, also when the site acts for itself. `message` stays in English, for programs.
 - **Signing in is up to the site.** Without passwords, an action can do it: it stores the SHA-256 of a random ticket with an end in half an hour, and a hook mails the link. Opening the link shows a button, and only the button uses the ticket up, since mail programs open links by themselves. Keep a second random value in an `HttpOnly` cookie, and its SHA-256 as the session.
 - **Mail addresses differ in case.** Store them with `lower(trim(…))` in the action, or two accounts come of one address.
 - **Show the total the workspace works out**, from `"preview": true` of the same action, and send what the person saw along so that a `require` can compare it. Never add up prices in the site.

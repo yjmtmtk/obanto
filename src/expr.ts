@@ -1,5 +1,6 @@
 import { rolesOf } from "./actors.ts";
 import { fail } from "./errors.ts";
+import { assertFits, isList, meant } from "./fits.ts";
 import { height } from "./height.ts";
 import { Params } from "./sql.ts";
 import { duration, localDate, neverChanges, offsetMinutes, isDate, normalizeDateTime } from "./time.ts";
@@ -53,7 +54,7 @@ const PRECEDENCE: Record<string, number> = {
 const MAX_LENGTH = 2000;
 const MAX_DEPTH = 40;
 /** How many computed fields can be inside each other. */
-const COMPUTED_DEPTH = 12;
+export const COMPUTED_DEPTH = 12;
 /** Length of the SQL of one expression, and of all in one call. A few words can otherwise grow into something that keeps the database busy for minutes. */
 const MAX_SQL = 60_000;
 const MAX_SQL_ALL = 600_000;
@@ -458,8 +459,8 @@ const plain = (sql: string, other: string) => (isField(other) && !isField(sql) &
 
 /** The same comparison from the other side. */
 const FLIPPED: Record<string, string> = { "<": ">", "<=": ">=", ">": "<", ">=": "<=", "==": "==" };
-const YES_NO = new Set(["empty", "contains", "startsWith", "has"]);
-const CONDITIONS = new Set(["==", "!=", "<", "<=", ">", ">=", "in", "and", "or"]);
+export const YES_NO = new Set(["empty", "contains", "startsWith", "has"]);
+export const CONDITIONS = new Set(["==", "!=", "<", "<=", ">", ">=", "in", "and", "or"]);
 
 /** A number by its first 15 digits, without what computing in binary leaves behind them. */
 const DIGITS = (value: string) => `CAST(printf('%.15g',${value}) AS REAL)`;
@@ -510,6 +511,7 @@ export function compile(given: string | Node, s: Scope, within = false, chooses 
   const unknown = (what: string, names: string[]) =>
     broken(source, what, names.length ? `Names you can use: ${names.join(", ")}` : undefined);
 
+  const place = { blueprint: s.blueprint, collection: s.row?.collection, vars: s.sent ? { ...s.vars, sent: s.sent } : s.vars };
   let { frame, asked = false } = s;
   /** The parts that all have to hold. */
   const demands = new Set<Node>();
@@ -875,9 +877,12 @@ export function compile(given: string | Node, s: Scope, within = false, chooses 
       case "empty":
         arity(1);
         return `(coalesce(${arg(0)},'') IN ('','[]'))`;
-      case "len":
+      case "len": {
         arity(1);
-        return `length(${arg(0)})`;
+        const several = isList(args[0]!, place);
+        if (several) return `(SELECT count(*) FROM ${rowsOf(args[0]!)})`;
+        return several === null ? once(arg(0), (value) => `CASE WHEN ${value} LIKE '[%' AND json_valid(${value}) THEN json_array_length(${value}) ELSE length(${value}) END`) : `length(${arg(0)})`;
+      }
       case "lower":
       case "upper":
       case "trim":
@@ -946,6 +951,18 @@ export function compile(given: string | Node, s: Scope, within = false, chooses 
     return join(0, parts.length);
   }
 
+  /** The same comparison with what is written out in it as what it stands for beside the other. */
+  function asMeant(n: Node): Node {
+    if (n.t !== "binary" || !/^([=!<>]|in$)/.test(n.op)) return n;
+    const { left, right } = n;
+    if (n.op === "in" && right.t !== "list") return n;
+    const [l, r] = right.t === "list" ? [left, { ...right, items: right.items.map((item) => meant(item, place, left)) }] : [meant(left, place, right), meant(right, place, left)];
+    if (l === left && (right.t === "list" ? (r as typeof right).items.every((item, i) => item === right.items[i]) : r === right)) return n;
+    const same: Node = { ...n, left: l, right: r };
+    if (demands.has(n)) demands.add(same);
+    return same;
+  }
+
   const tooLarge = () => broken(source.slice(0, 80), "it is too large to compute", "The formulas it uses count too. Make it shorter, or keep a part in a stored field that an action sets.");
 
   function sized(n: Node, sql: string): string {
@@ -953,7 +970,8 @@ export function compile(given: string | Node, s: Scope, within = false, chooses 
     return sql.length > MAX_SQL || (n.t === "path" && (s.state.size += sql.length) > MAX_SQL_ALL) ? tooLarge() : sql;
   }
 
-  function write(n: Node, within: boolean): string {
+  function write(given: Node, within: boolean): string {
+    const n = asMeant(given);
     if (!asked && (!s.chosen || s.inside) && ((n.t === "binary" && CONDITIONS.has(n.op)) || (n.t === "call" && YES_NO.has(n.name)))) return asking(() => write(n, within));
     switch (n.t) {
       case "lit":
@@ -985,6 +1003,9 @@ export function compile(given: string | Node, s: Scope, within = false, chooses 
           return n.op === "-" && timed(n.left) && timed(n.right)
             ? broken(source, "one date cannot be taken from another with -", "days(from, to) counts the days between them. Between two moments it has fractions, so days(from, to) * 24 are the hours.")
             : broken(source, `a date cannot be used with ${n.op}`, "To move a date, use add(date, 3, 'days'). To count between two, use days(from, to).");
+        // A list without anything in it is written in two ways, and both are empty.
+        if (n.op === "==" || n.op === "!=") for (const [list, other] of [[n.left, n.right], [n.right, n.left]] as const)
+          if (other.t === "lit" && other.v === null && isList(list, place)) return n.op === "==" ? call("empty", [list]) : `(NOT ${call("empty", [list])})`;
         // Sums within a product are tidied on their own, because only there the remainders of taking away can be told. So are computed fields.
         const part = (side: Node) => computes(n) && side.t !== "path" && (adds(n) || !adds(side));
         const compares = /^[=!<>]/.test(n.op);
@@ -1006,6 +1027,8 @@ export function compile(given: string | Node, s: Scope, within = false, chooses 
     }
   }
   const sql = chooses ? holding(node) : emit(node, within);
+  // Afterwards, so that nobody hears anything of a field they may not know. What a caller compares with may come from someone who looks for what is not there.
+  if (s.strict || s.guard) assertFits(node, place, { condition: chooses, closed: !!s.strict, summed: within }, (why, hint) => broken(source, why, hint));
   if (s.inside || s.frame) return sql;
   if (s.weighs) {
     addWork(node, s.state);
@@ -1139,7 +1162,7 @@ function addWork(n: Node, work: Work) {
 /** either is a day for one record and a moment for another. */
 type Timed = "date" | "datetime" | "either";
 /** The functions whose answer is one of the values they are given, and those values. */
-const CHOICES = new Set(["if", "coalesce", "min", "max"]);
+export const CHOICES = new Set(["if", "coalesce", "min", "max"]);
 const choices = (n: Node) => (n.t === "call" && CHOICES.has(n.name) ? n.args.slice(n.name === "if" ? 1 : 0).filter((a) => a.t !== "lit" || (a.v !== null && a.v !== "")) : []);
 /** Text as it was written, or one of several. What kind of value it is shows only from what is around it. */
 const isText = (n: Node): boolean => (n.t === "lit" ? typeof n.v === "string" : choices(n).length > 0 && choices(n).every(isText));
@@ -1157,7 +1180,7 @@ const spoken = (n: Node) => (saysMoment(n) ? "datetime" : "date");
 
 /** The kind of what an expression gives, as far as the blueprint tells before looking at any value. null is anything that needs no care. */
 type Kind = Timed | "boolean" | null;
-function kindOf(n: Node, bp: Blueprint, collection: string | undefined, vars: Record<string, Var>, depth = 0): Kind {
+export function kindOf(n: Node, bp: Blueprint, collection: string | undefined, vars: Record<string, Var>, depth = 0): Kind {
   const of = (node: Node) => kindOf(node, bp, collection, vars, depth);
   if (n.t === "lit") return typeof n.v === "boolean" ? "boolean" : null;
   if (n.t === "unary") return n.op === "not" ? "boolean" : null;
@@ -1189,7 +1212,7 @@ function kindOf(n: Node, bp: Blueprint, collection: string | undefined, vars: Re
 }
 
 /** The field that names with dots lead to, and the collection it is in. */
-function fieldAt(names: string[], bp: Blueprint, collection: string | undefined, vars: Record<string, Var>): { field: Field | undefined; at: string | undefined; name: string } {
+export function fieldAt(names: string[], bp: Blueprint, collection: string | undefined, vars: Record<string, Var>): { field: Field | undefined; at: string | undefined; name: string } {
   const path = [...names];
   const variable = Object.hasOwn(vars, path[0]!) && path.length > 1 ? vars[path.shift()!] : undefined;
   let at = variable ? (variable.kind === "row" ? variable.collection : undefined) : collection;
@@ -1326,7 +1349,7 @@ export const FUNCTIONS = [
   "min(a, b)",
   "max(a, b)",
   "empty(x) whether it is empty",
-  "len(x) number of characters",
+  "len(x) number of characters, or of entries of a list",
   "lower(x)",
   "upper(x)",
   "trim(x)",

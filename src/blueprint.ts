@@ -565,8 +565,10 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
       return false;
     }
   };
-  const attempt = (at: string, source: string, make: Partial<Scope>) =>
-    trying(at, () => compile(source, scope({ blueprint: bp, params: new Params(), now, strict: true, ...hears?.(at), ...make })));
+  const attempt = (at: string, source: string, make: Partial<Scope>, condition = false) =>
+    trying(at, () => compile(source, scope({ blueprint: bp, params: new Params(), now, strict: true, ...hears?.(at), ...make }), false, condition));
+  /** An expression that has to say yes or no. */
+  const asks = (at: string, source: string, make: Partial<Scope>) => attempt(at, source, make, true);
   const row = (collection: string) => ({ row: { collection, alias: "r" } });
   /** An expression that gives the id of a member. A notice to nobody does no harm, so it is only told, see silentTells. */
   const person = (at: string, value: string, vars: Record<string, Var>, on?: string) => trying(at, () => {
@@ -613,19 +615,19 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
       if (isFound(field)) {
         const place = `${at}.fields.${f}`;
         const make = linkScope({ collection: name, def: field });
-        if (trying(`${place}.match`, () => compile(field.match, scope({ blueprint: bp, params: new Params(), now, strict: true, ...hears?.(place), ...make }))))
+        if (trying(`${place}.match`, () => compile(field.match, scope({ blueprint: bp, params: new Params(), now, strict: true, ...hears?.(place), ...make }), false, true)))
           for (const key of sorted(field.sort)) attempt(hears ? place : `${place}.sort`, key.replace(/^-/, ""), make);
       }
       if (isComputed(field) && attempt(`${at}.fields.${f}`, f, row(name))) computed.push(f);
     }
     // Reading a record computes all of them at once, so together they have to fit too.
     if (!hears && computed.length) trying(`${at}.fields`, () => computeAll(computed, scope({ blueprint: bp, params: new Params(), now, strict: true, ...row(name) })));
-    c.rules?.forEach((r, i) => attempt(`${at}.rules[${i}].check`, r.check, row(name)));
-    if (c.lock) attempt(`${at}.lock.when`, c.lock.when, row(name));
-    if (c.erase?.when !== undefined) attempt(`${at}.erase.when`, c.erase.when, row(name));
-    c.unique?.forEach((u, i) => { if (!Array.isArray(u) && u.where) attempt(`${at}.unique[${i}].where`, u.where, row(name)); });
+    c.rules?.forEach((r, i) => asks(`${at}.rules[${i}].check`, r.check, row(name)));
+    if (c.lock) asks(`${at}.lock.when`, c.lock.when, row(name));
+    if (c.erase?.when !== undefined) asks(`${at}.erase.when`, c.erase.when, row(name));
+    c.unique?.forEach((u, i) => { if (!Array.isArray(u) && u.where) asks(`${at}.unique[${i}].where`, u.where, row(name)); });
     c.noOverlap?.forEach((rule, i) => { 
-      if (rule.where) attempt(`${at}.noOverlap[${i}].where`, rule.where, row(name));
+      if (rule.where) asks(`${at}.noOverlap[${i}].where`, rule.where, row(name));
       if (hears) for (const end of ["from", "to"] as const) if (rule[end]) attempt(`${at}.noOverlap[${i}].${end}`, rule[end], row(name));
       if (typeof rule.max !== "string") return;
       const others = new Set<string>();
@@ -637,7 +639,7 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
       if (others.size) bad(place, `can only use the fields in by, because all records with the same ones share it. It uses ${[...others].join(", ")}`);
     });
     for (const [verb, ask] of Object.entries(c.ask ?? {}))
-      if (typeof ask === "string") attempt(`${at}.ask.${verb}`, ask, { vars: { actor: someone, before: beforeVar(c, null) }, ...row(name) });
+      if (typeof ask === "string") asks(`${at}.ask.${verb}`, ask, { vars: { actor: someone, before: beforeVar(c, null) }, ...row(name) });
     if (isExpression(c.approver)) person(`${at}.approver`, c.approver, { actor: someone, before: beforeVar(c, null) }, name);
   }
   if (!hears) checkLinks(bp, bad);
@@ -645,7 +647,7 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
   for (const [name, rule] of Object.entries(bp.archive?.records ?? {})) {
     const why = staysHere(bp, name);
     if (why && !hears) bad(`archive.records.${name}`, `cannot be: ${why}`);
-    if (rule?.when && bp.collections[name]) attempt(`archive.records.${name}.when`, rule.when, row(name));
+    if (rule?.when && bp.collections[name]) asks(`archive.records.${name}.when`, rule.when, row(name));
   }
   for (const [name, a] of Object.entries(bp.actions ?? {})) {
     const at = `actions.${name}`;
@@ -653,8 +655,8 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
     const vars: Record<string, Var> = { actor: someone, input };
     if (a.on) vars.target = { kind: "row", collection: a.on, id: null };
     const own = a.on ? row(a.on) : {};
-    a.require?.forEach((r, i) => attempt(`${at}.require[${i}].check`, r.check, { vars, ...own }));
-    if (typeof a.ask === "string") attempt(`${at}.ask`, a.ask, { vars, ...own });
+    a.require?.forEach((r, i) => asks(`${at}.require[${i}].check`, r.check, { vars, ...own }));
+    if (typeof a.ask === "string") asks(`${at}.ask`, a.ask, { vars, ...own });
     if (isExpression(a.approver)) person(`${at}.approver`, a.approver, vars, a.on);
     for (const [f, field] of Object.entries(a.input ?? {}))
       if (isExpression(field.default)) attempt(`${at}.input.${f}.default`, field.default.slice(1), { vars: { actor: someone, ...(vars.target ? { target: vars.target } : {}) }, ...own });
@@ -663,7 +665,7 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
       const local = { ...vars };
       if (typeof step.each === "object") {
         const { from, where, sort } = step.each;
-        if (where) attempt(`${path}.each.where`, where, { vars, ...row(from) });
+        if (where) asks(`${path}.each.where`, where, { vars, ...row(from) });
         for (const key of sorted(sort)) attempt(`${path}.each.sort`, key.replace(/^-/, ""), row(from));
         local.item = { kind: "row", collection: from, id: null };
       } else if (step.each) {
@@ -675,10 +677,10 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
         else if (days) local.item = { kind: "value", value: {}, fields: DAY_FIELDS };
         else bad(`${path}.each`, "must be a list, such as input.lines, target.lines or input.product.parts, or days(from, to), or records, such as { \"from\": \"members\", \"where\": \"active\" }");
       }
-      if (step.if) attempt(`${path}.if`, step.if, { vars: local, ...own });
-      if (step.unless && step.create) attempt(`${path}.unless`, step.unless, { vars: local, ...row(step.create) });
+      if (step.if) asks(`${path}.if`, step.if, { vars: local, ...own });
+      if (step.unless && step.create) asks(`${path}.unless`, step.unless, { vars: local, ...row(step.create) });
       const other = step.find ?? step.update ?? (typeof step.delete === "string" ? step.delete : undefined);
-      if (other) attempt(`${path}.where`, step.where!, { vars: local, ...row(other) });
+      if (other) asks(`${path}.where`, step.where!, { vars: local, ...row(other) });
       if (step.find) for (const key of sorted(step.sort)) attempt(`${path}.sort`, key.replace(/^-/, ""), row(step.find));
       if (isExpression(step.tell)) person(`${path}.tell`, step.tell, local, a.on);
       for (const key of ["title", "text", "once"] as const) {
@@ -687,7 +689,7 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
       }
       if (step.list) {
         const { from, where, line, sort } = step.list;
-        attempt(`${path}.list.where`, where, { vars: local, ...row(from) });
+        asks(`${path}.list.where`, where, { vars: local, ...row(from) });
         if (isExpression(line)) attempt(`${path}.list.line`, line.slice(1), { vars: local, ...row(from) });
         for (const key of sorted(sort)) attempt(`${path}.list.sort`, key.replace(/^-/, ""), row(from));
       }
@@ -704,13 +706,13 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
   for (const [name, role] of Object.entries(bp.roles ?? {})) {
     const at = `roles.${name}`;
     const vars = { actor: someone };
-    if (role.of && role.where) attempt(`${at}.where`, role.where, row(role.of));
+    if (role.of && role.where) asks(`${at}.where`, role.where, row(role.of));
     for (const [c, grants] of Object.entries(role.can ?? {}))
       if (typeof grants === "object")
         for (const [verb, p] of Object.entries(grants))
           if (typeof p === "object") {
-            if (p.where) attempt(`${at}.can.${c}.${verb}.where`, p.where, { vars, ...row(c) });
-            if (typeof p.ask === "string") attempt(`${at}.can.${c}.${verb}.ask`, p.ask, { vars, ...row(c) });
+            if (p.where) asks(`${at}.can.${c}.${verb}.where`, p.where, { vars, ...row(c) });
+            if (typeof p.ask === "string") asks(`${at}.can.${c}.${verb}.ask`, p.ask, { vars, ...row(c) });
           }
     for (const [a, p] of Object.entries(role.run ?? {}))
       if (typeof p === "object") {
@@ -720,8 +722,8 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
           ...(action?.on ? row(action.on) : {}),
         };
         if (p.where && !action?.on) bad(`${at}.run.${a}.where`, "where only works on an action with on");
-        else if (p.where) attempt(`${at}.run.${a}.where`, p.where, make);
-        if (typeof p.ask === "string") attempt(`${at}.run.${a}.ask`, p.ask, make);
+        else if (p.where) asks(`${at}.run.${a}.where`, p.where, make);
+        if (typeof p.ask === "string") asks(`${at}.run.${a}.ask`, p.ask, make);
       }
   }
   for (const [name, hook] of Object.entries(bp.hooks ?? {})) {
@@ -729,14 +731,14 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
       const [head, verb] = event.split(".") as [string, string];
       const on = head === "run" ? bp.actions?.[verb]?.on : event === "ask.create" ? undefined : head;
       const make: Partial<Scope> = { vars: { actor: someone, ...(event === "ask.create" ? { ask: ASK } : {}) }, ...(on ? row(on) : {}) };
-      if (hook.when) attempt(`hooks.${name}.when`, hook.when, make);
+      if (hook.when) asks(`hooks.${name}.when`, hook.when, make);
       walk(hook.body, (e) => attempt(`hooks.${name}.body`, e.slice(1), make));
     }
   }
   for (const [name, job] of Object.entries(bp.jobs ?? {})) {
     const on = bp.actions?.[job.run]?.on;
     const make = { vars: JOB_VARS, ...(on ? row(on) : {}) };
-    if (job.where && on) attempt(`jobs.${name}.where`, job.where, make);
+    if (job.where && on) asks(`jobs.${name}.where`, job.where, make);
     given(`jobs.${name}`, job, make);
   }
   for (const [name, when] of Object.entries(bp.when ?? {})) {
@@ -746,13 +748,13 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
       ? { vars: { actor: someone, before: beforeVar(bp.collections[collection]!, null) }, ...row(collection) }
       // Only when all of them are about a record do its fields have a name here.
       : { vars: { happened: happenedVar(kind), ...(kind === "out" ? { actor: someone } : {}) }, ...([when.on].flat().every((e) => eventOf(e)!.record) ? row(collection) : {}) };
-    if (when.if) attempt(`when.${name}.if`, when.if, make);
+    if (when.if) asks(`when.${name}.if`, when.if, make);
     given(`when.${name}`, when, make);
   }
   for (const [name, inbox] of Object.entries(bp.inbox ?? {})) {
     const sent = sentVar({}, new Params());
     const make = { sent, vars: { sent } };
-    if (inbox.if) attempt(`inbox.${name}.if`, inbox.if, make);
+    if (inbox.if) asks(`inbox.${name}.if`, inbox.if, make);
     if (inbox.once) attempt(`inbox.${name}.once`, inbox.once, make);
     given(`inbox.${name}`, inbox, make);
   }

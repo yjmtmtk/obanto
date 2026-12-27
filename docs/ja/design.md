@@ -330,7 +330,7 @@ HTTP    MCP    CLI
           │     cold.ts     用の済んだ記録をファイルに
    blueprint.ts → 書いてよいこと ・ rights.ts → 誰がしてよいか ・ reach.ts → 誰に何が出ていくか
    fold.ts、search.ts → 書き方の違う言葉
-   expr.ts → SQL      式の変換 ・ schema.ts、tables.ts、totals.ts → 表と索引、しまっておく合計
+   expr.ts → SQL      式の変換 ・ fits.ts → 意味のある式か ・ schema.ts、tables.ts、totals.ts → 表と索引、しまっておく合計
           │
    SQLite（node:sqlite か、Cloudflare の Durable Object）
 ```

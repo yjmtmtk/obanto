@@ -63,6 +63,10 @@ test("the same workspace runs on workerd, the Cloudflare runtime", async () => {
     assert.equal((await post("find", { collection: "sales", where: "day == '2027-02-10'" }, ann)).body.records.length, 0);
     const crew = (await post("create", { collection: "crews", data: { who: ["ann", "owner"] } }, keys.owner)).body.record.id;
     assert.equal((await post("find", { collection: "crews", where: "has(who, 'ann')" }, keys.owner)).body.records.length, 1);
+    // How many there are in a list, in one that only its value shows to be one, and none.
+    await post("apply", { patch: { collections: { crews: { fields: { any: { type: "json" } } } } } }, keys.owner);
+    await post("create", { collection: "crews", data: { any: ["a", "b", "c"] } }, keys.owner);
+    for (const where of ["len(who) == 2", "len(any) == 3", "who == null"]) assert.equal((await post("find", { collection: "crews", where }, keys.owner)).body.records.length, 1, where);
     assert.deepEqual((await post("call_crew", { id: crew }, keys.owner)).body.told.map((t: any) => t.member), ["ann"]);
     // Who read what is written down once a day, and too many are refused. A total does not count, a line that stands for one record does.
     await post("apply", { patch: { collections: { notes: { reads: { limit: 3, tell: 2 }, fields: { t: { type: "text" }, n: { type: "number" } } } }, roles: { kinds: { can: { notes: true } } } } }, keys.owner);

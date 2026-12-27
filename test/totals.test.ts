@@ -26,11 +26,16 @@ test(`${COUNT} made-up workspaces keep every total as counting gives it, to the 
       const where = d.one([undefined, undefined, `${d.one(fields)} > ${d.upTo(9) - 4}`, "state == 'a'", "not empty(note)", "state != 'b' and a != null", "month(day) == '2027-01'"]);
       return [`${from}${i}`, total(from, d.one(places), op, op === "count" ? undefined : d.one([...fields, "a * b", "a / 3", ...(op === "sum" ? [] : ["day", "createdAt", "note"])]), where)];
     }));
+    /** Those that give a number, and so can be added up and compared with one. */
+    const counting = (fields: Record<string, Data>) => Object.keys(fields).filter((name) => /^lows/.test(name) && (["sum", "count"].includes(fields[name]!.op as string) || !["day", "createdAt", "note"].includes(fields[name]!.field as string)));
     const own = { a: number, b: number, state: { type: "select", options: ["a", "b"] }, note: { type: "text" }, day: { type: "date" }, net: formula("a - b"), part: formula("if(a > b, a / 7, b)") };
     const lows = { ...own, up: ref("mids"), other: ref("mids"), next: ref("lows"), ...some("lows", ["a", "net"], ["next"]) };
     const mids = { ...own, up: ref("tops"), ...some("lows", ["a", "b", "net", "part"], ["up", "other"]) };
     const from = Object.keys(mids).filter((name) => /^lows/.test(name));
-    const tops = { ...own, ...some("mids", ["a", "net", ...from, `coalesce(${d.one(from)}, 0) + a`]) };
+    const numbers = ["a", ...counting(mids)];
+    // The last of a text or a day goes on to the next collection too.
+    const last = Object.fromEntries(from.filter((name) => !numbers.includes(name)).map((name) => [`last_${name}`, total("mids", "up", d.one(["min", "max"]), name)]));
+    const tops = { ...own, ...some("mids", ["net", ...numbers, `coalesce(${d.one(numbers)}, 0) + a`]), ...last };
     const t = open({ name: "t", timezone: d.one(["UTC", "Asia/Tokyo"]), collections: { tops: { fields: tops }, mids: { fields: mids }, lows: { fields: lows } } }, "2027-01-01T00:00:00Z");
     kept += keptOf(t.workspace.blueprint).size;
     const names = ["tops", "mids", "lows"];

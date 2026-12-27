@@ -14,9 +14,13 @@ export type ErrorCode = keyof typeof STATUS;
 
 /**
  * How a person hears an error: an entry of the message catalogue, or words that are written already,
- * by the workspace itself or in one language. Without it they hear what the code means, and nothing of the inside.
+ * by the workspace itself or, until 0.50.0, in one language. Without it they hear what the code means, and nothing of the inside.
+ * It is put into words only once somebody reads it, since only then is their language known. fields goes with details, one for each.
  */
-export type Say = { entry: string; values?: Record<string, string | number> } | { words: string; lang?: string };
+export type Say = Entry | { words: string; lang?: string };
+export interface Entry { entry: string; values?: Record<string, Told>; fields?: Say[] }
+/** What stands in an entry: a word as it is, another entry, or several of them in a row. */
+export type Told = string | number | Say | Told[];
 
 /**
  * The one error shape every entrance returns. code is for machines, message for people, hint says what to do next.

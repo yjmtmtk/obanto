@@ -677,9 +677,9 @@ test("confirmations and roles: stricter goes through; looser, or not certain, as
   const asks = (patch: Data) => !!t.do(banto, "apply", { patch, preview: true }).needsApproval;
   const ask = (value: unknown) => ({ actions: { cancel_booking: { ask: value } } });
   // It is input.refund > 5000 now.
-  for (const value of ["input.refund > 3000", "input.refund > 5000 or input.refund == 1", "(input.refund > 5000) or id != ''", true])
+  for (const value of ["input.refund > 3000", "input.refund > 5000 or input.refund == 1", "(input.refund > 5000) or id != null", true])
     assert.equal(asks(ask(value)), false, String(value));
-  for (const value of ["input.refund > 9000", "input.refund < 3000", "input.refund > 5000 and id != ''", "not (input.refund > 3000)", "input.refund >= 5000", null])
+  for (const value of ["input.refund > 9000", "input.refund < 3000", "input.refund > 5000 and id != null", "not (input.refund > 3000)", "input.refund >= 5000", null])
     assert.equal(asks(ask(value)), true, String(value));
   assert.equal(asks({ actions: { cancel_booking: { ask: true, require: null } } }), true, "making it stricter cannot hide another change");
   const staff = (role: Data) => ({ roles: { staff: role } });

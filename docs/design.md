@@ -330,7 +330,7 @@ HTTP    MCP    CLI
           │     cold.ts     records that are done with in files
    blueprint.ts → what may be written · rights.ts → who may · reach.ts → what comes out to whom
    fold.ts, search.ts → words, however they are written
-   expr.ts → SQL      expressions · schema.ts, tables.ts, totals.ts → tables, indexes and the totals kept beside them
+   expr.ts → SQL      expressions · fits.ts → whether they can mean anything · schema.ts, tables.ts, totals.ts → tables, indexes and the totals kept beside them
           │
    SQLite (node:sqlite, or a Durable Object on Cloudflare)
 ```

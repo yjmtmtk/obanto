@@ -224,7 +224,8 @@ AI は、1 件も 1 万件も同じように読む。しかも読むだけなら
 - 文字は `'` で囲む。空は `null`。
 - 参照はたどれる: `session.title`、`order.customer.name`
 - 使える名前: 項目名、`actor.id` `actor.name` `actor.role` `actor.roles`（全部の役割。「兼務とグループ」を参照）、`input.…`、`target.…`（操作の対象）、`item.…`（繰り返しの 1 行）
-- 関数: `now('-2d')` `today('+1d')` `date(x)` `time(x)`（09:30 の形）`month(x)` `year(x)` `weekday(x)`（1 が月曜、7 が日曜）`add(x, 3, 'days')` `days(a, b)` `if(c, a, b)` `coalesce(a, b)` `min` `max` `empty` `len` `lower` `upper` `trim` `abs` `round` `floor` `contains(a, b)` `startsWith(a, b)` `replace(x, '-', '')` `has(複数の項目, 値)`
+- 関数: `now('-2d')` `today('+1d')` `date(x)` `time(x)`（09:30 の形）`month(x)` `year(x)` `weekday(x)`（1 が月曜、7 が日曜）`add(x, 3, 'days')` `days(a, b)` `if(c, a, b)` `coalesce(a, b)` `min` `max` `empty(x)` `len(x)`（文字なら字数、リストなら件数）`lower` `upper` `trim` `abs` `round` `floor` `contains(a, b)` `startsWith(a, b)` `replace(x, '-', '')` `has(複数の項目, 値)`
+- **書いたとおりに効くことのない式は、書いた時点で断る。** 代わりにどう書くかもエラーに出る。数と文字の比較（`month(day) == 1`）、リストと 1 つの値の比較（`tags == 'a'` ではなく `has(tags, 'a')`）、はい・いいえが要るところの文字や参照（`not name` ではなく `empty(name)`）、選択肢にない値との比較、参照と名前の比較など。だから項目の種類を変えると、それを読むほかの決まりのせいで断られることがある。両方を一緒に変える。
 - 時刻は、項目に書くときと同じように書ける。`startsAt < '2027-06-03 20:00'` は、ワークスペースの時間帯で読む。日付と日時を比べると、日付はその日の始まりとして扱うので、`startsAt >= today()` は今日の 0 時から。時刻として読めない文字は断る。
 - 日付や日時に `+` と `-` は使えない。間を数えるのは `days(from, to)`。日付どうしは整数、日時どうしは端数も付くので、時間数は `days(startsAt, endsAt) * 24` になる。
 - 日付に時間や分を足すと、ワークスペースの時間帯の 0 時から数えた日時になる。営業時間は、次のように書く: `"rules": [{ "check": "startsAt >= add(date(startsAt), 9, 'hours') and endsAt <= add(date(startsAt), 18, 'hours')", "message": "営業時間は 9 時から 18 時です" }]`。

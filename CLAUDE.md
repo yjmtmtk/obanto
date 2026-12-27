@@ -39,6 +39,8 @@ This is for changing the engine. To set up or use a workspace, follow "For the A
   - Whether two values say the same: `alike()` in src/json.ts.
   - Which fields reach someone who may not read them: `reaches()` in src/reach.ts. Whatever new comes out to people, or leaves the workspace, is added there.
   - What an expression depends on, the fields and the time zone: compiling says so (`Scope.reads`, `Scope.zoned`). Never look for words in its text.
+  - Whether an expression can mean anything, so that it is not accepted and then never does what it says: src/fits.ts. A new function or type of field gets its sort in `sortOf()` there, and test/fits.test.ts puts everything together with everything.
+  - What a person reads of a refusal is put into words only when it leaves, from its `say` (`Entry` in src/errors.ts): `spoken()` and `tell()` in src/messages.ts. Never put words of one language into `say`.
   - How long a question may take: `limitWork()` in src/workspace.ts. What one of a visitor took: `asked()` there.
   - What waits until a change is complete, such as notices and the confirmations of a role: `tx.last`. Answers are functions, called at the very end.
   - What a trial is and what passes between a workspace and its copy: src/trial.ts for the real one, src/copy.ts for the copy, src/hear.ts for what the copy does when spoken to. Whatever can leave a workspace asks `copy.about` or stands in `REAL_ONLY` in src/ops.ts. Whatever erases for good calls `trial.erases()`. How two changes of a blueprint come together: src/merge.ts.

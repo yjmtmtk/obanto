@@ -1639,14 +1639,14 @@ export class Workspace {
         return there;
       },
       member: (id) => exists("SELECT 1 FROM members WHERE id = ?", id),
-      file: (id, accept) => {
+      file: (id, accept): ReturnType<NonNullable<Lookup["file"]>> => {
         const file = this.db.all("SELECT type, name, by FROM files WHERE id = ? AND gone = 0", id)[0];
-        if (!file || (actor && !this.shelf.canOpen(actor, id))) return speak.t("noFile", { id });
+        if (!file || (actor && !this.shelf.canOpen(actor, id))) return { entry: "noFile", values: { id } };
         const type = String(file.type);
         const ok = !accept?.length || accept.some((a) =>
           a.startsWith(".") ? String(file.name).toLowerCase().endsWith(a.toLowerCase())
           : a.endsWith("/*") ? type.startsWith(a.slice(0, -1)) : a === type);
-        return ok ? null : speak.t("badFileType", { accept: accept!.join(", "), type });
+        return ok ? null : { entry: "badFileType", values: { accept: accept!.join(", "), type } };
       },
     };
   }
@@ -1656,8 +1656,9 @@ export class Workspace {
     const problems: Problem[] = [];
     const clean = checkRecord(fields, data, look, problems, "", lookFor);
     if (problems.length) {
-      const list = problems.slice(0, 3).map((p) => `${fields[p.field]?.label ?? p.field}: ${p.message}`).join(" / ");
-      fail("invalid", t("because", { what: t(what), problems: list }), "Fix the fields in details.", problems, { words: t("because", { what: t(what), problems: list }), lang: look.speak!.lang });
+      const some = problems.slice(0, 3).map((p, i) => ({ ...p, name: `${i ? " / " : ""}${fields[p.field]?.label ?? p.field}: ` }));
+      fail("invalid", t("because", { what: t(what), problems: some.map((p) => p.name + p.message).join("") }), "Fix the fields in details.", problems.map(({ field, message }) => ({ field, message })),
+        { entry: "because", values: { what: { entry: what }, problems: some.flatMap((p) => [p.name, p.say!]) }, fields: problems.map((p) => p.say!) });
     }
     return clean;
   }
@@ -2373,7 +2374,7 @@ export class Workspace {
       const values = { what, fields: set.map((name) => def.fields[name]!.label ?? name).join(speak.t("comma")) };
       const error = !set.length
         ? new ObantoError("refused", speak.t("single", { what }), `${collection} is single: change the one there is with update, without id.`, undefined, { entry: "single", values: { what } })
-        : new ObantoError("refused", message ?? speak.t("taken", values), `In ${collection}, ${set.join(" + ")} must be unique${only && this.quotes(tx.actor, `collections.${collection}.unique[${def.unique!.findIndex((u) => u === unique)}].where`) ? ` where ${only}` : ""}. Nothing was saved. The one that exists: find with where on ${set.length > 1 ? "these fields" : "this field"}.`, undefined, message ? { words: message } : { entry: "taken", values });
+        : new ObantoError("refused", message ?? speak.t("taken", values), `In ${collection}, ${set.join(" + ")} must be unique${only && this.quotes(tx.actor, `collections.${collection}.unique[${def.unique!.findIndex((u) => u === unique)}].where`) ? ` where ${only}` : ""}. Nothing was saved. The one that exists: find with where on ${set.length > 1 ? "these fields" : "this field"}.`, undefined, message ? { words: message } : { entry: "taken", values: { what, fields: set.flatMap((name, i) => [...(i ? [{ entry: "comma" }] : []), def.fields[name]!.label ?? name]) } });
       // Two that were the same before may both be changed in everything else.
       const reads = [...set.map((name) => [name]), ...(only ? pathsOf(only) : [])].map((path): Node => ({ t: "path", path }));
       const ask = () => [Number(this.taken(tx.now, collection, id, this.raw(collection, id)?.data ?? {}, unique)), ...this.evaluate(reads, this.over(collection, tx.now), { collection, id })];
