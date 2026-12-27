@@ -167,6 +167,17 @@ Obanto does not host applications. A company builds its own dashboard with whate
 
 An app acts for a person, but Obanto cannot see whether the person really pressed something there. So it may do what an AI may: work within the role, wait where a confirmation is set, never approve. There is no client secret. PKCE and the fixed addresses in `returns` do that work, and nobody has a secret to lose.
 
+### Customers stand beside the members, not among them
+
+A shop has thousands of customers, and they come through its website. Without them in the picture, every right of theirs rests on the code of the site: one check that is forgotten, and anybody cancels the orders of others. One who writes a thousand times stops everybody, and the journal knows only "the site".
+
+So a record can have a role (`of`), and a member can speak for it (`for`). Rights, limits, the journal and what was read then go by the customer, through the very same code as for members, because all of it asks who acts and which roles they have. Customers are no kind of member, though. A member can hold keys, connect an AI, be asked, approve, and get notices, and whatever members learn to do next would have been given to every customer without anybody deciding it.
+
+- **Whether somebody is a customer is decided by their record, every time.** There is no second list to keep in step.
+- **What is written down about a customer is an id.** The name stays in one place, and is gone when that is erased.
+- **The site is still believed about who it is.** It signed them in. This guards against mistakes in the site, not against somebody who took its key.
+- **How somebody was recognized is apart from what they may do.** Another way in than a site would end in the same place (src/customers.ts).
+
 ### No dashboard, and designs apart from the data
 
 From 0.10 to 0.35 there was a dashboard: a frame for small pages an AI made, with rules of its own for what each may read and do. It is gone. AIs build whole apps by now, and those sign in here with the same rights. What stays is one page with what waits for a person, because an answer must not depend on an app, and notices, because an iPhone takes them only from a page on its home screen.
@@ -300,6 +311,7 @@ HTTP    MCP    CLI
           │     design.ts   the blueprint and its changes    past.ts      journal, undo, versions
           │     drafts.ts   prepared changes and previews    eraser.ts    erasing for good
           │     people.ts   members, keys, devices           team.ts      working at the same time
+          │     customers.ts  people from outside who are records
           │     welcome.ts  the way in for people and their AIs
           │     shelf.ts    files on record
           │     jobs.ts     scheduled work                   post.ts      messages and the inbox
@@ -350,7 +362,7 @@ Besides bookings, we ran seven kinds of work through the blueprint alone: stock,
 - **Opening the content of files.** Obanto keeps films and drawings, streams them, and holds remarks with a time in them. It does not convert films, show CAD drawings, or read what is on a picture. The AI, or a service that a webhook tells, does that.
 - **Steps that wait.** Each thing that runs by itself runs one action, at once. What takes days, such as a reminder three days after an offer, is a state on the record and a job that looks for it. So it can be seen, corrected and undone like any record, and nothing invisible is under way.
 - **A way in for people without an AI.** Whoever works in a workspace does so through an AI, and that includes whoever decides: the few lines on the page of a request are not enough to judge by, so they ask their AI about it first. Somebody who only gets a request and answers it needs no account, since an AI can write to them and enter the answer. Whoever needs a screen gets an app made outside.
-- **Sending mail or messages itself.** A webhook hands over each event once it is stored, and the service of your choice sends it.
+- **Sending mail or messages itself.** A hook hands over each event once it is stored, with the key that the service of your choice wants, and that service sends it. There is no adapter for each service: an AI reads its documentation and writes the hook.
 - **Rules within the rows of a `list`.** A list belongs to its record and is not summed or checked row by row. What needs that, such as a measured value against its limit, gets its own collection.
 - **A stored amount for every day.** How many rooms or bicycles are taken on a day is counted from the bookings that touch it. With 5,000 bookings ahead for one kind of room that takes about 1 ms for a booking and 3 to 6 ms to look through 60 days, so a table with a line for each day would add work to every write and gain nothing one notices. When stock will run out, given what is planned, an AI works out from the plans themselves.
 - **Holidays and wage law.** Hours, breaks and overtime above a number are expressions. Premiums for nights and public holidays differ by country and change, so they are computed outside from `summarize`, or go into a collection of the workspace's own.

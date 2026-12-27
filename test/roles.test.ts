@@ -55,7 +55,8 @@ test("somebody with several roles sees what one of them shows, record by record,
     const held = some(["r0", "r1", "r2"], 0.75);
     if (held.length < 2) held.splice(0, 9, "r1", "r2");
     s.do(owner, "save_member", { id: "me", name: "me", roles: held });
-    const me: Actor = { id: "me", name: "me", role: held[0]!, roles: held, kind: "person" };
+    // Somebody from outside in these roles gets exactly what a member in them gets.
+    const me: Actor = { id: "me", name: "me", role: held[0]!, roles: held, ...(seed % 2 ? { kind: "customer", of: "others", outside: true } : { kind: "person" }) };
     const singles = held.map((role): Actor => ({ id: "me", name: "me", role, kind: "person" }));
     const ids: Record<string, string[]> = { things: [], others: [] };
     const values = (c: string, p = 0.8): Data => ({

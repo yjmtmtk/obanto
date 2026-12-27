@@ -66,6 +66,6 @@ async function does(workspace: Workspace, m: Heard, languages: Pages["languages"
       return { answer: !!person.connection && requests.pressable(m.id, person, person.connection) };
     }
     case "decide": return { answer: await stacks.reaching(() => requests.decide(as(m.guest), m.input, m.proof)) };
-    case "waits": return { answer: requests.forPersonOf(as(m.guest)).map((c) => ({ id: c.id, op: opOf(c), name: workspace.opName(opOf(c)), from: c.asker!.name })) };
+    case "waits": return { answer: requests.forPersonOf(as(m.guest)).map((c) => ({ id: c.id, op: opOf(c), name: workspace.opName(opOf(c)), from: workspace.customers.called(c.asker!) })) };
   }
 }

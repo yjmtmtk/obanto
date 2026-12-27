@@ -1,11 +1,12 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { leading, rolesOf, voiceOf, workOf } from "./actors.ts";
+import { leading, rolesOf, viaOf, voiceOf, workOf } from "./actors.ts";
 import { Arrival, type Ledge } from "./arrival.ts";
 import { type Books, Imports } from "./batches.ts";
 import { beforeVar, DAY_FIELDS, EMPTY, isExpression, listOf, sorted } from "./blueprint.ts";
 import { add, type Entry, changesOf, differing, type Glimpse, isChange, KEEP_REQUESTS_MS, type Need, type Places, reasons, type Tx, Undone, type WriteOptions } from "./change.ts";
 import { Changes } from "./changes.ts";
 import { Copy, type Hull } from "./copy.ts";
+import { type Counterpart, Customers } from "./customers.ts";
 import { type Basis, Design } from "./design.ts";
 import { liftAsks } from "./diff.ts";
 import { Drafts, type Stage } from "./drafts.ts";
@@ -232,6 +233,7 @@ export class Workspace {
     get cold() { return on.cold; },
     get archived() { return on.archived; },
     get people() { return on.people; },
+    called: (who: Actor, reader?: Actor | null) => on.customers.called(who, reader),
     get eraser() { return on.eraser; },
     get design() { return on.design; },
     get post() { return on.post; },
@@ -340,7 +342,7 @@ export class Workspace {
     get copy() { return on.copy; },
     get trial() { return on.trial; },
     get arrival() { return on.arrival; },
-  }) satisfies Reader & Witness & Home & House & Keeper & Sender & Works & Books & Room & Stage & Ground & Archive & Basis & Ties & Vault & Counter & Window & Cellar & Store & Scene & Desk & Ledger & Lookout & Hull & Stead & Ledge)(this);
+  }) satisfies Reader & Witness & Home & House & Keeper & Sender & Works & Books & Room & Stage & Ground & Archive & Basis & Ties & Vault & Counter & Window & Cellar & Store & Scene & Desk & Ledger & Lookout & Hull & Stead & Ledge & Counterpart)(this);
 
   readonly changes = new Changes(this.own);
   readonly requests = new Requests(this.own);
@@ -349,6 +351,7 @@ export class Workspace {
   readonly links = new Links(this.own);
   readonly locks = new Locks(this.own);
   readonly people = new People(this.own);
+  readonly customers = new Customers(this.own);
   readonly shelf = new Shelf(this.own);
   readonly phones = new Phones(this.own);
   readonly post = new Post(this.own);
@@ -1285,7 +1288,7 @@ export class Workspace {
     // A limit is a brake, not a right, so of several the tightest holds, and a role without one loosens nothing.
     const own = tightest(this.roles(actor).flatMap((r) => r.limit ?? []));
     const agent = actor.kind === "agent";
-    const limit = own ?? (actor.kind === "public" ? PUBLIC_LIMIT : agent ? (this.blueprint.agentLimit ?? AGENT_LIMIT) : undefined);
+    const limit = own ?? (actor.kind === "public" || actor.kind === "customer" ? PUBLIC_LIMIT : agent ? (this.blueprint.agentLimit ?? AGENT_LIMIT) : undefined);
     const rule = limit ? parseLimit(limit) : null;
     if (!rule) return;
     // Changes to the blueprint count separately, so that a stopped AI can still ask for a higher limit.
@@ -2465,7 +2468,7 @@ export class Workspace {
   private log(tx: Tx, list: (Partial<Entry> & { after: Data | null })[], said: string | null = null) {
     const at = tx.now.toISOString();
     const rows = list.map((e) => [e.collection ?? null, e.record ?? null, e.version ?? null, e.before ? JSON.stringify(e.before) : null, e.after ? JSON.stringify(e.after) : null]);
-    const common = [tx.id, at, tx.actor.id, tx.approver, tx.op, tx.reason, tx.actor.kind === "agent" && !tx.actor.outside ? 1 : null, tx.proof ?? null, tx.actor.kind === "agent" ? (tx.actor.app ?? null) : null, workOf(tx.actor)];
+    const common = [tx.id, at, tx.actor.id, tx.approver, tx.op, tx.reason, tx.actor.kind === "agent" && !tx.actor.outside ? 1 : null, tx.proof ?? null, viaOf(tx.actor), workOf(tx.actor)];
     let first = [tx.undoes ?? null, said];
     for (const part of packed(rows, (r) => r.reduce<number>((n, v) => n + String(v ?? "").length, 0))) {
       // One that is large takes more room inside a list than by itself.
@@ -2523,7 +2526,7 @@ export class Workspace {
 
   /** Someone who wrote earlier, with the role they have now. null when they are no longer a member. */
   private asNow(who: Actor): Actor | null {
-    const now = who.kind === "public" ? who : this.people.member(who.id, who.kind);
+    const now = who.kind === "public" ? who : who.kind === "customer" ? this.customers.who(who.of!, who.id) : this.people.member(who.id, who.kind);
     // The owner's AI asks as banto, and it runs as banto too.
     return now && { ...(who.role === "banto" && now.role === "owner" ? leading(now, "banto") : now), ...(who.app ? { app: who.app } : {}), ...(who.outside ? { outside: true as const } : {}), ...(who.connection ? { connection: who.connection } : {}), ...(who.work ? { work: who.work } : {}) };
   }

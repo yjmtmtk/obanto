@@ -72,8 +72,9 @@ const WHERE = "A condition, such as state == 'open' and total >= 1000";
 const keeper = (workspace: Workspace, actor: Actor) => ["owner", "banto"].includes(actor.role);
 /** What the owner and banto can also do as another member would, to check a role: look, and try what writes. */
 const AS_OTHERS = new Set(["describe", "find", "get", "summarize", "free_time", "history", "changes", "create", "update", "delete", "restore"]);
-const LOOK_AS = { as: text("For the owner and banto, to check a role: answers as this member would see it, or as a visitor with public") };
-const TRY_AS = { as: text("For the owner and banto, to check a role: only tries it, as this member, or as a visitor with public. Never saves") };
+const WHO = "as this member, a visitor with public, or a customer with collection/id";
+const LOOK_AS = { as: text(`For the owner and banto, to check a role: answers ${WHO}, would see it`) };
+const TRY_AS = { as: text(`For the owner and banto, to check a role: only tries it, ${WHO}. Never saves`) };
 
 const owner = (_: Workspace, actor: Actor) => actor.role === "owner" && actor.kind === "person";
 const verb = (...verbs: ("read" | "create" | "update" | "delete")[]) => (workspace: Workspace, actor: Actor) =>
@@ -571,7 +572,8 @@ function carryOut(workspace: Workspace, actor: Actor, name: string, sent: unknow
     // Only for those who can read everything anyway, so nobody sees more than before.
     const { as, ...own } = input as Data;
     if (!keeper(workspace, actor)) return fail("forbidden", "Only the owner and banto can look as someone else");
-    const other = as === "public" ? PUBLIC : workspace.people.member(String(as)) ?? fail("not_found", `There is no member "${String(as)}"`, "members lists them; one that is disabled can see nothing. For visitors, use public.");
+    const [of, whom] = String(as).split("/") as [string, string?];
+    const other = as === "public" ? PUBLIC : whom !== undefined ? workspace.customers.known(of, whom) : workspace.people.member(String(as)) ?? fail("not_found", `There is no member "${String(as)}"`, "members lists them; one that is disabled can see nothing. For visitors, use public.");
     if (!available(workspace, other).some((o) => o.name === name)) return fail("forbidden", `${as === "public" ? "Visitors" : String(as)} cannot use ${name}`, "What they may use is in describe with the same as.");
     const seenAs = { id: other.id, role: other.role, ...(other.roles ? { roles: other.roles } : {}) };
     // Whoever looks as somebody else is the one who reads.

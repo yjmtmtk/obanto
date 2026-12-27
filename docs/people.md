@@ -52,8 +52,9 @@ First [put it online](../README.md#on-cloudflare). On this computer only, the li
 
 Not everyone the work touches belongs in the workspace.
 
-- **Whoever only gets a request and answers it**, such as a craftsman, needs no account. An AI takes the request out of the workspace, writes to them by mail or in a chat, and enters the answer, with the rights of the person it works for. The AI needs a way to send mail or messages; Obanto has none of its own.
+- **Whoever only gets a request and answers it**, such as a craftsman, needs no account. An AI takes the request out of the workspace, writes to them by mail or in a chat, and enters the answer, with the rights of the person it works for. The AI needs a way to send mail or messages. Or the workspace sends them through a service of your choice, with a [hook](blueprint.md#hooks-telling-the-outside).
 - **Whoever needs a screen**, such as for counting stock or clocking in, gets a site or an app made outside and connected to the workspace. See [A page, chart or app for people](rest.md#a-page-chart-or-app-for-people).
+- **Customers and club members** need no account either. They sign in to your website, and the workspace knows them by their record. See [A site people sign in to](rest.md#a-site-people-sign-in-to).
 
 If such an app [signs people in with the workspace](rest.md#sign-in-for-your-own-app), they are members with a registered device: "invite Mr. Kato to the stock app, with a link for his phone". Before you send the invitation, put the address of the app in place of the step about the AI.
 

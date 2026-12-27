@@ -468,3 +468,41 @@ test("a trial has an object of its own on workerd, and goes with it", async () =
     await mf.dispose();
   }
 });
+
+test("a site speaks for a customer on workerd, and a hook takes its key along", async () => {
+  const sent: { key: string | null; body: string }[] = [];
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    ...(await bundled(fileURLToPath(new URL("../src/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
+    durableObjects: { WORKSPACE: { className: "ObantoWorkspace", useSQLite: true } }, r2Buckets: ["FILES"], bindings: { OBANTO_SETUP: "0123456789abcdef-setup", MAIL_KEY: "re_secret" },
+    outboundService: async (request) => {
+      sent.push({ key: request.headers.get("Authorization"), body: await request.text() });
+      return Reply.json({ message: "no such domain" }, { status: 422 });
+    },
+  }));
+  try {
+    const post = async (op: string, body: unknown, key: string, whom?: string) =>
+      (await (await mf.dispatchFetch(`http://workspace.example/api/${op}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...(whom ? { "Obanto-For": whom } : {}) }, body: JSON.stringify(body) })).json()) as any;
+    const keys = await post("open", {}, "0123456789abcdef-setup");
+    await post("apply", { blueprint: {
+      name: "a", collections: { people: { fields: { name: { type: "text" }, until: { type: "date" } } }, orders: { fields: { by: { type: "ref", to: "people", default: "=actor.id" }, n: { type: "number" } } } },
+      roles: { customer: { of: "people", where: "until >= today()", can: { orders: { read: { where: "by == actor.id" }, create: { fields: ["n"] } } } }, site: { for: "people" } },
+      hooks: { mail: { on: "orders.create", url: "https://mail.example/emails", headers: { Authorization: "Bearer $MAIL_KEY" }, body: { to: "=by.name" } } },
+    } }, keys.owner);
+    const [hana, ken] = (await post("create", { collection: "people", records: [{ name: "Hana", until: "2099-01-01" }, { name: "Ken", until: "2020-01-01" }] }, keys.owner)).ids;
+    await post("save_member", { id: "site", role: "site", kind: "agent" }, keys.owner);
+    const { key } = await post("issue_key", { member: "site" }, keys.owner);
+    assert.equal((await post("create", { collection: "orders", data: { n: 1 } }, key, hana)).record.by, hana);
+    assert.equal((await post("find", { collection: "orders" }, key, hana)).records.length, 1);
+    assert.equal((await post("find", { collection: "orders" }, key, ken)).error.code, "forbidden");
+    for (let i = 0; i < 100 && !sent.length; i++) await new Promise((next) => setTimeout(next, 100));
+    assert.deepEqual(sent[0], { key: "Bearer re_secret", body: '{"to":"Hana"}' });
+    for (let i = 0; i < 20; i++) {
+      const { error } = (await post("messages", {}, keys.owner)).messages[0];
+      if (error) return assert.equal(error, 'HTTP 422: {"message":"no such domain"}');
+      await new Promise((next) => setTimeout(next, 100));
+    }
+    assert.fail("nothing said what was wrong");
+  } finally {
+    await mf.dispose();
+  }
+});

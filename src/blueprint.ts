@@ -369,7 +369,7 @@ export function validate(input: unknown, had?: Blueprint): Blueprint {
     if (BUILTIN_ROLES.includes(name)) bad(at, "owner, banto and system are built in and cannot be changed");
     if (!shape(at, value, {
       label: "string", description: "string", can: "object", run: "object", approve: "any",
-      journal: "boolean", undo: "boolean", upload: "any", limit: "string", shortcuts: "any",
+      journal: "boolean", undo: "boolean", upload: "any", limit: "string", of: "string", where: "string", for: "string", shortcuts: "any",
     })) continue;
     const role = value as unknown as Role;
     for (const [c, grants] of Object.entries(role.can ?? {})) {
@@ -396,6 +396,13 @@ export function validate(input: unknown, had?: Blueprint): Blueprint {
     // Until 0.35.0 there were shortcuts. Like the settings of plugins, what a role says about them may stay as it was.
     if (role.shortcuts !== undefined && !alike(role.shortcuts, had?.roles?.[name]?.shortcuts ?? null)) bad(`${at}.shortcuts`, "there are no shortcuts any more. What people use without an AI is an app made outside: see the guide rest");
     if (role.upload !== undefined && typeof role.upload !== "boolean" && fileSize(role.upload) === null) bad(`${at}.upload`, "is true, or the largest file, such as 50mb or 2gb");
+    for (const key of ["of", "for"] as const)
+      if (role[key] !== undefined && !Object.hasOwn(bp.collections, role[key])) bad(`${at}.${key}`, "is the name of a collection, such as customers");
+    if (name === "public" && (role.of || role.for)) bad(at, "is for visitors nobody knows, so of and for do not work here");
+    if (role.of && role.for) bad(`${at}.for`, "does not go with of: whoever is a record here speaks only for themself");
+    if (role.where !== undefined && !role.of) bad(`${at}.where`, "works with of: it says which records of that collection have this role");
+    for (const key of ["approve", "undo"] as const) if (role.of && role[key]) bad(`${at}.${key}`, "is for members, not for the records of a collection");
+    if (role.for && !Object.values(bp.roles ?? {}).some((r) => r?.of === role.for)) bad(`${at}.for`, `needs a role with "of": "${role.for}", which says what those it speaks for may do`);
     if (role.limit !== undefined && !parseLimit(role.limit)) bad(`${at}.limit`, "is written like 10/minute (second minute hour day)");
   }
   for (const [at, value] of [["keepFiles", bp.keepFiles], ...Object.entries(bp.collections).map(([n, c]) => [`collections.${n}.keepFiles`, c?.keepFiles])] as [string, unknown][])
@@ -414,11 +421,19 @@ export function validate(input: unknown, had?: Blueprint): Blueprint {
   if (typeof bp.agentLimit === "string" && !parseLimit(bp.agentLimit)) bad("agentLimit", "is written like 1000/hour (second minute hour day)");
   for (const [name, value] of entries("hooks", bp.hooks, NAME)) {
     const at = `hooks.${name}`;
-    if (!shape(at, value, { on: "any", when: "string", url: "string", body: "any" }, ["on", "url"])) continue;
+    if (!shape(at, value, { on: "any", when: "string", url: "string", headers: "object", body: "any" }, ["on", "url"])) continue;
     const url = (value as Data).url as string;
     if (!/^https?:\/\//.test(url) && !/^\$[A-Z][A-Z0-9_]*$/.test(url))
       bad(`${at}.url`, "must be an http(s) URL or $NAME for an environment variable");
     if (url.startsWith("$OBANTO_")) bad(`${at}.url`, "cannot be a setting of Obanto itself. Use another name, such as $HOOK_URL");
+    for (const [key, sent] of Object.entries(((value as Data).headers ?? {}) as Data)) {
+      const place = `${at}.headers.${key}`;
+      if (!/^[A-Za-z][A-Za-z0-9-]{0,63}$/.test(key)) bad(place, "is no name of a header");
+      else if (/^(content-|obanto-|transfer-|proxy-|sec-)|^(host|connection|cookie|expect|te|trailer|upgrade|via|forwarded)$/i.test(key)) bad(place, "is set by Obanto itself");
+      else if (typeof sent !== "string" || !/^[\x20-\x7e]{1,1000}$/.test(sent)) bad(place, "is one line of plain text, such as Bearer $MAIL_KEY");
+      else if (namesIn(sent).some((name) => name.startsWith("OBANTO_"))) bad(place, "cannot name a setting of Obanto itself. Use another name, such as $MAIL_KEY");
+      else if (/auth|key|token|secret|password/i.test(key) && !namesIn(sent).length) bad(place, "looks like a secret, which does not belong in the blueprint. Put it into an environment variable of the server and write $NAME here, such as Bearer $MAIL_KEY");
+    }
     for (const event of [(value as Data).on].flat()) {
       const [head, verb, more] = String(event).split(".");
       const known =
@@ -502,7 +517,7 @@ export function validate(input: unknown, had?: Blueprint): Blueprint {
     if (!shape(at, value, { label: "string", description: "string", returns: "array", roles: "array", work: "boolean", stay: "string" }, ["returns"])) continue;
     const { returns, roles, stay } = value as unknown as App;
     if (!returns.length || returns.length > 10 || !returns.every(redirectable)) bad(`${at}.returns`, 'is a list of up to 10 full addresses the app takes people back at, such as ["https://app.example.com/callback"]. https, http://localhost, or the scheme of an app on a phone');
-    for (const r of roles ?? []) if (r === "public" || !Object.hasOwn(bp.roles ?? {}, r)) bad(`${at}.roles`, `there is no role "${String(r)}" with people who sign in${r === "owner" ? ". The owner may always sign in" : ""}`);
+    for (const r of roles ?? []) if (r === "public" || !Object.hasOwn(bp.roles ?? {}, r) || bp.roles![r]!.of) bad(`${at}.roles`, `there is no role "${String(r)}" with people who sign in${r === "owner" ? ". The owner may always sign in" : ""}`);
     if (stay !== undefined && !(duration(stay) !== null && duration(stay)! >= MINUTE && duration(stay)! <= 90 * DAY)) bad(`${at}.stay`, 'is how long a sign-in lasts, such as "8h" or "30d". 90d at most');
   }
   // Until 0.34.0 there were plugins. Settings of one do nothing now. As they were, they must not stand in the way of every other change.
@@ -516,6 +531,15 @@ export function validate(input: unknown, had?: Blueprint): Blueprint {
 
 const throwProblems = (problems: Problem[]): never =>
   fail("invalid", `The blueprint has ${problems.length} ${problems.length === 1 ? "mistake" : "mistakes"}`, "Fix every place in details, then send it again.", problems);
+
+/** The environment variables a text names, such as MAIL_KEY in "Bearer $MAIL_KEY". */
+export const namesIn = (text: string) => [...text.matchAll(NAMED)].map((m) => m[1]!);
+/** The text with their values, or the name of one that is not set. */
+export function filledIn(text: string, secrets: Record<string, string | undefined>): { text: string } | { missing: string } {
+  const missing = namesIn(text).find((name) => !secrets[name]);
+  return missing ? { missing } : { text: text.replace(NAMED, (_, name: string) => secrets[name]!) };
+}
+const NAMED = /\$([A-Z][A-Z0-9_]*)/g;
 
 export const isExpression = (value: unknown): value is string =>
   typeof value === "string" && value.startsWith("=");
@@ -680,6 +704,7 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
   for (const [name, role] of Object.entries(bp.roles ?? {})) {
     const at = `roles.${name}`;
     const vars = { actor: someone };
+    if (role.of && role.where) attempt(`${at}.where`, role.where, row(role.of));
     for (const [c, grants] of Object.entries(role.can ?? {}))
       if (typeof grants === "object")
         for (const [verb, p] of Object.entries(grants))

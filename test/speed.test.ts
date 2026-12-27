@@ -470,3 +470,19 @@ test("a trial takes records over a page at a time, and passing work on to it cos
   // Whether there is a trial at all costs nothing.
   assert.ok(whole <= 170 && counts[0]! <= 10 && counts[1]! <= 16 && plain <= 3, `${whole}, ${counts.join()}, ${plain}`);
 });
+
+test("whom a site speaks for is found by id, however many there are", async () => {
+  const s = workspace();
+  s.do(owner, "apply", { blueprint: { name: "Shop", collections: {
+    customers: { fields: { name: { type: "text" }, until: { type: "date" } } }, orders: { sort: "-createdAt", fields: { customer: { type: "ref", to: "customers", default: "=actor.id" }, sum: { type: "number" } } } },
+    roles: { customer: { of: "customers", can: { orders: { read: { where: "customer == actor.id" }, create: { fields: ["sum"] } } } }, gold: { of: "customers", where: "until >= today()", can: { orders: "read" } }, site: { for: "customers" } } } });
+  const ids: string[] = [];
+  for (let i = 0; i < 4; i++) ids.push(...s.do(owner, "create", { collection: "customers", records: Array.from({ length: 500 }, (_, n) => ({ name: `c${i} ${n}` })) }).ids);
+  for (let i = 0; i < 4; i++) s.do(owner, "create", { collection: "orders", records: ids.slice(i * 500, (i + 1) * 500).map((customer) => ({ customer, sum: 1 })) });
+  const site: Actor = { id: "site", name: "Site", role: "site", kind: "agent" };
+  let who!: Actor;
+  const found = await s.watch("behalf", () => { who = s.workspace.customers.behalf(site, ids[700]!); });
+  assert.equal(who.role, "customer");
+  assert.ok(found <= 4, `${found}`);
+  assert.ok(await s.watch("find as a customer", () => assert.equal(s.do(who, "find", { collection: "orders" }).records.length, 1)) <= 4);
+});

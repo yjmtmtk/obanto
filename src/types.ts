@@ -190,6 +190,11 @@ export interface Role {
   /** May send files. A size such as "50mb" is the largest file they may send. */
   upload?: boolean | string;
   limit?: string;
+  /** Who has this role: not members, but the records of this collection, such as customers. With where, only those that fit, at the moment they do. */
+  of?: string;
+  where?: string;
+  /** Whoever has this role may speak for the records of this collection, such as a website for its customers. */
+  for?: string;
   /** Whom they could share shortcuts with, which there were until 0.35.0. It does nothing. */
   shortcuts?: boolean | string[];
 }
@@ -197,6 +202,8 @@ interface Hook {
   on: string | string[];
   when?: string;
   url: string;
+  /** Sent along, such as "Authorization": "Bearer $MAIL_KEY". $NAME stands for an environment variable. */
+  headers?: Record<string, string>;
   body?: Json;
 }
 /** What runs by itself runs one action. */
@@ -291,8 +298,8 @@ export interface App {
   stay?: string;
 }
 
-/** agent is an AI or a program, public a visitor without a key, system a scheduled job. */
-export type Kind = "person" | "agent" | "public" | "system";
+/** agent is an AI or a program, customer somebody from outside who is a record here, public a visitor without a key, system a scheduled job. */
+export type Kind = "person" | "agent" | "customer" | "public" | "system";
 export interface Actor {
   /** What the questions of one request without a key took so far, as estimated. A page may ask many. */
   visit?: { seconds: number };
@@ -307,11 +314,13 @@ export interface Actor {
   origin?: string;
   /** Accept-Language of a visitor of a site. Members and programs get English. */
   lang?: string;
+  /** The collection a customer is a record of. */
+  of?: string;
   /** An app made elsewhere does this for them. It works with records, and never touches the blueprint, people or keys. */
   outside?: true;
   /** Which connection it came from. A device check only counts for this one. */
   connection?: string;
-  /** The app behind an AI, such as "Codex", as the app itself says. For people to tell AIs apart, never for permissions. */
+  /** The app behind an AI, such as "Codex", as the app itself says. For a customer, the member that speaks for them. For people to tell AIs apart, never for permissions. */
   app?: string;
   /** One conversation or app on the connection. Two AIs with the same key still count as two. */
   work?: string;

@@ -29,6 +29,8 @@ export const sender = (actor: Actor) => (actor.kind === "public" ? "public" : ac
 /** Somebody, to be named in a link they make. What they may do is looked up when the link is used. */
 export const whoText = ({ id, name, role, kind, app }: Actor) => Buffer.from(JSON.stringify({ id, name, role, kind, ...(app ? { app } : {}) })).toString("base64url");
 export const whoOf = (text: string) => JSON.parse(Buffer.from(text, "base64url").toString()) as Actor;
+/** Through what somebody did it: the app behind an AI, or whoever speaks for a customer. */
+export const viaOf = (actor: Actor) => (actor.kind === "agent" || actor.kind === "customer" ? (actor.app ?? null) : null);
 /** Which conversation or program of theirs it is. */
 export const workOf = (actor: Actor) => actor.work ?? actor.connection ?? null;
 

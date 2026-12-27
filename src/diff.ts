@@ -132,7 +132,7 @@ export function diff(before: Blueprint, after: Blueprint, held: ReadonlySet<stri
     tells(name, old as Action | undefined, now as Action | undefined) || (!!now && reached.under(`actions.${name}`)) ||
     (!!old && watched.has(name)) ||
     guard.actions.has(name) || (!!now && guard.written(now as Action).some((f) => guard.fields.has(f)))));
-  section("roles", before.roles as Data, after.roles as Data, (kind, name, old, now) => (kind === "change" && (!narrower([before, shown[name]!], [after, now as Role]))) || (kind === "add" && (name === "public" || (held.has(name) && !narrower([before, {}], [after, now as Role])))));
+  section("roles", before.roles as Data, after.roles as Data, (kind, name, old, now) => (kind === "change" && (!narrower([before, shown[name]!], [after, now as Role]))) || (kind === "add" && (outsiders(name, now as Role) || (held.has(name) && !narrower([before, {}], [after, now as Role])))));
   // A confirmation of the action or of a collection holds whatever sets it off. One that only a role has would be gone around.
   const unasked = (now: unknown) => !!now && guard.actions.has((now as Trigger).run) && !after.actions?.[(now as Trigger).run]?.ask;
   section("hooks", before.hooks as Data, after.hooks as Data, (kind) => kind !== "remove");
@@ -154,6 +154,9 @@ export function diff(before: Blueprint, after: Blueprint, held: ReadonlySet<stri
   ];
 }
 
+/** Whether a role is one of people from outside, who are there as soon as it is. */
+const outsiders = (name: string, role: Role) => name === "public" || !!role.of;
+
 /** Whether something names whoever asks. The whole comparison, so that nothing is joined to what is compared. */
 const SELF = /(?<=^|\(|\band\s|\bor\s|\bnot\s)\s*(?:[A-Za-z_][\w.]*\s*==\s*actor\.id|has\(\s*[A-Za-z_][\w.]*\s*,\s*actor\.id\s*\))(?=\s*(?:$|\)|and\b|or\b))/g;
 /** The roles without the comparisons that tell somebody only what is theirs, such as driver.account == actor.id. They give away no field, whatever it is. */
@@ -167,7 +170,7 @@ function withNew(name: string, role: Role, now: Role | undefined, before: Bluepr
   if (!now) return role;
   // Which records somebody gets tells of whatever the condition goes by.
   const tells = (c: string) => uses.fields.some((u) => u.at.startsWith(`roles.${name}.can.${c}.`) && after.collections[u.collection]?.fields[u.field] && !(u.collection === c ? readable(now, c, u.field) : readable(now, u.collection, u.field) === "all"));
-  const made = name === "public" ? [] : Object.entries(now.can ?? {}).filter(([c]) => after.collections[c] && !before.collections[c] && !Object.keys(after.collections[c].fields).some((f) => known(c, f)) && !tells(c));
+  const made = outsiders(name, now) ? [] : Object.entries(now.can ?? {}).filter(([c]) => after.collections[c] && !before.collections[c] && !Object.keys(after.collections[c].fields).some((f) => known(c, f)) && !tells(c));
   if (!role.can && !made.length) return role;
   return { ...role, can: Object.fromEntries([...made, ...Object.entries(role.can ?? {}).map(([c, can]) => {
     if (typeof can !== "object" || !before.collections[c] || !after.collections[c]) return [c, can];

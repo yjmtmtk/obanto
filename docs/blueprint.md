@@ -265,7 +265,7 @@ A simple condition in `ask`, such as `input.refund > 50`, is shown to people in 
 - A refusal quotes the condition only to those who may read all it goes by. The others hear the `message`, so write there what they need to know.
 - `approve`: may approve requests (`true`, or an array of collection and action names). The array must name everything a request touches: for an action, its own name and every collection it changes. Only works for people. People, keys and changes to the blueprint are for the owner alone, whatever is written here.
 - `"free": true` in a collection with `noOverlap` lets a role ask `free_time` without reading the bookings: `"can": { "stays": { "free": true } }` for visitors who book. Only times and numbers come back. Whoever reads the fields the rule goes by, of every record, may ask anyway.
-- To check what a role shows, the owner and banto can pass `"as": "<member id>"`, or `"as": "public"` for visitors, to `describe` `find` `get` `summarize` `free_time` `history` and `changes`. The answer is what they would get. Records read this way count for `reads` as read by who looks. With `create` `update` `delete` `restore` and the actions it only tries, and never saves: whether that member may, what would change, the words a refusal has for them, and in `notices` who would be told, which only the owner and banto get to see, not that member. Do this for each role after giving people access.
+- To check what a role shows, the owner and banto can pass `"as": "<member id>"`, `"as": "public"` for visitors, or `"as": "<collection>/<id>"` for a customer, to `describe` `find` `get` `summarize` `free_time` `history` and `changes`. The answer is what they would get. Records read this way count for `reads` as read by who looks. With `create` `update` `delete` `restore` and the actions it only tries, and never saves: whether that member may, what would change, the words a refusal has for them, and in `notices` who would be told, which only the owner and banto get to see, not that member. Do this for each role after giving people access.
 - `journal`: may read what others did too, of the collections, records and fields they may read anyway. The reason given for a change shows only when no hidden field changed with it. `undo`: may undo their own changes. `upload`: may send files, or the largest one, like `"50mb"`.
 - A role named `public` opens that much to anyone without a key, such as visitors of a website. Without it, they can do nothing. Writes are limited to 30 a minute unless `limit` says otherwise. To keep bots from a form, or to take it from one place only, see [Protecting a form](rest.md#protecting-a-form). A question that would keep everyone waiting, such as many `contains()` over a large collection, is turned away; `search` finds words at any size.
 - `owner` and `banto`, the AI that runs the workspace, always exist. banto can do everything. `ask` on a role applies to that role only, not to banto. banto stops only at an `ask` on an action or a collection, at the changes listed under "Changing it" below, at purge, and at anything about members and keys.
@@ -289,6 +289,31 @@ A member can have several roles: `save_member` with `"roles": ["sales", "safety"
 
 **Publishing** is not a special feature but a condition: in `read` of `public`, `"where": "state == 'published' and publishAt <= now()"`. Scheduled publishing works with nothing more.
 
+## Customers: people from outside with rights of their own
+
+The customers of a shop or the members of a club are no members of the workspace. They are records, and they come through a website. A role can be theirs all the same:
+
+```json
+"customer": { "of": "customers", "where": "leftOn == null", "limit": "20/minute",
+  "can": {
+    "customers": { "read": { "where": "id == actor.id" }, "update": { "where": "id == actor.id", "fields": ["name", "address"] } },
+    "orders": { "read": { "where": "customer == actor.id" } }
+  },
+  "run": { "place_order": true, "cancel": { "where": "customer == actor.id and state == 'open'" } } },
+"gold": { "of": "customers", "where": "paidUntil >= today()", "can": { "articles": "read" } },
+"site": { "for": "customers", "run": { "sign_up": true } }
+```
+
+- **`of` gives the role to the records of a collection**, with `where` only to those that fit. It is looked at with every call, so whoever has paid is in at once, and whoever left is out. One record can fit several roles. They come together as under "Several roles, and groups", so show the titles to all and the whole text to those who paid.
+- **`for` lets a member speak for them.** Give this role to the program of the site, a member of kind `agent`. It signs people in however it likes and sends the id of the record along with each call: see [A site people sign in to](rest.md#a-site-people-sign-in-to). Such a call has the rights of the customer and none of the site. So a check the site forgets opens nothing: the workspace refuses.
+- `actor.id` is the id of their record, also in actions: `"set": { "customer": "=actor.id" }`, or `"default": "=actor.id"` on the reference. Do not take the customer as `input`, or anyone could name another. `actor.kind` is `'customer'`. `actor.name` is the id too, so that a name stands only in their record and goes with it.
+- `limit` counts each customer alone, 30 writes a minute unless set. The site has its own, for what it does itself, such as signing somebody up. If it does a lot by itself, set one there: without it, a program may write 1000 times an hour.
+- The journal, `reads` and requests go by the customer too, with the name of the site in `via`.
+- They cannot approve, undo, prepare or see how the workspace works, and `tell` does not reach them. Write to them by mail, with a [hook](#hooks-telling-the-outside).
+- Leave fields that decide who has a role, such as `paidUntil`, out of what customers may write. `notes` says when one is left in.
+- To check, use `"as": "customers/<id>"`.
+- Which customer it is, the workspace hears from the site. Whoever steals the key of the site can speak for any of them, so it stays on the server.
+
 ## hooks: telling the outside
 
 ```json
@@ -297,11 +322,19 @@ A member can have several roles: `save_member` with `"roles": ["sales", "safety"
   "when": "contains(message, 'urgent')",
   "url": "$SLACK_URL",
   "body": { "text": "='New inquiry: ' & name" }
+},
+"mail": {
+  "on": "mails.create",
+  "url": "https://api.resend.com/emails",
+  "headers": { "Authorization": "Bearer $MAIL_KEY" },
+  "body": { "from": "Shop <hello@shop.example>", "to": "=to", "subject": "=subject", "text": "=text" }
 }
 ```
 
-`$NAME` in `url` is read from an environment variable. Always do this for a URL that contains a key. The name cannot begin with `OBANTO_`. Without `body`, only the event and the id are sent.
-Field names work when every event in `on` is about the same collection. A failed message is sent again up to 8 times, with growing gaps.
+`$NAME` in `url` and `headers` is read from an environment variable, which the person sets on the server themself. Always do this for a key, or a URL that contains one. The name cannot begin with `OBANTO_`. Without `body`, only the event and the id are sent.
+Field names work when every event in `on` is about the same collection. A failed message is sent again up to 8 times, with growing gaps. When the other side says that it takes no more for now (429), it waits as long as that asks for, without counting it.
+
+**Any service with an HTTP API that takes JSON and a key works this way**, for mail, chat or SMS: read its documentation and write `url`, `headers` and `body` as it wants them. For mail, a collection of mails to send keeps what was written to whom. If it fails, `messages` says what the service answered. `Idempotency-Key` always goes along and stays the same when a message is sent again, so services that know it send nothing twice. A key goes only to `https`. A service that wants each request signed, such as Amazon SES, needs a small program in between.
 `ask.create` has `ask.id` `ask.title` `ask.reason` `ask.url`. `ask.url` is the link to the page for deciding.
 
 ## Telling a person
@@ -499,7 +532,7 @@ How the app does it: [Sign-in for your own app](rest.md#sign-in-for-your-own-app
 1. Give `plan` a `patch` with only what changes. `null` removes.
 2. `links` says how many references with a new or changed `match` find a record, and `closed` how many records a new or changed `lock` closes or opens. They keep what they show at that moment. A new formula changes nothing in what is closed, and `notes` says how many records that are. `misfits` counts existing records that do not fit. That does not stop the change. A value of another kind, or in another form, such as a day in a field that now takes a moment, stays as it is, and conditions and sums miss it, until someone writes it again. A record that breaks a new rule, `unique` or `noOverlap` can be changed in everything else, but not made worse. In a collection of more than 5,000 records, the newest are looked at.
 3. `apply` it. Adding and changing fields, rules and actions goes straight through. Only these ask a person:
-   - giving a role more, or opening `public`. Adding any other new role goes through
+   - giving a role more, opening `public`, or a role with `of`. Adding any other new role goes through
    - a formula, sum, answer or notice that shows someone a stored field they may not read. Computed fields are worked out with the rights of the blueprint, so this shows as much as the right to read it. Other numbers in a condition that is there already go through
    - a change of a `lock` or a formula by which records that are closed would open, or show something else
    - loosening `agentLimit` `session` `sessionMax`, keeping files for less (`keepFiles`), or removing `faceId`
@@ -508,7 +541,7 @@ How the app does it: [Sign-in for your own app](rest.md#sign-in-for-your-own-app
    - adding or changing `hooks`, `inbox` or `apps`
    - changing an action that has `ask`, or the `locked` fields only it writes, so that nothing slips past. Adding an `ask` or making one stricter (`> 50` to `> 30`, or `old condition or new condition`) goes through
 
-- **Who sees a new field?** Say it in the same call: `{ "patch": { "collections": { "orders": { "fields": { "note": { "type": "text" } } } } }, "show": { "orders.note": ["staff", "public"] } }`. For a role that only fills in a form, `show` adds it to the form. Without `show`, `notShown` in the answer names the roles that work with the collection and do not see it. If you do not know whether they should, ask the person. Showing a field in the change that adds it asks nobody, and neither does giving a role a collection made in the same change, unless its `where` goes by a field the role may not read: which records come out would tell what is in it. Comparing with `actor.id`, as in `driver.account == actor.id`, tells only what is one's own, and asks nobody. Later it does, as giving a role more. Opening a collection to `public` always asks.
+- **Who sees a new field?** Say it in the same call: `{ "patch": { "collections": { "orders": { "fields": { "note": { "type": "text" } } } } }, "show": { "orders.note": ["staff", "public"] } }`. For a role that only fills in a form, `show` adds it to the form. Without `show`, `notShown` in the answer names the roles that work with the collection and do not see it. If you do not know whether they should, ask the person. Showing a field in the change that adds it asks nobody, and neither does giving a role a collection made in the same change, unless its `where` goes by a field the role may not read: which records come out would tell what is in it. Comparing with `actor.id`, as in `driver.account == actor.id`, tells only what is one's own, and asks nobody. Later it does, as giving a role more. Opening a collection to `public`, or to a role with `of`, always asks.
 - A role sent again with `true` gets the fields of now, those added since included.
 - To rename, use `rename`: `{ "rename": { "customers.tel": "phone" } }`. The values and the journal follow, and so does every place that names the field by itself, such as `sort`, `title`, `unique`, `set` and what roles read. Fix the old name in expressions in the same `patch`.
 - A removed field goes out of what the roles read by itself. Values of a removed field or collection are kept. Put it back and they are there. `{ "revision": 3 }` goes back to an earlier blueprint.

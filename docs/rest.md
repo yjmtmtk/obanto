@@ -59,6 +59,28 @@ The workspace holds the content and decides what visitors get. The site is made 
 - **Forms.** The page sends `POST /api/create`, or an action, itself. Refusals come in the language of `Accept-Language`, which browsers send: show `message`, and the `details` beside the fields. Before publishing, look at what visitors get with `"as": "public"`.
 - **Before a release**, `preview_link` gives an address whose `/api/<name>` answers with POST as if the prepared changes were done.
 
+### A site people sign in to
+
+For a shop with accounts or a club, the server of the site speaks for each person who signed in to it. The blueprint says what they may do: see [Customers](blueprint.md#customers-people-from-outside-with-rights-of-their-own).
+
+```js
+const as = (customer) => (name, input = {}) => fetch(`${WORKSPACE}/api/${name}`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Authorization: `Bearer ${KEY}`, ...(customer ? { "Obanto-For": customer } : {}) },
+  body: JSON.stringify(input),
+}).then((response) => response.json());
+await as(session.customer)("find", { collection: "orders" });
+```
+
+- **`Obanto-For` holds the id of their record.** The call is made as them, with their rights and limits, and files work the same way. Without it, the site acts for itself. So take care that a page for somebody who signed in never leaves it out. A 403 means that this person may do nothing here now, for example because they left.
+- **Signing in is up to the site.** Without passwords, an action can do it: it stores the SHA-256 of a random ticket with an end in half an hour, and a hook mails the link. Opening the link shows a button, and only the button uses the ticket up, since mail programs open links by themselves. Keep a second random value in an `HttpOnly` cookie, and its SHA-256 as the session.
+- **Mail addresses differ in case.** Store them with `lower(trim(…))` in the action, or two accounts come of one address.
+- **Show the total the workspace works out**, from `"preview": true` of the same action, and send what the person saw along so that a `require` can compare it. Never add up prices in the site.
+- **Send a `requestId` with every order**, made when the page was, so that pressing twice orders once.
+- **Payment.** The site makes the page of the payment service, for example Stripe Checkout, with the id of the order in it. That it was paid comes to an [`inbox`](blueprint.md#inbox-another-service-sends-a-notice), never from the browser coming back. A `job` cancels what was not paid in time and gives back the stock.
+- **A letter to more than 1,000 people** is too much for one step. Let a `job` with `where` make them.
+- **When a customer goes**, [`erase`](blueprint.md#what-goes-by-itself-when-its-time-is-up-erase) also has to name the fields of orders and mails their name was copied to.
+
 ### Protecting a form
 
 Whatever `public` may create, anyone may send, from anywhere, up to 30 a minute from one address. That is the address the call comes from: if a server of the site sends for everyone, they share the 30. For most inquiry forms it is enough. When you make one, mention in a sentence that a check against bots can be added, and leave it at that unless the person wants it.
@@ -100,4 +122,4 @@ It is OpenID Connect, so a library for that does the work. Give it the address o
 
 ## Hearing about changes
 
-A hook in the blueprint sends a POST after something happened (see [hooks](blueprint.md#hooks-telling-the-outside)). Check that it is from the workspace: `Obanto-Signature: t=<time>,v1=<sign>`, where `sign` is the HMAC-SHA256 in hex of `<time>.<body>`. The secret for it is what `obanto hook_secret <hook> --owner` shows. Refuse a `<time>` in seconds that is more than five minutes old. The same message can come twice, so remember `Obanto-Message`.
+A hook in the blueprint sends a POST after something happened (see [hooks](blueprint.md#hooks-telling-the-outside)). Check that it is from the workspace: `Obanto-Signature: t=<time>,v1=<sign>`, where `sign` is the HMAC-SHA256 in hex of `<time>.<body>`. The secret for it is what `obanto hook_secret <hook> --owner` shows. Refuse a `<time>` in seconds that is more than five minutes old. The same message can come twice, so remember `Obanto-Message`. It also comes as `Idempotency-Key`. A service that wants a key of its own gets it through `headers` of the hook.

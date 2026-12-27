@@ -1,5 +1,5 @@
 import type { Reads } from "./reads.ts";
-import { leading, playing, rolesOf, SYSTEM_ACTOR } from "./actors.ts";
+import { leading, playing, rolesOf, viaOf, SYSTEM_ACTOR } from "./actors.ts";
 import type { Imports } from "./batches.ts";
 import { ANY_ROLE, changesOf, distinct, type Entry, type Need, netOf, type Proof, reasons, type Tx } from "./change.ts";
 import { type Basis, type Change, type Changes, opOf, outcome, type Patch } from "./changes.ts";
@@ -49,6 +49,7 @@ export interface Counter {
 
   // What they may do.
   roles(actor: Actor): Role[];
+  called(who: Actor, reader?: Actor): string;
   isOwner(actor: Actor): boolean;
   runsWorkspace(actor: Actor): boolean;
 
@@ -169,7 +170,7 @@ export class Requests {
     const c = this.home.changes.find(id);
     if (!c?.asker || c.round !== round || (c.state === "waiting") !== waiting) return null;
     const { approverName, approverNames, approver } = this.waitsFor(c);
-    return { change: c.id, what: this.home.opName(opOf(c)), ...this.recordOf(c), reason: c.reason, by: c.asker!.id, byName: c.asker!.name, approver: ((approverNames as string[] | undefined) ?? [approverName ?? approver ?? ""]).join(", ") || null, since: c.askedAt, url: `${this.home.base}/ask/${c.id}`, decidedBy: c.decidedBy, note: c.note };
+    return { change: c.id, what: this.home.opName(opOf(c)), ...this.recordOf(c), reason: c.reason, by: c.asker!.id, byName: this.home.called(c.asker!), approver: ((approverNames as string[] | undefined) ?? [approverName ?? approver ?? ""]).join(", ") || null, since: c.askedAt, url: `${this.home.base}/ask/${c.id}`, decidedBy: c.decidedBy, note: c.note };
   }
 
   /** The one record a request is about: what it was called with, or else the only one it changes. What it is called now, or will be if it makes it. */
@@ -193,8 +194,9 @@ export class Requests {
     const [decides, person, keeper] = [this.mayDecide(actor, ask), this.forPerson(actor, ask), this.home.runsWorkspace(actor)];
     const own = ask.actor.id === actor.id && ask.actor.kind !== "public";
     if (!decides && !keeper && !own && !person) return null;
-    const { id, name, kind, app } = ask.actor;
-    const by = { id, name, kind, ...(kind === "agent" && app ? { via: app } : {}) };
+    const { id, kind } = ask.actor;
+    const [name, via] = [this.home.called(ask.actor, actor), viaOf(ask.actor)];
+    const by = { id, name, kind, ...(via ? { via } : {}) };
     // The AI of whoever decides sees of it what they may read elsewhere. All of it is on the page, where they decide.
     if (!decides && !keeper && !own) return { askedBy: { id, name, kind }, records: this.home.previewFor(actor, c.shown, c.state === "done" ? undefined : new Set(c.subject)), youCanDecide: false, ...this.handOver(c) };
     const [step] = c.steps;
@@ -228,7 +230,7 @@ export class Requests {
   waitingFor(actor: Actor, connection: string): Data[] {
     if (actor.kind !== "agent") return [];
     return this.home.changes.waiting().filter((c) => c.asker!.connection !== connection && this.forPerson(actor, about(c)))
-      .map((c) => ({ change: c.id, request: this.home.opName(opOf(c)), by: c.asker!.name, at: c.askedAt, ...this.handOver(c) }));
+      .map((c) => ({ change: c.id, request: this.home.opName(opOf(c)), by: this.home.called(c.asker!, actor), at: c.askedAt, ...this.handOver(c) }));
   }
 
   /** One request for the confirmation page. Without person, only what the one who asked may see, and whether something was left out. */
@@ -241,7 +243,7 @@ export class Requests {
     const { actor: asker, op } = ask;
     const waiting = c.state === "waiting";
     const input = c.kind === "one" ? c.steps[0]!.input : {};
-    const by = asker.kind === "public" ? asker : (this.home.people.member(asker.id, asker.kind) ?? asker);
+    const by = this.home.asNow(asker) ?? asker;
     const preview = waiting ? c.shown.map((one) => (full ? this.withDue(this.withLost(one, full)) : this.withLost(one, full))) : c.shown;
     const reader = playing(by, rolesOf(asker));
     const seen = full || this.home.runsWorkspace(reader) ? preview : this.home.previewFor(by, preview, c.state === "done" ? undefined : new Set(c.subject));
@@ -251,7 +253,7 @@ export class Requests {
     return {
       id: c.id, round: c.round, state: outcome(c), at: c.askedAt!, reason: c.reason,
       ...(op.startsWith("run.") ? { action: this.home.opName(op) } : {}),
-      by: { name: asker.name, kind: asker.kind, ...(asker.kind === "agent" && asker.app ? { app: asker.app } : {}), ...(asker.outside ? { outside: true } : {}) }, workspace: { name: bp.name, timezone: this.home.zone },
+      by: { name: this.home.called(asker), kind: asker.kind, ...(viaOf(asker) ? { app: viaOf(asker)! } : {}), ...(asker.outside ? { outside: true } : {}) }, workspace: { name: bp.name, timezone: this.home.zone },
       op, why: c.why, now: c.kind === "set" ? c.askedAt! : (c.basis?.now ?? c.askedAt!), target: input.id as string | undefined,
       ...(op.startsWith("run.") && !hidden ? { given: { input: (input.input as Data | undefined) ?? {}, fields: bp.actions?.[op.slice(4)]?.input ?? {} } } : {}),
       ...(waiting ? { changes: seen.map((one) => this.withFile(one)), names: this.home.namesIn(seen, full ? undefined : reader), words } : {}),
@@ -478,7 +480,7 @@ export class Requests {
       if (!shared) {
         const own = c.asker!.id === actor.id;
         if (!own && !this.home.runsWorkspace(actor)) return fail("not_found", `There is no change "${c.id}"`);
-        if (!own) return fail("forbidden", `${c.asker!.name} asked for this`, "Only the one who asked can take it back. The person can decline it on its page.");
+        if (!own) return fail("forbidden", `${this.home.called(c.asker!)} asked for this`, "Only the one who asked can take it back. The person can decline it on its page.");
       }
       const set = c.kind === "set";
       this.home.changes.move(c, set ? "prepared" : "withdrawn", { decidedBy: actor.id, decidedAt: this.home.time().toISOString(), note, ...(set ? { ended: "withdrawn" } : {}) });

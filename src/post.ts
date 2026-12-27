@@ -12,7 +12,7 @@ import type { Subject } from "./overlap.ts";
 import type { Phones } from "./phones.ts";
 import { RETRY_MS } from "./schedule.ts";
 import { type Db, PAGE_MAX, type Params, type SqlValue } from "./sql.ts";
-import { HOUR } from "./time.ts";
+import { DAY, HOUR } from "./time.ts";
 import type { Actor, Blueprint, Data, Job, Trigger } from "./types.ts";
 
 /** Messages sent at the same time. */
@@ -53,6 +53,8 @@ export interface Message {
   url: string;
   body: string;
   attempts: number;
+  /** What goes along, with the names of environment variables where secrets belong. */
+  headers: Record<string, string>;
 }
 
 /** What goes out to other services and what comes in from them: hooks and their messages, and the inbox. */
@@ -113,19 +115,33 @@ export class Post {
     );
     // More may be due already, and a notice to a person could stand behind a long import.
     if (due.length === MESSAGE_BATCH) this.home.more();
-    return due.map((r) => ({ id: String(r.id), hook: String(r.hook), url: String(r.url), body: String(r.body), attempts: Number(r.attempts) }));
+    return due.map((r) => ({ id: String(r.id), hook: String(r.hook), url: String(r.url), body: String(r.body), attempts: Number(r.attempts), headers: this.headersOf(String(r.hook), String(r.url)) }));
   }
 
-  settle(id: string, attempts: number, error: string | null) {
+  /** The headers of a hook as they are now, so that one put right counts for what still waits. Never those for another address than the message goes to. */
+  private headersOf(name: string, url: string): Record<string, string> {
+    const hook = this.home.blueprint.hooks?.[name];
+    return hook?.url === url ? hook.headers ?? {} : {};
+  }
+
+  /** The other side takes no more for the moment. That says nothing about the message, so it is no failed try, unless it goes on for a day. */
+  putOff(id: string, seconds: number, error: string): boolean {
+    const now = this.home.time().getTime();
+    const next = new Date(now + Math.min(Math.max(1, seconds), HOUR / 1000) * 1000).toISOString();
+    return this.db.all("UPDATE outbox SET next_at = ?, error = ?, attempts = attempts - 1 WHERE id = ? AND at > ? RETURNING id", next, error, id, new Date(now - DAY).toISOString()).length > 0;
+  }
+
+  /** detail is what the other side said about it. It stays with the message and goes when that goes. */
+  settle(id: string, attempts: number, error: string | null, detail = "") {
     const wait = Math.min(30_000 * 4 ** (attempts - 1), 6 * HOUR);
     // Once it has arrived, nobody needs its words here. It could name anyone.
     if (error === null) this.db.all("UPDATE outbox SET state = 'sent', error = NULL, body = CASE WHEN hook = '' THEN body ELSE '' END WHERE id = ?", id);
     else if (attempts >= 8) this.db.tx(() => {
-      const hook = String(this.db.all("UPDATE outbox SET state = 'failed', error = ? WHERE id = ? RETURNING hook", error, id)[0]?.hook ?? "");
+      const hook = String(this.db.all("UPDATE outbox SET state = 'failed', error = ? WHERE id = ? RETURNING hook", error + detail, id)[0]?.hook ?? "");
       // When a service is gone, every message to it fails. That is said once, until one arrives again.
       if (hook && this.home.events.hears("work.fail") && this.db.all("SELECT state FROM outbox WHERE hook = ? AND state != 'waiting' AND id != ? ORDER BY id DESC LIMIT 1", hook, id)[0]?.state !== "failed") this.home.events.failed("hook", hook, id, error);
     });
-    else this.db.all("UPDATE outbox SET next_at = ?, error = ? WHERE id = ?", new Date(this.home.time().getTime() + wait).toISOString(), error, id);
+    else this.db.all("UPDATE outbox SET next_at = ?, error = ? WHERE id = ?", new Date(this.home.time().getTime() + wait).toISOString(), error + detail, id);
   }
 
   list(actor: Actor) {

@@ -4,6 +4,14 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.49.0
+
+2026-12-27
+
+- **The customers of a shop and the members of a club can have rights of their own**, without being members of the workspace. A role can belong to the records of a collection (`of`), and a website can speak for whoever signed in to it (`for`, and the header `Obanto-For`). What they see and change, how often they write, and the journal then go by each customer. A check the site forgets no longer opens the orders of others, and one who writes too much stops nobody else. See [Customers](docs/blueprint.md#customers-people-from-outside-with-rights-of-their-own) and [A site people sign in to](docs/rest.md#a-site-people-sign-in-to).
+- **A hook can send a key along**, in `headers`, from an environment variable. So mail services such as Resend, and others that take JSON and a key, work without a program in between.
+- When a service refuses a message, `messages` says what it answered. When it takes no more for now (429), the message waits as long as asked, and that is no failed try. `Idempotency-Key` goes along, so that a message sent again is not delivered twice.
+
 ## 0.48.1
 
 2026-12-27

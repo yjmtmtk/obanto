@@ -202,7 +202,7 @@ export async function handlePerson(workspace: Workspace, request: Request, url: 
     const called = (op: string, name = workspace.opName(op)) => speak.all[`op_${op}` as keyof Messages] ?? name;
     const waiting = async (person: Actor | undefined) => (person
       ? { waits: [
-          ...workspace.requests.forThem(person).map((c) => ({ url: `/ask/${c.id}?next=/notify`, what: called(opOf(c)), from: c.asker!.name })),
+          ...workspace.requests.forThem(person).map((c) => ({ url: `/ask/${c.id}?next=/notify`, what: called(opOf(c)), from: workspace.customers.called(c.asker!) })),
           ...(await workspace.trial.waits(person)).map((c) => ({ url: `/trial/ask/${c.id}?next=/notify`, what: speak.t("trialWaits", { what: called(c.op, c.name) }), from: c.from })),
         ].slice(0, WAITS_MAX) }
       : { enter: challenge(workspace, "waits"), days: SIGNED_IN_DAYS });
