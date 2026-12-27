@@ -4,6 +4,13 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.51.1
+
+2026-12-28
+
+- `obanto deploy --only-domain` turns the address on workers.dev off, once a workspace has an address of its own and everybody uses that. Later versions keep it off.
+- A workspace on Cloudflare that is asked over plain `http` sends the caller on to `https`.
+
 ## 0.51.0
 
 2026-12-28
