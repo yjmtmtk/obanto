@@ -45,7 +45,7 @@ if (answer.url) writeFileSync(process.env.WRANGLER_OUTPUT_FILE_PATH, JSON.string
 process.exit(answer.code);`);
   const obanto = (...args: string[]) => new Promise<{ code: number; text: string }>((resolve) => {
     let text = "";
-    const child = spawn(process.execPath, [cli, ...args, "--dir", workspace], { env: { ...process.env, OBANTO_WRANGLER: stand }, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [cli, ...args, "--dir", workspace], { env: { ...process.env, OBANTO_WRANGLER: stand, OBANTO_PATIENCE: "5000" }, stdio: ["ignore", "pipe", "pipe"] });
     for (const stream of [child.stdout, child.stderr]) stream.on("data", (part) => (text += part));
     child.on("close", (code) => resolve({ code: code!, text }));
   });
@@ -87,6 +87,18 @@ process.exit(answer.code);`);
     assert.match((await obanto("rewind")).text, /Say where to/);
     assert.match((await obanto("rewind", "--to", "soon")).text, /not a moment/);
     assert.match((await obanto("deploy", "--name", "other")).text, /already on Cloudflare as/);
+
+    const deployed = calls.filter((c) => c[0] === "deploy").length, configured = () => JSON.parse(readFileSync(join(workspace, ".obanto", "cloudflare", "wrangler.json"), "utf8"));
+    assert.match((await obanto("deploy", "--domain", "localhost.")).text, /domain takes a name/);
+    assert.match((await obanto("deploy", "--domain", "desk.example.com", "--temporary")).text, /needs an account/);
+    assert.equal(calls.filter((c) => c[0] === "deploy").length, deployed);
+    // The address of their own answers only on the real Cloudflare. What matters here is that it is asked for, kept, and asked for again with every later version.
+    await obanto("deploy", "--domain", "desk.obanto.invalid");
+    for (const again of [false, true]) {
+      if (again) await obanto("deploy");
+      assert.deepEqual([configured().workers_dev, configured().routes], [true, [{ pattern: "desk.obanto.invalid", custom_domain: true }]]);
+      assert.equal(JSON.parse(readFileSync(join(workspace, ".obanto", "cloudflare", "place.json"), "utf8")).url, "https://desk.obanto.invalid");
+    }
   } finally {
     control.close();
     await (mf as Miniflare | null)?.dispose();

@@ -4,6 +4,14 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.51.0
+
+2026-12-28
+
+- **A workspace on Cloudflare can have an address of your own**: `obanto deploy --domain desk.example.com`. Later versions keep it. The address on workers.dev goes on answering, and a name that is already in use is never taken over.
+- **Search engines do not list a workspace.** Whatever it answers says so, on every address. Files are left to the website that shows them.
+- **Whoever has an AI build a site with sign-in gets it built safely.** The guide for programs says what has to hold so that nobody gets in as somebody else, and has the AI attack its own site before handing it over. See [Keeping people apart](docs/rest.md#keeping-people-apart-try-it-before-you-hand-it-over).
+
 ## 0.50.0
 
 2026-12-27

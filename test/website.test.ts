@@ -31,6 +31,13 @@ test("a website hears only what is public, with what it needs to show it", async
   assert.equal((await send(t, "find", { collection: "inquiries" })).status, 404);
 });
 
+test("whatever a workspace answers at its own address says that no search engine is to list it", async () => {
+  const t = open(preset("news"));
+  for (const path of ["/", "/llms.txt", "/health", "/join", "/notify", "/ask/x", "/person.js", "/openapi.json", "/robots.txt", "/nothing", "/api/find?collection=news", "/oauth/authorize", "/.well-known/oauth-authorization-server"])
+    assert.equal((await handle(new Request(`https://workspace.example${path}`), { workspace: t.workspace, blobs: null })).headers.get("X-Robots-Tag"), "noindex", path);
+  assert.equal((await handle(new Request("https://workspace.example/files/x"), { workspace: t.workspace, blobs: null })).headers.get("X-Robots-Tag"), null);
+});
+
 test("the way to write a value into a condition is the one the guide says", () => {
   const t = open({ name: "x", collections: { a: { fields: { name: { type: "text" } } } } });
   const guide = t.do(banto, "guide", { topic: "rest" }).guide as string;

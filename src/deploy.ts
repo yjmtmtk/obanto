@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { lookup } from "node:dns/promises";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -13,6 +14,8 @@ interface Place {
   name: string;
   files: boolean;
   url?: string;
+  /** A name of the person's own, beside the one on workers.dev. It is then the address. */
+  domain?: string;
   setup?: string;
   keys?: { owner: string; banto: string; join: string };
   /** The data of this computer still has to go there. */
@@ -21,6 +24,8 @@ interface Place {
 
 interface Deployed {
   url: string;
+  /** The address before, when this one is new. */
+  before?: string;
   files: boolean;
   /** Only the first time. */
   keys?: { owner: string; banto: string; join: string };
@@ -29,6 +34,7 @@ interface Deployed {
 
 interface Options {
   name?: string;
+  domain?: string;
   /** Without an account, for an hour. */
   temporary?: boolean;
   /** Copies the workspace of this computer to the new one. Not called when it was already there. */
@@ -84,6 +90,14 @@ export async function deploy(folder: string, options: Options): Promise<Deployed
   if (!/^[a-z0-9]([a-z0-9-]{0,52}[a-z0-9])?$/.test(name)) fail("invalid", "name takes small letters, digits and -, up to 54");
   if (known && known.name !== name) fail("refused", `This workspace is already on Cloudflare as "${known.name}"`, `Leave out --name. For a second workspace, use another folder.`);
 
+  const domain = options.domain?.toLowerCase();
+  if (domain !== undefined && domain !== known?.domain) {
+    if (temporary) fail("invalid", "--domain needs an account", "Leave out --temporary.");
+    if (!/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(domain)) fail("invalid", "domain takes a name such as desk.example.com");
+    // wrangler would point it here without asking when nobody sits at a terminal.
+    if (await lookup(domain).then(() => true, () => false)) fail("refused", `There is already something at ${domain}`, "Choose another name, or remove its DNS record in the Cloudflare dashboard first.");
+  }
+
   if (known?.url && !process.env.OBANTO_OLDER) {
     const there = await versionAt(known.url);
     if (there && compareVersions(there.version, VERSION) > 0) fail("refused", `${known.url} runs Obanto ${there.version}, which is newer than this copy (${VERSION})`, "Bring this copy up to date instead: obanto upgrade");
@@ -123,6 +137,7 @@ export async function deploy(folder: string, options: Options): Promise<Deployed
     compatibility_date: "2026-12-01",
     compatibility_flags: ["nodejs_compat"],
     workers_dev: true,
+    ...(domain ?? place.domain ? { routes: [{ pattern: domain ?? place.domain, custom_domain: true }] } : {}),
     durable_objects: { bindings: [{ name: "WORKSPACE", class_name: "ObantoWorkspace" }] },
     migrations: [{ tag: "v1", new_sqlite_classes: ["ObantoWorkspace"] }],
     ...(place.files ? { r2_buckets: [{ binding: "FILES", bucket_name: `${name}-files` }] } : {}),
@@ -139,7 +154,10 @@ export async function deploy(folder: string, options: Options): Promise<Deployed
   const lines = existsSync(report) ? readFileSync(report, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Data) : [];
   const target = (lines.find((l) => l.type === "deploy")?.targets as string[] | undefined)?.map((t) => /^(https?:\/\/)?([\w.-]+(?::\d+)?)(?:$|[/ ])/.exec(t)).find(Boolean);
   rmSync(report, { force: true });
-  if (target) place.url = `${target[1] ?? "https://"}${target[2]}`;
+  const before = known?.url;
+  if (domain) place.domain = domain;
+  if (place.domain) place.url = `https://${place.domain}`;
+  else if (target) place.url = `${target[1] ?? "https://"}${target[2]}`;
   if (!place.url) fail("internal", "The workspace has no address yet", "Turn on workers.dev for this Worker in the Cloudflare dashboard, then run obanto deploy again.");
   keep();
 
@@ -168,7 +186,7 @@ export async function deploy(folder: string, options: Options): Promise<Deployed
     delete place.setup;
     keep();
   }
-  return { url, files: place.files, moved, ...(first ? { keys: first } : {}) };
+  return { url, files: place.files, moved, ...(before && before !== url ? { before } : {}), ...(first ? { keys: first } : {}) };
 }
 
 /** The version before may go on answering for a few seconds. */

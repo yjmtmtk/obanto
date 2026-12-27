@@ -27,7 +27,7 @@ Start
   obanto init [folder] [--preset booking|stock|approval|news] [--lang ja]   make a workspace
   obanto serve [--port 8787]                                                run it
   obanto mcp                                                                run it as tools for an AI (stdio)
-  obanto deploy [--name my-workspace] [--temporary]                         put it on Cloudflare
+  obanto deploy [--name my-workspace] [--domain desk.example.com] [--temporary]   put it on Cloudflare
   obanto upgrade [--look] [--to 0.2.1]                                      bring Obanto and this workspace to the newest version
   obanto rewind --to "2027-01-31 09:30"                                     take the whole workspace on Cloudflare back, up to 30 days (--back undoes it)
 
@@ -183,7 +183,7 @@ async function putOnline({ folder, flags }: Call) {
     const temporary = flags.temporary === true;
     let lost: string[] = [];
     const out = await deploy(folder, {
-      ...given({ name: said(flags, "name") }), temporary, full: revision > 0,
+      ...given({ name: said(flags, "name"), domain: said(flags, "domain") }), temporary, full: revision > 0,
       move: async (url, key, files) => {
         const path = join(folder, ".obanto", "moving.json");
         try {
@@ -194,7 +194,7 @@ async function putOnline({ folder, flags }: Call) {
         }
       },
     });
-    const told = out.keys && !temporary && tellAi(folder, { type: "http", url: `${out.url}/mcp` });
+    const told = (out.keys || out.before) && !temporary && tellAi(folder, { type: "http", url: `${out.url}/mcp` });
     return print(`${out.keys ? "Your workspace is online" : "Your workspace is up to date"}: ${out.url}
 ${out.keys ? `
   Register a device   ${out.keys.join}
@@ -204,7 +204,8 @@ ${out.keys ? `
 Next, the owner opens the first link on their own phone (a computer with a screen lock works too) and registers it. It works once, within 3 days.
 What for: from then on the AI asks there before it invites people, makes keys, erases records for good or gives itself more rights, and only a person can say yes. Unlocking the phone is all it takes.
 Others come later. Ask the AI to invite them. Each connects an AI of their own with the code in the invitation, and registers a device once they have something to decide or want notices. Whoever only visits a public site registers nothing.
-The keys are in .obanto/${temporary ? "cloudflare-trial" : "cloudflare"}/place.json, in case you lose the device.` : ""}${out.moved ? `
+The keys are in .obanto/${temporary ? "cloudflare-trial" : "cloudflare"}/place.json, in case you lose the device.` : ""}${out.before ? `
+${out.before} goes on answering, so nothing that uses it stops. Devices are registered per address: at the new one, everybody registers theirs again, with a new link for each, and connects their AI there.` : ""}${out.moved ? `
 Everything in the workspace on this computer was copied. From now on use the one online: changes in one do not reach the other.` : ""}${out.files ? "" : `
 Files cannot be sent yet. ${temporary ? "A workspace without an account has no place for them." : "Turn on R2 in the Cloudflare dashboard, or set up another store (docs/files.md), and run obanto deploy again."}`}${lost.length ? `
 Files whose content is missing: ${lost.join(", ")}` : ""}${temporary ? `

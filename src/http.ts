@@ -110,12 +110,13 @@ function fromQuery(workspace: Workspace, actor: Actor, name: string, query: URLS
 
 export async function handle(request: Request, backend: Backend): Promise<Response> {
   const url = new URL(request.url);
-  try {
-    return await route(request, url, backend);
-  } catch (e) {
+  const response = await route(request, url, backend).catch((e) => {
     if (!(e instanceof ObantoError)) console.error(e);
     return refusal(e instanceof ObantoError ? e : new ObantoError("internal", "Something went wrong inside Obanto"));
-  }
+  });
+  // Search engines find nothing of a workspace itself. Files are for the site that shows them, which decides for itself.
+  if (!url.pathname.startsWith("/files/")) response.headers.set("X-Robots-Tag", "noindex");
+  return response;
 
   function refusal(e: ObantoError) {
     // Browsers say which language somebody reads. For them there is a text to show beside what programs read.
@@ -147,7 +148,7 @@ async function route(request: Request, url: URL, given: Backend): Promise<Respon
   if (path === "/" && request.method === "GET")
     return new Response(`${workspace.blueprint.name}\n\nThis is an Obanto workspace. It has no admin screen. Connect an AI and talk to it.\nMCP: ${url.origin}/mcp\nHow an AI connects: ${url.origin}/llms.txt\n`, { headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
   if (path === "/llms.txt" && request.method === "GET")
-    return new Response(forAi(workspace.blueprint.name, url.origin), { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex", ...CORS } });
+    return new Response(forAi(workspace.blueprint.name, url.origin), { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", ...CORS } });
   // Whoever sets the workspace up can see here whether their file store works. Nothing about it that is secret.
   if (path === "/health") return json({ ok: true, version: VERSION, format: workspace.format, ...(workspace.shelf.unproven || workspace.shelf.problem ? { files: workspace.shelf.problem ?? "checking the store" } : {}) });
   const preview = await handlePreview(request, url, backend, visitor, () => readJson(request, JSON_MAX), json);
