@@ -4,6 +4,14 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.50.0
+
+2026-12-27
+
+- **A rule that could never do what it says is refused when it is written**, and the error says what to write instead. Before, `month(day) == 1`, `tags == 'a'`, `not name` or a misspelled option were accepted, and nobody heard that they did nothing. Questions with such a condition are refused as well, instead of finding nothing. What is in use already goes on; the next change to the blueprint points out what is left of it.
+- **`len()` of a list is how many entries it has.** It used to count the characters of how the list is stored, so `len(input.lines) > 0` let an empty basket through. `== null` on a list now asks whether it is empty, and `'5'` beside a number is that number.
+- **A website can show every refusal in the language of the visitor, field by field**, also when its server sends with a key or for a customer. Pass the `Accept-Language` of the browser on and show `text`, in `error` and in each of `details`.
+
 ## 0.49.0
 
 2026-12-27
