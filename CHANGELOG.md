@@ -4,6 +4,12 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.51.2
+
+2026-12-28
+
+- **Sites your AI builds feel familiar.** The guide for programs has it build joining, signing in, buying and leaving the way people know from other services, say so beforehand if it wants to do otherwise, and keep protection behind that way, not in front of it. Before handing the site over, it walks through all of it, letters included. See [Build the way people already know](docs/rest.md#build-the-way-people-already-know).
+
 ## 0.51.1
 
 2026-12-28
