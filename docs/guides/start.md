@@ -16,6 +16,6 @@ For: someone wants to keep track of something, and the workspace is empty or lac
 
 When that is answered and done, stop. No list of what else could be added.
 
-Later wishes are small patches: read the blueprint again, send only what changes. A mistake goes back with `apply` and `revision`.
+Later wishes are small patches: read the blueprint again, with the reasons in it, and send only what changes. When they tell you why something has to be so, keep that in a `description`. A mistake goes back with `apply` and `revision`.
 
 **When a person must answer** (a request, or a sign-in), show the link and wait yourself: `changes` with `change` and `wait: 45`, or `obanto wait <id>`. It returns when they decide. Do not ask them to report back. Then go on with what they first asked for. With `yourPersonCanDecide: false` somebody else decides: say who, and do not wait.

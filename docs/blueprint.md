@@ -16,6 +16,13 @@ An action works over HTTP, MCP and the CLI as soon as it is written.
 Names use letters, digits and `_`. Those of collections, actions and roles are lowercase, such as `quote_lines`. What people see goes in `label`, what an AI should know in `description`. Write both in the language of the workspace.
 Use `description` for what the values cannot tell: what the sign of a number means, how to write something, what not to do.
 
+**Leave the reason where the blueprint alone does not give it.** Whoever changes it later, mostly another AI, sees what a rule does, but not why. A sentence is worth it for a date or number that somebody chose, an exception, an unusual construction, and what looks superfluous but must stay: "Cases taken before 20 April 2027 need no intake, since the form began that day." Not for what a name, an expression or a `message` already says.
+
+- The reason comes from the person. If they did not say it and you need it, ask; otherwise leave it out. Never write down a guess as the reason.
+- Collections, fields, actions, inputs, roles and apps have a `description`. The reason for a rule goes in that of its field or collection, for a step or `require` in that of its action, for an entry in `jobs`, `when` or `inbox` in that of the action it runs, and for a hook in that of the collection or action it is `on`.
+- Everybody who may use a collection, field or action can read its `description`, visitors too. A reason they should not know goes in that of a role, which only those who may read the blueprint see.
+- Read the reasons before you change something. When a rule changes, its reason changes with it.
+
 ## collections: data and rules
 
 ```json
