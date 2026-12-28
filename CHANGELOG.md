@@ -4,6 +4,12 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.51.3
+
+2026-12-28
+
+- **The reasons behind your rules are kept.** The guide for AIs asks them to leave a sentence in the blueprint where it does not show why something is so, such as a date, a limit or an exception, so that whoever changes it later does not take it for a mistake. The reason comes from you; an AI does not make one up. See [Writing a blueprint](docs/blueprint.md).
+
 ## 0.51.2
 
 2026-12-28
