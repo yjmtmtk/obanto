@@ -82,13 +82,22 @@ await as(session.customer, request.headers.get("Accept-Language") ?? "en")("find
 - **A letter to more than 1,000 people** is too much for one step. Let a `job` with `where` make them.
 - **When a customer goes**, [`erase`](blueprint.md#what-goes-by-itself-when-its-time-is-up-erase) also has to name the fields of orders and mails their name was copied to.
 
+### Build the way people already know
+
+Whoever comes to the site brings habits from every other service they use.
+
+1. **Do it the usual way.** Joining, signing in, changing an address, buying, cancelling, leaving: do each as the services your visitors use every day do it.
+2. **Want it otherwise? Say so before you build it**, to the person who asked for the site: usually it goes like this, here I would do that, and why.
+3. **Protect behind the usual way, not in front of it.** When a protection costs the customer a step or needs explaining, look for another one. Telling them what changed, and letting them take it back, often does the same work.
+4. **Walk through it before you hand it over**, as somebody who has never seen it, from the first page to the last, letters included, and also where things go wrong: a mistyped address, an old link, a lost phone. Repair dead ends, words a customer would not know, and letters that do not say what they are for.
+
 ### Keeping people apart: try it before you hand it over
 
 A site that signs people in decides who is who, and Obanto believes it. However they sign in, five things have to hold:
 
 1. **Ended means ended on the server.** After signing out, or when a device is removed or an account closed, a copy of the old cookie opens nothing.
 2. **A proof counts once, for one thing.** An answer from a device, a link or a code that was used, or was given for something else, lets nobody in.
-3. **What matters asks the person again, there and then**: new ways to get in, removing one, closing the account. A copied cookie alone must not be enough.
+3. **A copied cookie does nothing that lasts.** Another address, a new way to get in, removing one, closing the account: either only the person can do it, shown in the usual way such as a link in a mail, or they hear of it where a thief does not read and can take it back.
 4. **An address is no proof.** Whoever only knows the URL of an order sees none of it and cancels nothing, also when it was ordered without an account.
 5. **Nobody else's page acts or runs here**: forms sent from other sites, text of customers shown as HTML, cookies a neighbouring site could set.
 
