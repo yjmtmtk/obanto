@@ -4,6 +4,12 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.51.4
+
+2026-12-29
+
+- Tidied inside: the check of a blueprint is taken apart into its parts. It accepts and refuses the same as before, in the same words.
+
 ## 0.51.3
 
 2026-12-28
