@@ -329,6 +329,7 @@ HTTP    MCP    CLI
           │     stacks.ts   old journal entries in files
           │     cold.ts     records that are done with in files
    blueprint.ts → what may be written · rights.ts → who may · reach.ts → what comes out to whom
+     its parts: shape.ts (what they share, fields) · collections.ts · actions.ts · roles.ts · triggers.ts · outside.ts
    fold.ts, search.ts → words, however they are written
    expr.ts → SQL      expressions · fits.ts → whether they can mean anything · schema.ts, tables.ts, totals.ts → tables, indexes and the totals kept beside them
           │

@@ -1,5 +1,5 @@
 import { SYSTEM_ACTOR } from "./actors.ts";
-import { ASK, isExpression } from "./blueprint.ts";
+import { ASK } from "./blueprint.ts";
 import type { Copy } from "./copy.ts";
 import type { Tx, WriteOptions } from "./change.ts";
 import { Events, kindOfWhen } from "./events.ts";
@@ -13,7 +13,7 @@ import type { Phones } from "./phones.ts";
 import { RETRY_MS } from "./schedule.ts";
 import { type Db, PAGE_MAX, type Params, type SqlValue } from "./sql.ts";
 import { DAY, HOUR } from "./time.ts";
-import type { Actor, Blueprint, Data, Job, Trigger } from "./types.ts";
+import { type Actor, type Blueprint, type Data, isExpression, type Job, type Trigger } from "./types.ts";
 
 /** Messages sent at the same time. */
 const MESSAGE_BATCH = 20;

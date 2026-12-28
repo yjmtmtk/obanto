@@ -1,4 +1,4 @@
-import { filledIn, namesIn } from "./blueprint.ts";
+import { filledIn, namesIn } from "./outside.ts";
 import { tidy } from "./files.ts";
 import type { Backend } from "./http.ts";
 import { runImports } from "./imports.ts";

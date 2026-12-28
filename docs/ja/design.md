@@ -329,6 +329,7 @@ HTTP    MCP    CLI
           │     stacks.ts   帳簿の古い行をファイルに
           │     cold.ts     用の済んだ記録をファイルに
    blueprint.ts → 書いてよいこと ・ rights.ts → 誰がしてよいか ・ reach.ts → 誰に何が出ていくか
+     その部分: shape.ts（共通の道具と項目） ・ collections.ts ・ actions.ts ・ roles.ts ・ triggers.ts ・ outside.ts
    fold.ts、search.ts → 書き方の違う言葉
    expr.ts → SQL      式の変換 ・ fits.ts → 意味のある式か ・ schema.ts、tables.ts、totals.ts → 表と索引、しまっておく合計
           │

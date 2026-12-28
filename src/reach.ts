@@ -1,7 +1,7 @@
-import { expressions, isExpression } from "./blueprint.ts";
+import { expressions } from "./blueprint.ts";
 import { chosenRoles } from "./customers.ts";
 import { asksFree, readable, runOf, writes, writtenOut } from "./rights.ts";
-import { type Action, type Blueprint, isComputed, isFound, type Role } from "./types.ts";
+import { type Action, type Blueprint, isComputed, isExpression, isFound, type Role } from "./types.ts";
 
 /** What an expression at a place depends on. How is told in Scope.reads. */
 interface Use { at: string; collection: string; field: string; how: "own" | "other" | "used"; asked: boolean }

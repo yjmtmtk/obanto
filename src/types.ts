@@ -347,6 +347,9 @@ export const SYSTEM_FIELDS = {
 type SystemField = keyof typeof SYSTEM_FIELDS;
 export const isSystemField = (name: string): name is SystemField =>
   Object.hasOwn(SYSTEM_FIELDS, name);
+/** Whether a value of a blueprint is computed: "=" and what follows it. */
+export const isExpression = (value: unknown): value is string =>
+  typeof value === "string" && value.startsWith("=");
 export const isComputed = (field: Field) => field.type === "formula" || field.type === "rollup";
 /** A reference that finds its record by itself. It is stored like any other, but nobody writes it. */
 export const isFound = (field: Field | undefined): field is Field & { type: "ref"; match: string } => field?.type === "ref" && field.match !== undefined;

@@ -33,7 +33,8 @@ This is for changing the engine. To set up or use a workspace, follow "For the A
   - How several roles come together: what is seen of a record in `sightOf()` in src/rights.ts, which `select()` and expressions of a caller go by; what is written in `fitting()`, `writable()` and `enforce()` in src/workspace.ts, one role for the whole change; what takes two rights at once in `within()` in src/actors.ts. `readable()` names fields that show somewhere, `sees()` those of one record.
   - Who may sign in to an app made elsewhere: `mayEnter()` in src/people.ts. It is asked again with every request. What such an app may do here: `OUTSIDE` in src/ops.ts.
   - Who a customer is, a record with a role (`of`), and which roles fit it at this moment: `who()` in src/customers.ts. Whom a program speaks for: `behalf()` there. They are no members: never let one through by `kind !== "public"` where only members belong. What is written down about them is the id; the name comes from `called()`.
-  - Which headers go with a hook, and what they may hold: src/blueprint.ts, with `filledIn()`. A secret is put in only in src/work.ts, at the moment of sending.
+  - Which headers go with a hook, and what they may hold: src/outside.ts, with `filledIn()`. A secret is put in only in src/work.ts, at the moment of sending.
+  - How a part of a blueprint has to be written: src/collections.ts, src/actions.ts, src/roles.ts, src/triggers.ts (`jobs`, `when`) and src/outside.ts (`hooks`, `inbox`, `apps`), with what they share in src/shape.ts. What its expressions may say: `expressions()` in src/blueprint.ts, after the shape of everything is right.
   - What `true` of a role stands for: `writtenOut()` in src/rights.ts when a blueprint is read, `spelledOut()` in src/reach.ts when one is saved.
   - Whether a refusal may quote its condition: `quotes()` in src/workspace.ts. Whatever new refuses by an expression asks it.
   - Whether two values say the same: `alike()` in src/json.ts.

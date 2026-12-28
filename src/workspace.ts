@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { leading, rolesOf, viaOf, voiceOf, workOf } from "./actors.ts";
 import { Arrival, type Ledge } from "./arrival.ts";
 import { type Books, Imports } from "./batches.ts";
-import { beforeVar, DAY_FIELDS, EMPTY, isExpression, listOf, sorted } from "./blueprint.ts";
+import { beforeVar, DAY_FIELDS, EMPTY, listOf, sorted } from "./blueprint.ts";
 import { add, type Entry, changesOf, differing, type Glimpse, isChange, KEEP_REQUESTS_MS, type Need, type Places, reasons, type Tx, Undone, type WriteOptions } from "./change.ts";
 import { Changes } from "./changes.ts";
 import { Copy, type Hull } from "./copy.ts";
@@ -54,7 +54,7 @@ import {
   type Data,
   type Field,
   type Grant,
-  isComputed,
+  isComputed, isExpression,
   isFound, isOpen,
   type Role,
   type Row,

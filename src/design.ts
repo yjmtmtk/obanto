@@ -1,4 +1,5 @@
-import { namesIn, validate } from "./blueprint.ts";
+import { validate } from "./blueprint.ts";
+import { namesIn } from "./outside.ts";
 import type { Tx, WriteOptions } from "./change.ts";
 import type { Arrival } from "./arrival.ts";
 import type { Copy } from "./copy.ts";
