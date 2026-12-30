@@ -4,6 +4,12 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.52.0
+
+2026-12-30
+
+- **Footnotes in Markdown.** Write `[^1]` in the text and `[^1]: The note` on a line of its own, as on GitHub. The notes come at the end, numbered in the order the text refers to them, with links there and back. A line in an old text that begins like `[^1]:` is a note from now on, and shown only if the text refers to it. See [Writing a blueprint](docs/blueprint.md).
+
 ## 0.51.5
 
 2026-12-30
