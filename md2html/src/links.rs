@@ -46,7 +46,7 @@ pub fn folded(label: &[u16]) -> Vec<u16> {
         }
         // Down and up again, since some letters have several small ones.
         for upper in c.to_lowercase().flat_map(char::to_uppercase) {
-            push_code(&mut out, upper as u32);
+            out.extend_from_slice(upper.encode_utf16(&mut [0; 2]));
         }
     }
     out

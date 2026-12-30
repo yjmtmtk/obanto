@@ -9,6 +9,8 @@
 //! The crate is compiled to WebAssembly and committed as src/md2html.wasm. After changing it, rebuild that file with
 //! `npm run md2html`.
 
+#[macro_use]
+mod out;
 mod blocks;
 mod chars;
 mod html;

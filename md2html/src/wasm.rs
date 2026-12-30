@@ -6,30 +6,34 @@
 
 use std::cell::UnsafeCell;
 
-struct Texts(UnsafeCell<(Vec<u16>, Vec<u16>)>);
+use crate::write::Writer;
+
+struct Kept(UnsafeCell<Option<Writer<false>>>);
 
 // SAFETY: a WebAssembly instance has one thread, and no call begins while another runs.
-unsafe impl Sync for Texts {}
+unsafe impl Sync for Kept {}
 
-/// The text that came in, and what it became.
-static TEXTS: Texts = Texts(UnsafeCell::new((Vec::new(), Vec::new())));
+static KEPT: Kept = Kept(UnsafeCell::new(None));
+
+#[inline(always)]
+fn writer() -> &'static mut Writer<false> {
+    // SAFETY: as above. Nobody keeps what this returns beyond a call.
+    unsafe { &mut *KEPT.0.get() }.get_or_insert_with(Writer::new)
+}
 
 #[no_mangle]
 pub extern "C" fn room(length: usize) -> *mut u16 {
-    let texts = unsafe { &mut *TEXTS.0.get() };
-    texts.1 = Vec::new();
-    texts.0 = vec![0; length];
-    texts.0.as_mut_ptr()
+    writer().take_in(length).as_mut_ptr()
 }
 
 #[no_mangle]
 pub extern "C" fn render() -> *const u16 {
-    let texts = unsafe { &mut *TEXTS.0.get() };
-    texts.1 = crate::write::to_html(std::mem::take(&mut texts.0));
-    texts.1.as_ptr()
+    let w = writer();
+    w.render();
+    w.out.buf.as_ptr()
 }
 
 #[no_mangle]
 pub extern "C" fn written() -> usize {
-    unsafe { &*TEXTS.0.get() }.1.len()
+    writer().out.at
 }

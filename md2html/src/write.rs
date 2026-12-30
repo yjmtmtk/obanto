@@ -1,68 +1,68 @@
 //! Writes the HTML. Raw HTML comes out as text, links and images keep only harmless addresses, and every line break is
 //! `<br>`, as people who do not know Markdown expect.
 
-use crate::blocks::{next_cell, parse, Align, Block, Document, Kind};
+use crate::blocks::{next_cell, Align, Block, Kind, Reader};
 use crate::chars::*;
-use crate::inline::{Emphasis, Inline, Token};
+use crate::inline::{Emphasis, Inline, Token, SPECIAL};
+use crate::out::{sixteen, Out, Word};
 
 /// What references may add to a text, and empty cells to its tables, if the text itself is not longer.
 const ROOM: usize = 100_000;
 
-pub fn to_html(text: Vec<u16>) -> Vec<u16> {
-    write::<false>(text)
-}
-
 /// With `STANDARD`, as the examples of the specifications have it. The tests compare with them.
-pub fn write<const STANDARD: bool>(mut text: Vec<u16>) -> Vec<u16> {
-    repair(&mut text);
-    let room = text.len().max(ROOM);
-    let out = Vec::with_capacity(text.len() * 2 + 64);
-    let document = parse(text);
-    let mut writer = Writer::<STANDARD> { document, inline: Inline::default(), out, pending: Vec::new(), links: room, cells: room };
-    writer.kids(0, false);
-    writer.out
+#[cfg(test)]
+pub fn write<const STANDARD: bool>(text: Vec<u16>) -> Vec<u16> {
+    let mut writer = Writer::<STANDARD>::new();
+    writer.take_in(text.len())[..text.len()].copy_from_slice(&text);
+    writer.render();
+    writer.out.view().to_vec()
 }
 
 /// Replaces what is no character: 0, which the reader takes for the end, and halves of a pair. A `\r` alone ends a line.
-fn repair(text: &mut [u16]) {
+fn repair(o: &mut Out) {
+    let n = o.at;
     let mut i = 0;
-    while i < text.len() {
-        // Eight at once are looked at together, since there is hardly ever anything to do.
-        let rare = |c: u16| (c == 0) | (c == 13) | (c & 0xf800 == 0xd800);
-        while text.len() - i >= 8 && !text[i..i + 8].iter().fold(false, |any, &c| any | rare(c)) {
-            i += 8;
+    while i < n {
+        // Sixteen at once are looked at together, since there is hardly ever anything to do.
+        while i < n && !sixteen(&o.buf, i).iter().fold(false, |any, &c| any | (c == 0) | (c == 13) | (c & 0xf800 == 0xd800)) {
+            i += 16;
         }
-        let Some(&c) = text.get(i) else { break };
-        if c == 0 || (c == 13 && at(text, i + 1) != LF) {
-            text[i] = if c == 0 { REPLACEMENT } else { LF };
-        } else if c & 0xf800 == 0xd800 {
-            let paired = if is_high(c) { is_low(at(text, i + 1)) } else { i > 0 && is_high(text[i - 1]) };
-            if !paired {
+        let stop = n.min(i + 16);
+        let text = &mut o.buf[..n];
+        while i < stop {
+            let c = text[i];
+            if c == 0 {
                 text[i] = REPLACEMENT;
+            } else if c == 13 {
+                if at(text, i + 1) != LF {
+                    text[i] = LF
+                }
+            } else if c & 0xf800 == 0xd800 {
+                let paired = if is_high(c) { is_low(at(text, i + 1)) } else { i > 0 && is_high(text[i - 1]) };
+                if !paired {
+                    text[i] = REPLACEMENT
+                }
             }
+            i += 1;
         }
-        i += 1;
     }
 }
 
-struct Writer<const STANDARD: bool> {
-    document: Document,
+/// Everything a call needs, kept for the next one.
+pub struct Writer<const STANDARD: bool> {
+    reader: Reader,
     inline: Inline,
-    out: Vec<u16>,
+    pub out: Out,
+    scratch: Out,
     /// Text not written yet. It comes in pieces, cut wherever a character might have meant something, and an address may
     /// lie across them. Also what an address is put together in.
-    pending: Vec<u16>,
+    pending: Out,
     /// What references may still add, and how many empty cells tables may still get.
     links: usize,
     cells: usize,
 }
 
-#[inline(always)]
-fn put(out: &mut Vec<u16>, words: &str) {
-    out.extend(words.bytes().map(u16::from));
-}
-
-fn put_number(out: &mut Vec<u16>, number: usize) {
+fn put_number(out: &mut Out, number: usize) {
     if number > 9 {
         put_number(out, number / 10);
     }
@@ -70,9 +70,9 @@ fn put_number(out: &mut Vec<u16>, number: usize) {
 }
 
 /// Writes what a run opens or closes, with the names for `em`, `strong` and `del`.
-fn put_chain(out: &mut Vec<u16>, chain: &[(Option<Emphasis>, usize)], mut entry: usize, [em, strong, del]: [&str; 3]) {
+fn put_chain(out: &mut Out, chain: &[(Option<Emphasis>, usize)], mut entry: usize, [em, strong, del]: [&Word; 3]) {
     while let (Some(emphasis), next) = chain[entry] {
-        put(out, match emphasis {
+        out.put(match emphasis {
             Emphasis::Em => em,
             Emphasis::Strong => strong,
             Emphasis::Del => del,
@@ -81,25 +81,55 @@ fn put_chain(out: &mut Vec<u16>, chain: &[(Option<Emphasis>, usize)], mut entry:
     }
 }
 
-/// Writes text, also inside an attribute.
-fn escape<const STANDARD: bool>(text: &[u16], out: &mut Vec<u16>) {
-    const ESCAPED: Set = Set::of("&<>\"'");
-    let mut last = 0;
-    loop {
-        let i = ESCAPED.next(text, last);
-        out.extend_from_slice(&text[last..i]);
-        if i == text.len() {
+/// Writes text, also inside an attribute. It looks for marks in what it copies while copying. `all` has at least sixteen
+/// characters behind `to`.
+fn escape<const STANDARD: bool>(all: &[u16], mut from: usize, to: usize, out: &mut Out) {
+    if from >= to {
+        return;
+    }
+    out.room(to - from);
+    while from < to {
+        let v = sixteen(all, from);
+        out.store(out.at, v);
+        let left = to - from;
+        let found = ESCAPED.hits(v);
+        let clean = if found == 0 { 16 } else { found.trailing_zeros() as usize };
+        if clean >= left {
+            out.at += left;
             return;
         }
-        put(out, match text[i] as u8 {
-            b'&' => "&amp;",
-            b'<' => "&lt;",
-            b'>' => "&gt;",
-            b'"' => "&quot;",
-            _ if STANDARD => "'",
-            _ => "&#39;",
-        });
-        last = i + 1;
+        out.at += clean;
+        from += clean;
+        if clean < 16 {
+            put_escaped::<STANDARD>(all[from], out);
+            from += 1;
+            out.room(to - from);
+        }
+    }
+}
+
+const ESCAPED: Set = Set::of("&<>\"'");
+
+fn put_escaped<const STANDARD: bool>(c: u16, out: &mut Out) {
+    match c as u8 {
+        b'&' => out.put(w!("&amp;")),
+        b'<' => out.put(w!("&lt;")),
+        b'>' => out.put(w!("&gt;")),
+        b'"' => out.put(w!("&quot;")),
+        _ if STANDARD => out.put(w!("'")),
+        _ => out.put(w!("&#39;")),
+    }
+}
+
+/// What an entity stands for, 0 for nothing.
+fn put_character<const STANDARD: bool>(code: u32, out: &mut Out) {
+    if code == 0 {
+        return;
+    }
+    if code < 128 && ESCAPED.has(code as u16) {
+        put_escaped::<STANDARD>(code as u16, out)
+    } else {
+        push_code(out, code)
     }
 }
 
@@ -124,7 +154,7 @@ fn is_safe(url: &[u16]) -> bool {
 }
 
 /// Writes an address into an attribute. What is encoded already stays as it is.
-fn write_address<const STANDARD: bool>(url: &[u16], out: &mut Vec<u16>) {
+fn write_address<const STANDARD: bool>(url: &[u16], out: &mut Out) {
     const KEPT: Set = Set::of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789;,/?:@=+$-_.!~*()#%");
     let mut i = 0;
     while i < url.len() {
@@ -133,30 +163,33 @@ fn write_address<const STANDARD: bool>(url: &[u16], out: &mut Vec<u16>) {
         if KEPT.has(c) {
             out.push(c);
         } else if c == b'&' as u16 || c == b'\'' as u16 {
-            escape::<STANDARD>(&[c], out);
+            put_escaped::<STANDARD>(c, out);
         } else {
             let code = code_at(url, i - 1);
             i += (code > 0xffff) as usize;
             for byte in char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER).encode_utf8(&mut [0; 4]).bytes() {
                 let digit = |n: u8| b"0123456789ABCDEF"[n as usize] as u16;
-                out.extend([b'%' as u16, digit(byte >> 4), digit(byte & 15)]);
+                out.push(b'%' as u16);
+                out.push(digit(byte >> 4));
+                out.push(digit(byte & 15));
             }
         }
     }
 }
 
-fn write_title<const STANDARD: bool>(text: &[u16], title: Span, out: &mut Vec<u16>) {
+fn write_title<const STANDARD: bool>(text: &[u16], title: Span, scratch: &mut Out, out: &mut Out) {
     if title.1 > title.0 {
-        let mut resolved = Vec::new();
-        resolve(text, title, &mut resolved);
-        put(out, " title=\"");
-        escape::<STANDARD>(&resolved, out);
-        put(out, "\"");
+        scratch.at = 0;
+        resolve(text, title, scratch);
+        out.put(w!(" title=\""));
+        escape::<STANDARD>(&scratch.buf, 0, scratch.at, out);
+        out.put(w!("\""));
     }
 }
 
 /// Writes text with a link for each address in it that has no marks around it.
-fn write_linked(text: &[u16], out: &mut Vec<u16>) {
+fn write_linked(all: &[u16], length: usize, out: &mut Out) {
+    let text = &all[..length];
     let mut last = 0;
     let mut i = 0;
     while let Some(found) = find(text, i, "http") {
@@ -168,16 +201,16 @@ fn write_linked(text: &[u16], out: &mut Vec<u16>) {
             continue;
         }
         let end = bare_end(text, host);
-        escape::<false>(&text[last..found], out);
-        put(out, "<a href=\"");
+        escape::<false>(all, last, found, out);
+        out.put(w!("<a href=\""));
         write_address::<false>(&text[found..end], out);
-        put(out, "\">");
-        escape::<false>(&text[found..end], out);
-        put(out, "</a>");
+        out.put(w!("\">"));
+        escape::<false>(all, found, end, out);
+        out.put(w!("</a>"));
         last = end;
         i = end;
     }
-    escape::<false>(&text[last..], out);
+    escape::<false>(all, last, length, out);
 }
 
 /// Where such an address ends: before anything but printable ASCII, so Japanese text right after it stays text, before a
@@ -206,12 +239,37 @@ fn bare_end(text: &[u16], host: usize) -> usize {
 }
 
 impl<const STANDARD: bool> Writer<STANDARD> {
-    fn put(&mut self, words: &str) {
-        put(&mut self.out, words);
+    pub fn new() -> Self {
+        Writer { reader: Reader::new(), inline: Inline::default(), out: Out::default(), scratch: Out::default(), pending: Out::default(), links: 0, cells: 0 }
+    }
+
+    /// Where the text goes before `render`.
+    pub fn take_in(&mut self, length: usize) -> &mut [u16] {
+        let text = &mut self.reader.document.text;
+        text.at = 0;
+        text.room(length);
+        text.at = length;
+        &mut text.buf
+    }
+
+    /// Leaves the HTML in `out`.
+    pub fn render(&mut self) {
+        let text = &mut self.reader.document.text;
+        repair(text);
+        self.links = text.at.max(ROOM);
+        self.cells = self.links;
+        self.out.at = 0;
+        self.reader.parse();
+        self.kids(0, false);
+    }
+
+    #[inline(always)]
+    fn put(&mut self, word: &Word) {
+        self.out.put(word);
     }
 
     fn line(&mut self) {
-        if STANDARD && self.out.last().is_some_and(|&c| c != LF) {
+        if STANDARD && self.out.view().last().is_some_and(|&c| c != LF) {
             self.out.push(LF);
         }
     }
@@ -219,15 +277,15 @@ impl<const STANDARD: bool> Writer<STANDARD> {
     // ---------- blocks ----------
 
     fn kids(&mut self, of: usize, tight: bool) {
-        let mut kid = self.document.blocks[of].first_kid;
+        let mut kid = self.reader.document.blocks[of].first_kid;
         while kid != 0 {
             self.block(kid, tight);
-            kid = self.document.blocks[kid].next;
+            kid = self.reader.document.blocks[kid].next;
         }
     }
 
     fn block(&mut self, i: usize, tight: bool) {
-        let Block { kind, text, size, mark, info, loose, .. } = self.document.blocks[i];
+        let Block { kind, text, size, mark, info, loose, .. } = self.reader.document.blocks[i];
         match kind {
             Kind::Document | Kind::Item | Kind::Definitions => {}
             Kind::Paragraph if tight => {
@@ -236,48 +294,48 @@ impl<const STANDARD: bool> Writer<STANDARD> {
             }
             Kind::Paragraph => {
                 self.line();
-                self.put("<p>");
+                self.put(w!("<p>"));
                 self.check(i);
                 self.inline(text);
-                self.put("</p>\n");
+                self.put(w!("</p>\n"));
             }
             Kind::Heading => {
                 self.line();
-                let level = [b'0' + size as u8];
-                let level = std::str::from_utf8(&level).unwrap();
-                self.put("<h");
-                self.put(level);
-                self.put(">");
+                let level = b'0' as u16 + size as u16;
+                self.put(w!("<h"));
+                self.out.push(level);
+                self.put(w!(">"));
                 self.inline(text);
-                self.put("</h");
-                self.put(level);
-                self.put(">\n");
+                self.put(w!("</h"));
+                self.out.push(level);
+                self.put(w!(">\n"));
             }
             Kind::Rule => {
                 self.line();
-                self.put(if STANDARD { "<hr />\n" } else { "<hr>\n" });
+                self.put(if STANDARD { w!("<hr />\n") } else { w!("<hr>\n") });
             }
             Kind::Quote => {
                 self.line();
-                self.put("<blockquote>\n");
+                self.put(w!("<blockquote>\n"));
                 self.kids(i, false);
-                self.put("</blockquote>\n");
+                self.put(w!("</blockquote>\n"));
             }
             Kind::List => self.list(i, mark, size, loose),
             Kind::Fenced | Kind::Indented => {
                 self.line();
-                self.put("<pre><code");
-                let mut language = Vec::new();
-                resolve(&self.document.text, info, &mut language);
+                self.put(w!("<pre><code"));
+                self.scratch.at = 0;
+                resolve(&self.reader.document.text.buf, info, &mut self.scratch);
+                let language = self.scratch.view();
                 let end = language.iter().position(|&c| is_space(c)).unwrap_or(language.len());
                 if end > 0 {
-                    self.put(" class=\"language-");
-                    escape::<STANDARD>(&language[..end], &mut self.out);
-                    self.put("\"");
+                    self.put(w!(" class=\"language-"));
+                    escape::<STANDARD>(&self.scratch.buf, 0, end, &mut self.out);
+                    self.put(w!("\""));
                 }
-                self.put(">");
+                self.put(w!(">"));
                 self.lines(i);
-                self.put("</code></pre>\n");
+                self.put(w!("</code></pre>\n"));
             }
             Kind::Html => {
                 self.line();
@@ -292,12 +350,12 @@ impl<const STANDARD: bool> Writer<STANDARD> {
 
     /// Writes the text of a block as it is, with the end of its last line.
     fn lines(&mut self, i: usize) {
-        let block = &self.document.blocks[i];
-        let text = &self.document.text[block.text.0..block.text.1];
+        let block = &self.reader.document.blocks[i];
+        let text = &self.reader.document.text.buf;
         if STANDARD && block.kind == Kind::Html {
-            self.out.extend_from_slice(text);
+            self.out.add(text, block.text.0, block.text.1);
         } else {
-            escape::<STANDARD>(text, &mut self.out);
+            escape::<STANDARD>(text, block.text.0, block.text.1, &mut self.out);
         }
         if block.begun() {
             self.out.push(LF);
@@ -307,64 +365,64 @@ impl<const STANDARD: bool> Writer<STANDARD> {
     fn list(&mut self, i: usize, mark: u16, first: usize, loose: bool) {
         let numbered = mark == b'.' as u16 || mark == b')' as u16;
         self.line();
-        self.put(if numbered { "<ol" } else { "<ul" });
+        self.put(if numbered { w!("<ol") } else { w!("<ul") });
         if first != 1 {
-            self.put(" start=\"");
+            self.put(w!(" start=\""));
             put_number(&mut self.out, first);
-            self.put("\"");
+            self.put(w!("\""));
         }
-        self.put(">\n");
-        let mut item = self.document.blocks[i].first_kid;
+        self.put(w!(">\n"));
+        let mut item = self.reader.document.blocks[i].first_kid;
         while item != 0 {
-            self.put("<li>");
+            self.put(w!("<li>"));
             self.kids(item, !loose);
-            self.put("</li>\n");
-            item = self.document.blocks[item].next;
+            self.put(w!("</li>\n"));
+            item = self.reader.document.blocks[item].next;
         }
-        self.put(if numbered { "</ol>\n" } else { "</ul>\n" });
+        self.put(if numbered { w!("</ol>\n") } else { w!("</ul>\n") });
     }
 
     /// Writes the box to check at the start of an item, if this is a paragraph with one before it.
     fn check(&mut self, paragraph: usize) {
-        if let Some(checked) = self.document.blocks[paragraph].checked {
-            self.put("<input ");
+        if let Some(checked) = self.reader.document.blocks[paragraph].checked {
+            self.put(w!("<input "));
             self.put(match (STANDARD, checked) {
-                (true, true) => "checked=\"\" disabled=\"\" type=\"checkbox\"> ",
-                (true, false) => "disabled=\"\" type=\"checkbox\"> ",
-                (false, true) => "type=\"checkbox\" disabled checked> ",
-                (false, false) => "type=\"checkbox\" disabled> ",
+                (true, true) => w!("checked=\"\" disabled=\"\" type=\"checkbox\"> "),
+                (true, false) => w!("disabled=\"\" type=\"checkbox\"> "),
+                (false, true) => w!("type=\"checkbox\" disabled checked> "),
+                (false, false) => w!("type=\"checkbox\" disabled> "),
             });
         }
     }
 
     fn table(&mut self, (mut from, to): Span, columns: Span) {
-        self.put("<table>\n<thead>\n");
+        self.put(w!("<table>\n<thead>\n"));
         let mut head = true;
         while from <= to {
-            let end = self.document.text[from..to].iter().position(|&c| c == LF).map_or(to, |length| from + length);
+            let end = END.seek(&self.reader.document.text.buf, from, to);
             self.row((from, end), columns, head);
             if head {
-                self.put("</thead>\n");
+                self.put(w!("</thead>\n"));
                 if end < to {
-                    self.put("<tbody>");
+                    self.put(w!("<tbody>"));
                     self.line();
                 }
             } else if end == to {
-                self.put("</tbody>");
+                self.put(w!("</tbody>"));
                 self.line();
             }
             head = false;
             from = end + 1;
         }
-        self.put("</table>\n");
+        self.put(w!("</table>\n"));
     }
 
     fn row(&mut self, row: Span, columns: Span, head: bool) {
-        self.put("<tr>\n");
+        self.put(w!("<tr>\n"));
         // Where the cells are read, since the text may grow while they are written.
-        let (mut from, to) = crate::blocks::row(&self.document.text, row);
+        let (mut from, to) = crate::blocks::row(&self.reader.document.text.buf, row);
         for column in columns.0..columns.1 {
-            let cell = next_cell(&self.document.text, (from, to));
+            let cell = next_cell(&self.reader.document.text.buf, (from, to));
             if cell.is_none() {
                 // One short row after another would fill up a table without end.
                 if self.cells == 0 {
@@ -372,46 +430,53 @@ impl<const STANDARD: bool> Writer<STANDARD> {
                 }
                 self.cells -= 1;
             }
-            self.put(if head { "<th" } else { "<td" });
-            self.put(match self.document.aligns[column] {
-                Align::None => ">",
-                Align::Left => " align=\"left\">",
-                Align::Center => " align=\"center\">",
-                Align::Right => " align=\"right\">",
+            self.put(if head { w!("<th") } else { w!("<td") });
+            self.put(match self.reader.document.aligns[column] {
+                Align::None => w!(">"),
+                Align::Left => w!(" align=\"left\">"),
+                Align::Center => w!(" align=\"center\">"),
+                Align::Right => w!(" align=\"right\">"),
             });
             if let Some((cell, escaped, next)) = cell {
                 from = next;
                 let cell = if escaped { self.without_backslashes(cell) } else { cell };
                 self.inline(cell);
             }
-            self.put(if head { "</th>\n" } else { "</td>\n" });
+            self.put(if head { w!("</th>\n") } else { w!("</td>\n") });
         }
-        self.put("</tr>\n");
+        self.put(w!("</tr>\n"));
     }
 
     /// Copies a cell behind the text, with `|` for every `\|`.
     fn without_backslashes(&mut self, (from, to): Span) -> Span {
-        let text = &mut self.document.text;
-        let start = text.len();
+        let text = &mut self.reader.document.text;
+        let start = text.at;
         for i in from..to {
-            if !(text[i] == b'\\' as u16 && i + 1 < to && text[i + 1] == b'|' as u16) {
-                text.push(text[i]);
+            if !(text.buf[i] == b'\\' as u16 && i + 1 < to && text.buf[i + 1] == b'|' as u16) {
+                text.push(text.buf[i]);
             }
         }
-        (start, text.len())
+        (start, text.at)
     }
 
     // ---------- within a line ----------
 
     fn inline(&mut self, (from, to): Span) {
         // Where a reference points to may stand behind this text.
-        let all = &self.document.text;
-        let text = &all[..to];
-        self.inline.read(text, from, &self.document.targets, &mut self.links);
-        let Inline { tokens, runs, chain, bare, .. } = &self.inline;
+        let all = &self.reader.document.text.buf;
+        let begin = SPECIAL.seek(all, from, to);
+        if begin >= to {
+            // Nothing in it means anything, which is so in most of what people write.
+            escape::<STANDARD>(all, from, to, &mut self.out);
+            return;
+        }
+        let text = &all[..];
+        self.inline.read(all, from, begin, to, &self.reader.document.targets, &mut self.links);
+        let scratch = &mut self.scratch;
+        let Inline { tokens, runs, chain, bare, targets, .. } = &self.inline;
         let out = &mut self.out;
         let pending = &mut self.pending;
-        pending.clear();
+        pending.at = 0;
         let bare = *bare && !STANDARD;
         // Where the link ends that is being written, and whether its address is harmless, so that it is one.
         let mut link = None;
@@ -424,129 +489,134 @@ impl<const STANDARD: bool> Writer<STANDARD> {
             let collects = bare && link.is_none();
             match *token {
                 Token::Text((from, to)) if collects => {
-                    pending.extend_from_slice(&text[from..to]);
+                    pending.add(text, from, to);
                     continue;
                 }
                 Token::Characters(codes) => {
-                    let start = pending.len();
-                    codes.iter().filter(|&&code| code != 0).for_each(|&code| push_code(pending, code));
-                    if !collects {
-                        escape::<STANDARD>(&pending[start..], out);
-                        pending.truncate(start);
+                    if collects {
+                        codes.iter().filter(|&&code| code != 0).for_each(|&code| push_code(pending, code));
+                    } else {
+                        codes.iter().for_each(|&code| put_character::<STANDARD>(code, out));
                     }
                     continue;
                 }
                 Token::Run(run) if collects && runs[run].closed == 0 && runs[run].opened == 0 => {
-                    pending.resize(pending.len() + runs[run].left, runs[run].mark);
+                    pending.times(runs[run].left, runs[run].mark);
                     continue;
                 }
                 _ => {}
             }
-            if !pending.is_empty() {
-                write_linked(pending, out);
-                pending.clear();
+            if pending.at > 0 {
+                write_linked(&pending.buf, pending.at, out);
+                pending.at = 0;
             }
             match *token {
-                Token::Text((from, to)) => escape::<STANDARD>(&text[from..to], out),
+                Token::Text((from, to)) => escape::<STANDARD>(text, from, to, out),
                 Token::Characters(_) => {}
                 Token::Run(run) => {
                     let run = &runs[run];
-                    put_chain(out, chain, run.closed, ["</em>", "</strong>", "</del>"]);
+                    put_chain(out, chain, run.closed, [w!("</em>"), w!("</strong>"), w!("</del>")]);
                     if run.left > 0 && collects && run.opened == 0 {
-                        pending.resize(run.left, run.mark);
+                        pending.times(run.left, run.mark);
                         continue;
                     }
-                    out.resize(out.len() + run.left, run.mark);
-                    put_chain(out, chain, run.opened, ["<em>", "<strong>", "<del>"]);
+                    out.times(run.left, run.mark);
+                    put_chain(out, chain, run.opened, [w!("<em>"), w!("<strong>"), w!("<del>")]);
                 }
                 Token::Code((mut from, to)) => {
-                    put(out, "<code>");
-                    while let Some(length) = text[from..to].iter().position(|&c| c == LF) {
-                        escape::<STANDARD>(&text[from..from + length], out);
+                    out.put(w!("<code>"));
+                    loop {
+                        let end = END.seek(text, from, to);
+                        if end >= to {
+                            break;
+                        }
+                        escape::<STANDARD>(text, from, end, out);
                         out.push(32);
-                        from += length + 1;
+                        from = end + 1;
                     }
-                    escape::<STANDARD>(&text[from..to], out);
-                    put(out, "</code>");
+                    escape::<STANDARD>(text, from, to, out);
+                    out.put(w!("</code>"));
                 }
-                Token::Html((from, to)) if STANDARD => out.extend_from_slice(&text[from..to]),
-                Token::Html((from, to)) => escape::<STANDARD>(&text[from..to], out),
-                Token::Break { hard: true } if STANDARD => put(out, "<br />\n"),
+                Token::Html((from, to)) if STANDARD => out.add(text, from, to),
+                Token::Html((from, to)) => escape::<STANDARD>(text, from, to, out),
+                Token::Break { hard: true } if STANDARD => out.put(w!("<br />\n")),
                 Token::Break { hard: false } if STANDARD => out.push(LF),
-                Token::Break { .. } => put(out, "<br>"),
+                Token::Break { .. } => out.put(w!("<br>")),
                 Token::Address { url: (from, to), mail } => {
                     let url = &text[from..to];
                     // Within a link a browser would end the outer one here.
                     let written = !linked && (STANDARD || mail || is_safe(url));
                     if written {
-                        put(out, if mail { "<a href=\"mailto:" } else { "<a href=\"" });
+                        out.put(if mail { w!("<a href=\"mailto:") } else { w!("<a href=\"") });
                         write_address::<STANDARD>(url, out);
-                        put(out, "\">");
+                        out.put(w!("\">"));
                     }
-                    escape::<STANDARD>(url, out);
+                    escape::<STANDARD>(text, from, to, out);
                     if written {
-                        put(out, "</a>");
+                        out.put(w!("</a>"));
                     }
                 }
-                Token::Link { target, end } => {
+                Token::Link { link: which, end } => {
+                    let target = targets[which];
                     resolve(all, target.url, pending);
-                    linked = STANDARD || is_safe(pending);
+                    linked = STANDARD || is_safe(pending.view());
                     link = Some(end);
                     if linked {
-                        put(out, "<a href=\"");
-                        write_address::<STANDARD>(pending, out);
-                        put(out, "\"");
-                        write_title::<STANDARD>(all, target.title, out);
-                        put(out, ">");
+                        out.put(w!("<a href=\""));
+                        write_address::<STANDARD>(pending.view(), out);
+                        out.put(w!("\""));
+                        write_title::<STANDARD>(all, target.title, scratch, out);
+                        out.put(w!(">"));
                     }
-                    pending.clear();
+                    pending.at = 0;
                 }
                 Token::End => {
                     if linked {
-                        put(out, "</a>");
+                        out.put(w!("</a>"));
                     }
                     link = None;
                     linked = false;
                 }
-                Token::Image { target, end } => {
+                Token::Image { link: which, end } => {
+                    let target = targets[which];
                     resolve(all, target.url, pending);
-                    let safe = STANDARD || is_safe(pending);
+                    let safe = STANDARD || is_safe(pending.view());
                     if safe {
-                        put(out, "<img src=\"");
-                        write_address::<STANDARD>(pending, out);
-                        put(out, "\" alt=\"");
+                        out.put(w!("<img src=\""));
+                        write_address::<STANDARD>(pending.view(), out);
+                        out.put(w!("\" alt=\""));
                     }
-                    pending.clear();
+                    pending.at = 0;
                     // What it says to those who do not see it: the words, without anything around them.
                     for token in &tokens[i..end] {
                         match *token {
-                            Token::Text((from, to)) | Token::Html((from, to)) | Token::Address { url: (from, to), .. } => escape::<STANDARD>(&text[from..to], out),
+                            Token::Text((from, to)) | Token::Html((from, to)) | Token::Address { url: (from, to), .. } => {
+                                escape::<STANDARD>(text, from, to, out)
+                            }
                             Token::Code((from, to)) => {
-                                let start = out.len();
-                                escape::<STANDARD>(&text[from..to], out);
-                                out[start..].iter_mut().filter(|c| **c == LF).for_each(|c| *c = 32);
+                                let start = out.at;
+                                escape::<STANDARD>(text, from, to, out);
+                                out.buf[start..out.at].iter_mut().filter(|c| **c == LF).for_each(|c| *c = 32);
                             }
                             Token::Characters(codes) => {
-                                codes.iter().filter(|&&code| code != 0).for_each(|&code| push_code(pending, code));
-                                escape::<STANDARD>(pending, out);
-                                pending.clear();
+                                codes.iter().for_each(|&code| put_character::<STANDARD>(code, out));
                             }
                             Token::Break { .. } => out.push(32),
-                            Token::Run(run) => out.resize(out.len() + runs[run].left, runs[run].mark),
+                            Token::Run(run) => out.times(runs[run].left, runs[run].mark),
                             Token::Link { .. } | Token::Image { .. } | Token::End => {}
                         }
                     }
                     if safe {
-                        put(out, "\"");
-                        write_title::<STANDARD>(all, target.title, out);
-                        put(out, if STANDARD { " />" } else { " loading=\"lazy\">" });
+                        out.put(w!("\""));
+                        write_title::<STANDARD>(all, target.title, scratch, out);
+                        out.put(if STANDARD { w!(" />") } else { w!(" loading=\"lazy\">") });
                     }
                     i = end + 1;
                 }
             }
         }
-        if !pending.is_empty() {
-            write_linked(pending, out);
+        if pending.at > 0 {
+            write_linked(&pending.buf, pending.at, out);
         }
     }
 }

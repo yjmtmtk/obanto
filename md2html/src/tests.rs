@@ -1,4 +1,4 @@
-use crate::write::write;
+use crate::write::{write, Writer};
 
 pub fn to_html(markdown: &str) -> String {
     String::from_utf16(&write::<false>(markdown.encode_utf16().collect())).unwrap()
@@ -24,6 +24,29 @@ fn specifications() {
     }
     assert!(wrong.is_empty(), "{} of {count} differ:\n{}", wrong.len(), wrong.join("\n==========\n"));
     assert_eq!(count, 652 + 12);
+}
+
+/// The buffers are kept from one text to the next, so what one leaves behind must never show in another.
+#[test]
+fn nothing_of_a_text_stays_for_the_next() {
+    let mut kept = Writer::<false>::new();
+    let mut render = |text: &[u16]| {
+        kept.take_in(text.len())[..text.len()].copy_from_slice(text);
+        kept.render();
+        kept.out.view().to_vec()
+    };
+    let before = "*a [b](c \"d\") `e` ~~f~~ <g> &amp; https://h.example\n\n[i]: j\n\n| k | l |\n|--:|---|\n| m | n |\n\n".repeat(40);
+    let before: Vec<u16> = before.encode_utf16().chain([0xd800, 13]).collect();
+    for file in [include_str!("../testdata/spec/commonmark.txt"), include_str!("../testdata/spec/gfm.txt")] {
+        for text in file.split("\n\n") {
+            // Cut anywhere, a text ends in the middle of something.
+            let text: Vec<u16> = text.encode_utf16().collect();
+            for end in [text.len(), text.len() * 2 / 3, text.len() / 3] {
+                render(&before);
+                assert_eq!(render(&text[..end]), write::<false>(text[..end].to_vec()));
+            }
+        }
+    }
 }
 
 #[test]

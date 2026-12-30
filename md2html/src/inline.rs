@@ -11,12 +11,23 @@ pub enum Token {
     Characters([u32; 2]),
     Code(Span),
     Html(Span),
-    Break { hard: bool },
+    Break {
+        hard: bool,
+    },
     /// `<https://example.com>`, or `<a@example.com>` with `mail`.
-    Address { url: Span, mail: bool },
+    Address {
+        url: Span,
+        mail: bool,
+    },
     /// Ends at the token `end`.
-    Link { target: Target, end: usize },
-    Image { target: Target, end: usize },
+    Link {
+        link: usize,
+        end: usize,
+    },
+    Image {
+        link: usize,
+        end: usize,
+    },
     End,
     /// Which of `Inline::runs`.
     Run(usize),
@@ -59,6 +70,8 @@ struct Bracket {
 pub struct Inline {
     pub tokens: Vec<Token>,
     pub runs: Vec<Run>,
+    /// Where links and images point to.
+    pub targets: Vec<Target>,
     /// Emphasis, and what follows it. The entry 0 ends a chain.
     pub chain: Vec<(Option<Emphasis>, usize)>,
     /// Whether the text might have an address without marks around it.
@@ -80,14 +93,18 @@ pub struct Inline {
     from: usize,
 }
 
+pub const SPECIAL: Set = Set::of("\n\\`*_~[]!<&:");
+
 /// Raw HTML other than tags: how it begins behind `<`, and with what it ends.
 const SPANS: [(&str, &str); 4] = [("!--", "-->"), ("?", "?>"), ("![CDATA[", "]]>"), ("!", ">")];
 
 impl Inline {
     /// Reads the text up to its end, from `from` on. What stands before does not count.
-    pub fn read(&mut self, text: &[u16], from: usize, targets: &Targets, room: &mut usize) {
+    pub fn read(&mut self, all: &[u16], from: usize, begin: usize, to: usize, targets: &Targets, room: &mut usize) {
+        let text = &all[..to];
         self.tokens.clear();
         self.runs.clear();
+        self.targets.clear();
         self.chain.clear();
         self.chain.push((None, 0));
         self.bare = false;
@@ -100,13 +117,8 @@ impl Inline {
         self.start = from;
         self.from = from;
 
-        const SPECIAL: Set = Set::of("\n\\`*_~[]!<&:");
-        let mut i = from;
-        loop {
-            i = SPECIAL.next(text, i);
-            if i == text.len() {
-                break;
-            }
+        let mut i = begin;
+        while i < to {
             let c = text[i];
             i = match c as u8 {
                 b'\n' => {
@@ -154,8 +166,12 @@ impl Inline {
                 }
                 _ => i + 1,
             };
+            // Marks often stand side by side.
+            if i < to && !SPECIAL.has(text[i]) {
+                i = SPECIAL.seek(all, i, to)
+            }
         }
-        self.flush(text.len());
+        self.flush(to);
         self.pair(0);
     }
 
@@ -277,7 +293,9 @@ impl Inline {
         let Some((target, end)) = found else { return from + 1 };
         self.put(Token::End, from, end);
         let last = self.tokens.len() - 1;
-        self.tokens[bracket.token] = if bracket.image { Token::Image { target, end: last } } else { Token::Link { target, end: last } };
+        let link = self.targets.len();
+        self.targets.push(target);
+        self.tokens[bracket.token] = if bracket.image { Token::Image { link, end: last } } else { Token::Link { link, end: last } };
         self.pair(bracket.waiting);
         if !bracket.image {
             self.around = outer;

@@ -9,10 +9,11 @@ It reads [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/), the tables, c
 | `blocks.rs` | takes a text apart into paragraphs, lists, tables and so on |
 | `inline.rs`, `links.rs`, `html.rs` | take a paragraph apart into emphasis, links, code and raw HTML |
 | `write.rs` | writes the HTML |
+| `out.rs` | a text that is written to, with room behind it |
 | `chars.rs`, `tables.rs` | what a character counts as; `scripts/md2html-tables.ts` writes the second |
 | `wasm.rs` | the way in and out, for `src/markdown.ts` |
 
-Two things keep it fast. Text goes in and out as UTF-16, as JavaScript holds it, because converting it took nearly as long as rendering. And long parts without any mark are passed over 16 characters at a time (`Set::next`). The time grows with the length of the text and no faster, whatever is in it: when you add something that looks ahead, make sure it does not look at the same part again and again.
+Three things keep it fast. Text goes in and out as UTF-16, as JavaScript holds it, because converting it took nearly as long as rendering. Every text has room for 16 characters behind it, so parts without any mark are passed over, and copied, 16 at a time, however short they are (`Set::seek`, `escape`). And the buffers are kept from one call to the next (`Writer`); only after a very long text does `src/markdown.ts` start with new ones. What stands behind the end of a text may be left from an earlier one: it may be looked at, but never decide anything. The time grows with the length of the text and no faster, whatever is in it: when you add something that looks ahead, make sure it does not look at the same part again and again.
 
 After changing it:
 

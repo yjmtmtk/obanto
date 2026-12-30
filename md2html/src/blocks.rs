@@ -4,6 +4,7 @@
 use crate::chars::*;
 use crate::html::{self, Until};
 use crate::links::{define, Targets};
+use crate::out::Out;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
@@ -59,7 +60,7 @@ pub struct Block {
 
 pub struct Document {
     /// The source, and behind it whatever could not be left where it stood, such as a paragraph in a quote.
-    pub text: Vec<u16>,
+    pub text: Out,
     pub blocks: Vec<Block>,
     pub aligns: Vec<Align>,
     pub targets: Targets,
@@ -68,8 +69,8 @@ pub struct Document {
 /// Deeper than this, `>` and list markers are text. A blank line may concern every block it stands in.
 const DEEPEST: usize = 100;
 
-struct Reader {
-    document: Document,
+pub struct Reader {
+    pub document: Document,
     /// How long the source is.
     source: usize,
     /// The blocks that may still grow, each within the one before it.
@@ -86,28 +87,37 @@ struct Reader {
     indent: usize,
 }
 
-/// Reads the text, in which every 0 was replaced (`write::to_html` does).
-pub fn parse(text: Vec<u16>) -> Document {
-    let source = text.len();
-    let document = Document { text, blocks: Vec::with_capacity(32 + source / 64), aligns: Vec::new(), targets: Targets::new() };
-    let open = Vec::with_capacity(16);
-    let mut reader = Reader { document, source, open, line: 0, at: 0, end: 0, column: 0, cut: false, next: 0, indent: 0 };
-    reader.document.blocks.push(block(Kind::Document, 0));
-    reader.open.push(0);
-    let mut from = 0;
-    while from < source {
-        let text = &reader.document.text;
-        let end = END.next(&text[..source], from);
-        reader.at = from;
-        reader.end = if end > from && text[end - 1] == 13 { end - 1 } else { end };
-        reader.column = 0;
-        reader.cut = false;
-        reader.line += 1;
-        reader.read();
-        from = end + 1;
+impl Reader {
+    pub fn new() -> Reader {
+        let document = Document { text: Out::default(), blocks: Vec::new(), aligns: Vec::new(), targets: Targets::new() };
+        Reader { document, source: 0, open: Vec::new(), line: 0, at: 0, end: 0, column: 0, cut: false, next: 0, indent: 0 }
     }
-    reader.close_to(0);
-    reader.document
+
+    /// Reads the text, in which every 0 was replaced.
+    pub fn parse(&mut self) {
+        let source = self.document.text.at;
+        self.source = source;
+        self.document.blocks.clear();
+        self.document.aligns.clear();
+        self.document.targets.clear();
+        self.open.clear();
+        self.line = 0;
+        self.document.blocks.push(block(Kind::Document, 0));
+        self.open.push(0);
+        let mut from = 0;
+        while from < source {
+            let text = &self.document.text.buf;
+            let end = END.seek(text, from, source);
+            self.at = from;
+            self.end = if end > from && text[end - 1] == 13 { end - 1 } else { end };
+            self.column = 0;
+            self.cut = false;
+            self.line += 1;
+            self.read();
+            from = end + 1;
+        }
+        self.close_to(0);
+    }
 }
 
 fn block(kind: Kind, line: usize) -> Block {
@@ -142,7 +152,7 @@ impl Reader {
     #[inline(always)]
     fn char(&self, i: usize) -> u16 {
         if i < self.end {
-            self.document.text[i]
+            self.document.text.buf[i]
         } else {
             0
         }
@@ -204,14 +214,14 @@ impl Reader {
 
     /// Whether nothing but spaces is left of the line from `i` on.
     fn ends(&self, i: usize) -> bool {
-        past_blanks(&self.document.text[..self.end], i) == self.end
+        past_blanks(&self.document.text.buf[..self.end], i) == self.end
     }
 
     /// Where the run of the character at `i` ends.
     fn run(&self, i: usize) -> usize {
         let c = self.char(i);
         let mut end = i + 1;
-        while end < self.end && self.document.text[end] == c {
+        while end < self.end && self.document.text.buf[end] == c {
             end += 1;
         }
         end
@@ -221,7 +231,7 @@ impl Reader {
 
     fn close(&mut self) {
         let i = self.open.pop().unwrap();
-        let Document { text, blocks, targets, .. } = &mut self.document;
+        let Document { text: Out { buf: text, .. }, blocks, targets, .. } = &mut self.document;
         match blocks[i].kind {
             Kind::Paragraph => {
                 let (mut from, mut to) = blocks[i].text;
@@ -312,22 +322,22 @@ impl Reader {
         let to = self.end;
         if !it.begun && spaces == 0 {
             it.text = (from, to);
-        } else if it.begun && spaces == 0 && it.text.1 + 1 == from && text[it.text.1] == LF && it.text.1 < self.source {
+        } else if it.begun && spaces == 0 && it.text.1 + 1 == from && text.buf[it.text.1] == LF && it.text.1 < self.source {
             it.text.1 = to;
         } else {
             if it.begun {
                 if it.text.1 <= self.source {
-                    let start = text.len();
-                    text.extend_from_within(it.text.0..it.text.1);
+                    let start = text.at;
+                    text.add_own(it.text.0, it.text.1);
                     it.text.0 = start;
                 }
                 text.push(LF);
             } else {
-                it.text.0 = text.len();
+                it.text.0 = text.at;
             }
-            text.resize(text.len() + spaces, 32);
-            text.extend_from_within(from..to);
-            it.text.1 = text.len();
+            text.times(spaces, 32);
+            text.add_own(from, to);
+            it.text.1 = text.at;
         }
         it.begun = true;
     }
@@ -352,7 +362,7 @@ impl Reader {
             if self.kind(last) == Kind::Fenced || !self.blank() {
                 self.block(last).last = self.line;
             }
-            if self.kind(last) == Kind::Html && html::ends_in(&self.document.text[self.at..self.end], self.document.blocks[last].until) {
+            if self.kind(last) == Kind::Html && html::ends_in(&self.document.text.buf[self.at..self.end], self.document.blocks[last].until) {
                 self.close();
             }
             return;
@@ -462,22 +472,22 @@ impl Reader {
                         self.close_to(kept);
                         let it = self.add(Kind::Heading);
                         self.block(it).size = level;
-                        let text = trimmed(&self.document.text, (after, self.end));
+                        let text = trimmed(&self.document.text.buf, (after, self.end));
                         let mut end = text.1;
                         while end > text.0 && self.char(end - 1) == b'#' as u16 {
                             end -= 1;
                         }
                         let closed = end == text.0 || is_blank(self.char(end - 1));
-                        self.block(it).text = trimmed(&self.document.text, (text.0, if closed { end } else { text.1 }));
+                        self.block(it).text = trimmed(&self.document.text.buf, (text.0, if closed { end } else { text.1 }));
                         self.close();
                         return None;
                     }
                 }
                 b'`' | b'~' => {
                     let after = self.run(self.next);
-                    if after - self.next >= 3 && (c == b'~' as u16 || !self.document.text[after..self.end].contains(&c)) {
+                    if after - self.next >= 3 && (c == b'~' as u16 || !self.document.text.buf[after..self.end].contains(&c)) {
                         self.close_to(kept);
-                        let info = trimmed(&self.document.text, (after, self.end));
+                        let info = trimmed(&self.document.text.buf, (after, self.end));
                         let (size, indent) = (after - self.next, self.indent);
                         let it = self.add(Kind::Fenced);
                         *self.block(it) = Block { mark: c, size, indent, info, ..block(Kind::Fenced, self.line) };
@@ -485,7 +495,7 @@ impl Reader {
                     }
                 }
                 b'<' => {
-                    let line = &self.document.text[..self.end];
+                    let line = &self.document.text.buf[..self.end];
                     let until = html::block(line, self.next).or_else(|| {
                         // Any other tag begins a block when it stands alone, but not in the middle of a paragraph.
                         let end = (self.kind(self.last_open()) != Kind::Paragraph).then(|| html::tag(line, self.next, &mut Default::default()));
@@ -496,7 +506,7 @@ impl Reader {
                         let it = self.add(Kind::Html);
                         self.block(it).until = until;
                         self.append_rest(it);
-                        if html::ends_in(&self.document.text[self.next..self.end], until) {
+                        if html::ends_in(&self.document.text.buf[self.next..self.end], until) {
                             self.close();
                         }
                         return None;
@@ -506,7 +516,7 @@ impl Reader {
             }
             if paragraph {
                 if (c == b'=' as u16 || c == b'-' as u16) && self.ends(self.run(self.next)) {
-                    let Document { text, blocks, targets, .. } = &mut self.document;
+                    let Document { text: Out { buf: text, .. }, blocks, targets, .. } = &mut self.document;
                     let (from, to) = blocks[inside].text;
                     let from = if text[from] == b'[' as u16 { define(text, (from, to), targets) } else { from };
                     if from < to {
@@ -539,7 +549,7 @@ impl Reader {
 
     /// Whether the line is a rule, `***`, also with spaces between.
     fn rule(&self) -> bool {
-        let line = &self.document.text[self.next..self.end];
+        let line = &self.document.text.buf[self.next..self.end];
         let marks = line.iter().filter(|&&c| c == line[0]).count();
         marks >= 3 && line.iter().all(|&c| c == line[0] || is_blank(c))
     }
@@ -585,7 +595,7 @@ impl Reader {
 
     /// Makes a table of the last line of a paragraph when this line is the one below its head.
     fn table(&mut self, paragraph: usize, kept: usize) -> bool {
-        let text = &self.document.text;
+        let text = &self.document.text.buf;
         let (from, to) = self.document.blocks[paragraph].text;
         if !self.document.blocks[paragraph].begun {
             return false;

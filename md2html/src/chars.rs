@@ -1,5 +1,6 @@
 //! What a character counts as. Text is UTF-16, as JavaScript holds it, so nothing has to be converted on the way in or out.
 
+use crate::out::Out;
 use crate::tables::{ENTITIES, ENTITY_STARTS, PUNCTUATION};
 
 /// A part of the text: from where, to where.
@@ -29,33 +30,36 @@ impl Set {
         c < 128 && self.0[(c & 15) as usize] >> (c >> 4) & 1 != 0
     }
 
-    /// Where the next character of the set stands, the end of the text without one. Most text has long parts without any,
-    /// so this looks at 16 characters at once.
+    /// Where the next character of the set stands before `to`, or else `to`. Most text has long parts without any, so this
+    /// looks at sixteen characters at once. There have to be sixteen behind `to`, whatever they are.
     #[inline(always)]
-    pub fn next(self, text: &[u16], mut from: usize) -> usize {
-        #[cfg(target_feature = "simd128")]
-        while from + 16 <= text.len() {
-            use std::arch::wasm32::*;
-            // SAFETY: the 16 characters from `from` on are within the text.
-            let (first, second) = unsafe {
-                let at = text.as_ptr().add(from);
-                (v128_load(at.cast()), v128_load(at.add(8).cast()))
-            };
-            // What is beyond ASCII becomes 0 or 255, and neither is in a set.
-            let bytes = u8x16_narrow_i16x8(first, second);
-            // SAFETY: the rows are 16 bytes.
-            let rows = u8x16_swizzle(unsafe { v128_load(self.0.as_ptr().cast()) }, v128_and(bytes, u8x16_splat(15)));
-            let bits = u8x16_swizzle(u8x16(1, 2, 4, 8, 16, 32, 64, 128, 0, 0, 0, 0, 0, 0, 0, 0), u8x16_shr(bytes, 4));
-            let found = u8x16_bitmask(u8x16_ne(v128_and(rows, bits), u8x16_splat(0)));
+    pub fn seek(self, all: &[u16], mut from: usize, to: usize) -> usize {
+        while from < to {
+            let found = self.hits(crate::out::sixteen(all, from));
             if found != 0 {
-                return from + found.trailing_zeros() as usize;
+                return (from + found.trailing_zeros() as usize).min(to);
             }
             from += 16;
         }
-        while from < text.len() && !self.has(text[from]) {
-            from += 1;
-        }
-        from
+        to
+    }
+
+    /// Which of sixteen characters are in the set, a bit for each.
+    #[cfg(target_feature = "simd128")]
+    #[inline(always)]
+    pub fn hits(self, chars: &[u16; 16]) -> u32 {
+        use std::arch::wasm32::*;
+        // SAFETY: both are 16 characters or bytes long.
+        let (first, second, rows) = unsafe { (v128_load(chars.as_ptr().cast()), v128_load(chars.as_ptr().add(8).cast()), v128_load(self.0.as_ptr().cast())) };
+        // What is beyond ASCII becomes 0 or 255, and neither is in a set.
+        let bytes = u8x16_narrow_i16x8(first, second);
+        let rows = u8x16_swizzle(rows, v128_and(bytes, u8x16_splat(15)));
+        let bits = u8x16_swizzle(u8x16(1, 2, 4, 8, 16, 32, 64, 128, 0, 0, 0, 0, 0, 0, 0, 0), u8x16_shr(bytes, 4));
+        u8x16_bitmask(u8x16_ne(v128_and(rows, bits), u8x16_splat(0))) as u32
+    }
+    #[cfg(not(target_feature = "simd128"))]
+    pub fn hits(self, chars: &[u16; 16]) -> u32 {
+        (0..16).fold(0, |m, i| m | (self.has(chars[i]) as u32) << i)
     }
 }
 
@@ -152,7 +156,7 @@ pub fn joined(high: u16, low: u16) -> u32 {
     0x10000 + (((high & 0x3ff) as u32) << 10) + (low & 0x3ff) as u32
 }
 
-pub fn push_code(out: &mut Vec<u16>, code: u32) {
+pub fn push_code(out: &mut Out, code: u32) {
     if code < 0x10000 {
         out.push(code as u16);
     } else {
@@ -278,7 +282,13 @@ pub fn entity(text: &[u16], from: usize) -> Option<([u32; 2], usize)> {
     let numbered = at(text, from + 1) == b'#' as u16;
     let hex = numbered && at(text, from + 2) | 32 == b'x' as u16;
     let start = from + 1 + numbered as usize + hex as usize;
-    let most = if hex { 6 } else if numbered { 7 } else { 32 };
+    let most = if hex {
+        6
+    } else if numbered {
+        7
+    } else {
+        32
+    };
     let mut end = start;
     let mut code = 0;
     while end - start <= most {
@@ -303,7 +313,7 @@ pub fn entity(text: &[u16], from: usize) -> Option<([u32; 2], usize)> {
 }
 
 /// Writes a part of the text with its backslashes and entities resolved, as in addresses and titles.
-pub fn resolve(text: &[u16], (from, to): Span, out: &mut Vec<u16>) {
+pub fn resolve(text: &[u16], (from, to): Span, out: &mut Out) {
     let text = &text[..to];
     let mut i = from;
     while i < to {
