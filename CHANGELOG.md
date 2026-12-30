@@ -4,6 +4,15 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.53.0
+
+2026-12-30
+
+- **Links to headings, and hints, for pages that want them.** Read with `html: true` and `markdown: ["anchors", "alerts"]`, or one of the two. `anchors` gives headings the ids GitHub gives them, Japanese ones too, so a link can lead to a heading. `alerts` marks quotes that begin with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`, so a page can show them as hints. Without `markdown`, both come out as before. See [REST](docs/rest.md).
+- **`www.example.com` and `info@example.com` become links by themselves**, as URLs with `https://` do. They end before Japanese text.
+- Fixed in 0.52.0: right after a footnote number, a few characters such as `《` or `①` could be taken for a mark, so that the text came out wrong or could not be shown. What is stored was never touched.
+- Long texts become HTML about a tenth faster.
+
 ## 0.52.0
 
 2026-12-30
