@@ -12,6 +12,9 @@ pub struct Target {
 
 pub type Targets = BTreeMap<Vec<u16>, Target>;
 
+/// For the label of each footnote, the block that holds it.
+pub type Notes = BTreeMap<Vec<u16>, usize>;
+
 /// Where the label that opens at `from` ends: at most 999 characters, not all of them spaces.
 pub fn label_end(text: &[u16], from: usize) -> Option<usize> {
     let mut any = false;
@@ -30,7 +33,26 @@ pub fn label_end(text: &[u16], from: usize) -> Option<usize> {
     None
 }
 
+/// Where the label of a footnote ends that opens at `from`, as in `[^1]`. It holds no space.
+#[inline(never)]
+pub fn note_end(text: &[u16], from: usize) -> Option<usize> {
+    if at(text, from) != b'[' as u16 || at(text, from + 1) != b'^' as u16 {
+        return None;
+    }
+    let mut i = from + 2;
+    while i - from <= 1000 {
+        match at(text, i) {
+            0x5d => return (i > from + 2).then_some(i + 1),
+            0x5b => return None,
+            c if is_space(c) || c == 0 => return None,
+            _ => i += 1,
+        }
+    }
+    None
+}
+
 /// What two labels are compared by.
+#[inline(never)]
 pub fn folded(label: &[u16]) -> Vec<u16> {
     let mut out: Vec<u16> = Vec::with_capacity(label.len());
     let mut gap = false;

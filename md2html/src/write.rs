@@ -60,6 +60,59 @@ pub struct Writer<const STANDARD: bool> {
     /// What references may still add, and how many empty cells tables may still get.
     links: usize,
     cells: usize,
+    /// The footnotes the text refers to, in the order of their numbers, and how many links lead to each.
+    notes: Vec<(usize, usize)>,
+    /// Stands in the ids of the footnotes. It comes from the text, so that several texts fit on one page.
+    salt: u32,
+    /// The paragraph that ends with the way back from a footnote, 0 for none, and the number of that footnote.
+    back: (usize, usize),
+}
+
+/// What tells the footnotes of one text from those of another (FNV-1a).
+#[cold]
+fn salt(text: &[u16]) -> u32 {
+    text.iter().fold(0x811c9dc5, |hash, &c| (hash ^ c as u32).wrapping_mul(0x01000193))
+}
+
+/// Writes the name of a footnote, or with `link` of the link in the text that leads to it, the first, second and so on.
+#[cold]
+fn put_name(out: &mut Out, salt: u32, number: usize, link: usize) {
+    out.put_rare(if link > 0 { w!("fnref-") } else { w!("fn-") });
+    for i in (0..8).rev() {
+        out.push(b"0123456789abcdef"[(salt >> (i * 4)) as usize & 15] as u16);
+    }
+    out.push(b'-' as u16);
+    put_number(out, number);
+    if link > 1 {
+        out.push(b'-' as u16);
+        put_number(out, link);
+    }
+}
+
+/// Writes the number that refers to a footnote. It gets one, `size`, when it is met for the first time.
+#[cold]
+fn put_reference(out: &mut Out, size: &mut usize, notes: &mut Vec<(usize, usize)>, note: usize, salt: u32, linked: bool) {
+    if *size == 0 {
+        notes.push((note, 0));
+        *size = notes.len();
+    }
+    let number = *size;
+    out.put_rare(w!("<sup class=\"footnote-ref\">"));
+    // Within a link a browser would end the outer one here, so there it is only the number.
+    if linked {
+        put_number(out, number);
+    } else {
+        let links = &mut notes[number - 1].1;
+        *links += 1;
+        out.put_rare(w!("<a href=\"#"));
+        put_name(out, salt, number, 0);
+        out.put_rare(w!("\" id=\""));
+        put_name(out, salt, number, *links);
+        out.put_rare(w!("\" role=\"doc-noteref\">"));
+        put_number(out, number);
+        out.put_rare(w!("</a>"));
+    }
+    out.put_rare(w!("</sup>"));
 }
 
 fn put_number(out: &mut Out, number: usize) {
@@ -240,7 +293,18 @@ fn bare_end(text: &[u16], host: usize) -> usize {
 
 impl<const STANDARD: bool> Writer<STANDARD> {
     pub fn new() -> Self {
-        Writer { reader: Reader::new(), inline: Inline::default(), out: Out::default(), scratch: Out::default(), pending: Out::default(), links: 0, cells: 0 }
+        Writer {
+            reader: Reader::new(),
+            inline: Inline::default(),
+            out: Out::default(),
+            scratch: Out::default(),
+            pending: Out::default(),
+            links: 0,
+            cells: 0,
+            notes: Vec::new(),
+            salt: 0,
+            back: (0, 0),
+        }
     }
 
     /// Where the text goes before `render`.
@@ -259,8 +323,16 @@ impl<const STANDARD: bool> Writer<STANDARD> {
         self.links = text.at.max(ROOM);
         self.cells = self.links;
         self.out.at = 0;
+        let length = text.at;
         self.reader.parse();
+        self.notes.clear();
+        if !self.reader.document.notes.is_empty() {
+            self.salt = salt(&self.reader.document.text.buf[..length]);
+        }
         self.kids(0, false);
+        if !self.notes.is_empty() {
+            self.footnotes();
+        }
     }
 
     #[inline(always)]
@@ -287,7 +359,7 @@ impl<const STANDARD: bool> Writer<STANDARD> {
     fn block(&mut self, i: usize, tight: bool) {
         let Block { kind, text, size, mark, info, loose, .. } = self.reader.document.blocks[i];
         match kind {
-            Kind::Document | Kind::Item | Kind::Definitions => {}
+            Kind::Document | Kind::Item | Kind::Definitions | Kind::Note => {}
             Kind::Paragraph if tight => {
                 self.check(i);
                 self.inline(text);
@@ -297,6 +369,9 @@ impl<const STANDARD: bool> Writer<STANDARD> {
                 self.put(w!("<p>"));
                 self.check(i);
                 self.inline(text);
+                if self.back.0 == i {
+                    self.way_back();
+                }
                 self.put(w!("</p>\n"));
             }
             Kind::Heading => {
@@ -459,6 +534,61 @@ impl<const STANDARD: bool> Writer<STANDARD> {
         (start, text.at)
     }
 
+    /// Writes the footnotes the text refers to. One may refer to another, which then comes behind.
+    #[cold]
+    fn footnotes(&mut self) {
+        self.line();
+        self.out.put_rare(w!("<section class=\"footnotes\""));
+        self.out.put_rare(w!(" role=\"doc-endnotes\">\n<ol>\n"));
+        let mut i = 0;
+        while i < self.notes.len() {
+            let note = self.notes[i].0;
+            i += 1;
+            let blocks = &self.reader.document.blocks;
+            let (mut kid, mut last) = (blocks[note].first_kid, 0);
+            while kid != 0 {
+                if !matches!(blocks[kid].kind, Kind::Note | Kind::Definitions) {
+                    last = kid;
+                }
+                kid = blocks[kid].next;
+            }
+            let paragraph = last != 0 && blocks[last].kind == Kind::Paragraph;
+            self.back = (if paragraph { last } else { 0 }, i);
+            self.out.put_rare(w!("<li id=\""));
+            put_name(&mut self.out, self.salt, i, 0);
+            self.out.put_rare(w!("\">\n"));
+            self.kids(note, false);
+            if !paragraph {
+                self.out.put_rare(w!("<p>"));
+                self.way_back();
+                self.out.put_rare(w!("</p>\n"));
+            }
+            self.back = (0, 0);
+            self.out.put_rare(w!("</li>\n"));
+        }
+        self.out.put_rare(w!("</ol>\n</section>\n"));
+    }
+
+    /// Writes a link from the footnote back to each place that led to it.
+    #[cold]
+    fn way_back(&mut self) {
+        let number = self.back.1;
+        for link in 1..=self.notes[number - 1].1 {
+            self.out.put_rare(w!(" <a href=\"#"));
+            put_name(&mut self.out, self.salt, number, link);
+            // The second character keeps phones from showing the arrow as a picture.
+            self.out.put_rare(w!("\" role=\"doc-backlink\">"));
+            self.out.push(0x21a9);
+            self.out.push(0xfe0e);
+            if link > 1 {
+                self.out.put_rare(w!("<sup>"));
+                put_number(&mut self.out, link);
+                self.out.put_rare(w!("</sup>"));
+            }
+            self.out.put_rare(w!("</a>"));
+        }
+    }
+
     // ---------- within a line ----------
 
     fn inline(&mut self, (from, to): Span) {
@@ -471,7 +601,7 @@ impl<const STANDARD: bool> Writer<STANDARD> {
             return;
         }
         let text = &all[..];
-        self.inline.read(all, from, begin, to, &self.reader.document.targets, &mut self.links);
+        self.inline.read(all, from, begin, to, &self.reader.document.targets, &self.reader.document.notes, &mut self.links);
         let scratch = &mut self.scratch;
         let Inline { tokens, runs, chain, bare, targets, .. } = &self.inline;
         let out = &mut self.out;
@@ -570,6 +700,9 @@ impl<const STANDARD: bool> Writer<STANDARD> {
                     }
                     pending.at = 0;
                 }
+                Token::Note(note) => {
+                    put_reference(out, &mut self.reader.document.blocks[note].size, &mut self.notes, note, self.salt, linked);
+                }
                 Token::End => {
                     if linked {
                         out.put(w!("</a>"));
@@ -603,7 +736,7 @@ impl<const STANDARD: bool> Writer<STANDARD> {
                             }
                             Token::Break { .. } => out.push(32),
                             Token::Run(run) => out.times(runs[run].left, runs[run].mark),
-                            Token::Link { .. } | Token::Image { .. } | Token::End => {}
+                            Token::Link { .. } | Token::Image { .. } | Token::End | Token::Note(_) => {}
                         }
                     }
                     if safe {

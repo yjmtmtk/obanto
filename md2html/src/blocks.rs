@@ -3,7 +3,7 @@
 
 use crate::chars::*;
 use crate::html::{self, Until};
-use crate::links::{define, Targets};
+use crate::links::{define, folded, note_end, Notes, Targets};
 use crate::out::Out;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -19,6 +19,8 @@ pub enum Kind {
     Indented,
     Html,
     Table,
+    /// A footnote. It is written at the end, and only if the text refers to it.
+    Note,
     /// A paragraph that held nothing but definitions. It still counts when looking for blank lines.
     Definitions,
 }
@@ -44,7 +46,8 @@ pub struct Block {
     /// The lines it stands on.
     first: usize,
     last: usize,
-    /// The level of a heading, the first number of a list, the length of a fence, the columns an item's content is in.
+    /// The level of a heading, the first number of a list, the length of a fence, the columns an item's content is in. Of a
+    /// footnote its number, once it has one.
     pub size: usize,
     /// What marks it: the character of a bullet or fence, `.` or `)` after a number.
     pub mark: u16,
@@ -64,6 +67,7 @@ pub struct Document {
     pub blocks: Vec<Block>,
     pub aligns: Vec<Align>,
     pub targets: Targets,
+    pub notes: Notes,
 }
 
 /// Deeper than this, `>` and list markers are text. A blank line may concern every block it stands in.
@@ -89,7 +93,7 @@ pub struct Reader {
 
 impl Reader {
     pub fn new() -> Reader {
-        let document = Document { text: Out::default(), blocks: Vec::new(), aligns: Vec::new(), targets: Targets::new() };
+        let document = Document { text: Out::default(), blocks: Vec::new(), aligns: Vec::new(), targets: Targets::new(), notes: Notes::new() };
         Reader { document, source: 0, open: Vec::new(), line: 0, at: 0, end: 0, column: 0, cut: false, next: 0, indent: 0 }
     }
 
@@ -100,6 +104,7 @@ impl Reader {
         self.document.blocks.clear();
         self.document.aligns.clear();
         self.document.targets.clear();
+        self.document.notes.clear();
         self.open.clear();
         self.line = 0;
         self.document.blocks.push(block(Kind::Document, 0));
@@ -265,7 +270,7 @@ impl Reader {
                 }
                 blocks[i].text = (from, end);
             }
-            Kind::List | Kind::Item | Kind::Quote if blocks[i].first_kid != 0 => {
+            Kind::List | Kind::Item | Kind::Quote | Kind::Note if blocks[i].first_kid != 0 => {
                 blocks[i].last = blocks[i].last.max(blocks[blocks[i].last_kid].last);
                 if blocks[i].kind == Kind::List {
                     let apart = |of: usize| {
@@ -404,8 +409,8 @@ impl Reader {
                     let columns = self.block(it).size;
                     self.skip(columns);
                 }
-                Kind::Indented if self.indent >= 4 => self.skip(4),
-                Kind::Indented if self.blank() => self.pass(0),
+                Kind::Indented | Kind::Note if self.indent >= 4 => self.skip(4),
+                Kind::Indented | Kind::Note if self.blank() => self.pass(0),
                 Kind::Fenced => {
                     let Block { mark, size, indent, .. } = *self.block(it);
                     if self.indent < 4 && self.char(self.next) == mark {
@@ -449,7 +454,7 @@ impl Reader {
                 self.append_rest(it);
                 return None;
             }
-            const BEGINS: Set = Set::of(">#`~<=|:*-_+0123456789");
+            const BEGINS: Set = Set::of(">[#`~<=|:*-_+0123456789");
             if !BEGINS.has(c) {
                 return Some(count);
             }
@@ -465,6 +470,13 @@ impl Reader {
                     count = self.open.len();
                     continue;
                 }
+                b'[' if deeper => match self.note(kept) {
+                    true => {
+                        count = self.open.len();
+                        continue;
+                    }
+                    false => return Some(count),
+                },
                 b'#' => {
                     let after = self.run(self.next);
                     if after - self.next <= 6 && (after == self.end || is_blank(self.char(after))) {
@@ -545,6 +557,21 @@ impl Reader {
             }
             count = self.open.len();
         }
+    }
+
+    /// Begins a footnote, `[^1]: text`.
+    #[inline(never)]
+    fn note(&mut self, kept: usize) -> bool {
+        let line = &self.document.text.buf[..self.end];
+        let Some(end) = note_end(line, self.next).filter(|&end| at(line, end) == b':' as u16) else { return false };
+        let label = folded(&line[self.next + 2..end - 1]);
+        self.close_to(kept);
+        self.pass(end + 1 - self.next);
+        self.look();
+        self.pass(0);
+        let it = self.add(Kind::Note);
+        self.document.notes.entry(label).or_insert(it);
+        true
     }
 
     /// Whether the line is a rule, `***`, also with spaces between.

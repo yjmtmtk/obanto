@@ -35,7 +35,7 @@ fn nothing_of_a_text_stays_for_the_next() {
         kept.render();
         kept.out.view().to_vec()
     };
-    let before = "*a [b](c \"d\") `e` ~~f~~ <g> &amp; https://h.example\n\n[i]: j\n\n| k | l |\n|--:|---|\n| m | n |\n\n".repeat(40);
+    let before = "*a[^1] [b](c \"d\") `e` ~~f~~ <g> &amp; https://h.example\n\n[i]: j\n\n| k | l |\n|--:|---|\n| m | n |\n\n[^1]: o\n\n".repeat(40);
     let before: Vec<u16> = before.encode_utf16().chain([0xd800, 13]).collect();
     for file in [include_str!("../testdata/spec/commonmark.txt"), include_str!("../testdata/spec/gfm.txt")] {
         for text in file.split("\n\n") {
@@ -62,6 +62,51 @@ fn tildes() {
     assert_eq!(to_html("10~20人、30~40人"), "<p>10~20人、30~40人</p>\n");
     assert_eq!(to_html("~~x~~"), "<p><del>x</del></p>\n");
     assert_eq!(to_html("~a **b**~"), "<p>~a <strong>b</strong>~</p>\n");
+}
+
+/// Without what tells the notes of one text from those of another: 8 digits, the same throughout.
+fn notes(markdown: &str) -> String {
+    let html = to_html(markdown);
+    let Some(from) = html.find("fn-") else { return html };
+    html.replace(&html[from + 3..from + 12], "")
+}
+
+#[test]
+fn footnotes() {
+    let link = |note: u32, id: &str| format!("<sup class=\"footnote-ref\"><a href=\"#fn-{note}\" id=\"fnref-{id}\" role=\"doc-noteref\">{note}</a></sup>");
+    let back = |id: &str, nth: &str| format!(" <a href=\"#fnref-{id}\" role=\"doc-backlink\">\u{21a9}\u{fe0e}{nth}</a>");
+    let section = |items: &str| format!("<section class=\"footnotes\" role=\"doc-endnotes\">\n<ol>\n{items}</ol>\n</section>\n");
+    let item = |note: u32, content: &str| format!("<li id=\"fn-{note}\">\n{content}</li>\n");
+
+    // Numbers go by where the text refers to them, whatever they are called and wherever they stand.
+    let both = item(1, &format!("<p>あと{}</p>\n", back("1", ""))) + &item(2, &format!("<p>さき{}</p>\n", back("2", "")));
+    assert_eq!(notes("[^注]: さき\n\n本文[^b]です[^注]。\n\n[^B]: あと"), format!("<p>本文{}です{}。</p>\n{}", link(1, "1"), link(2, "2"), section(&both)));
+
+    // Several links lead to one, and it has several blocks.
+    let one = item(1, &format!("<p>b</p>\n<ul>\n<li>c</li>\n</ul>\n<p>d{}{}</p>\n", back("1", ""), back("1-2", "<sup>2</sup>")));
+    assert_eq!(notes("a[^1]![^1]\n\n[^1]: b\n\n    - c\n\n    d"), format!("<p>a{}!{}</p>\n{}", link(1, "1"), link(1, "1-2"), section(&one)));
+
+    // The way back stands by itself behind what is no paragraph.
+    let code = item(1, &format!("<pre><code>x\n</code></pre>\n<p>{}</p>\n", back("1", "")));
+    assert_eq!(notes("[^1]\n\n[^1]: ```\n    x\n    ```"), format!("<p>{}</p>\n{}", link(1, "1"), section(&code)));
+
+    // One that only another refers to comes too. One that nothing refers to does not.
+    let two = item(1, &format!("<p>b{}{}</p>\n", link(2, "2"), back("1", ""))) + &item(2, &format!("<p>c{}</p>\n", back("2", "")));
+    assert_eq!(notes("a[^1]\n\n[^1]: b[^2]\n[^2]: c\n[^3]: d"), format!("<p>a{}</p>\n{}", link(1, "1"), section(&two)));
+
+    // Within a link there can be no other.
+    let bare = item(1, "<p>b</p>\n");
+    assert_eq!(notes("[a[^1]](/u)\n\n[^1]: b"), format!("<p><a href=\"/u\">a<sup class=\"footnote-ref\">1</sup></a></p>\n{}", section(&bare)));
+
+    // Without a note of that name it is text, and with an address behind it a link.
+    assert_eq!(to_html("a[^1] [^2](/u) `[^3]` \\[^3]\n\n[^3]: b"), "<p>a[^1] <a href=\"/u\">^2</a> <code>[^3]</code> [^3]</p>\n");
+}
+
+#[test]
+fn footnotes_of_two_texts_do_not_meet() {
+    let id = |text: &str| to_html(text).split_once("<li id=\"").unwrap().1.split_once('"').unwrap().0.to_string();
+    assert_eq!(id("a[^1]\n\n[^1]: b"), id("a[^1]\n\n[^1]: b"));
+    assert_ne!(id("a[^1]\n\n[^1]: b"), id("a[^1]\n\n[^1]: c"));
 }
 
 #[test]

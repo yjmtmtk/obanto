@@ -2,7 +2,7 @@
 
 use crate::chars::*;
 use crate::html;
-use crate::links::{address, folded, label_end, title, Target, Targets};
+use crate::links::{address, folded, label_end, note_end, title, Notes, Target, Targets};
 use std::collections::BTreeSet;
 
 pub enum Token {
@@ -29,6 +29,8 @@ pub enum Token {
         end: usize,
     },
     End,
+    /// Refers to a footnote: its block.
+    Note(usize),
     /// Which of `Inline::runs`.
     Run(usize),
 }
@@ -100,7 +102,7 @@ const SPANS: [(&str, &str); 4] = [("!--", "-->"), ("?", "?>"), ("![CDATA[", "]]>
 
 impl Inline {
     /// Reads the text up to its end, from `from` on. What stands before does not count.
-    pub fn read(&mut self, all: &[u16], from: usize, begin: usize, to: usize, targets: &Targets, room: &mut usize) {
+    pub fn read(&mut self, all: &[u16], from: usize, begin: usize, to: usize, targets: &Targets, notes: &Notes, room: &mut usize) {
         let text = &all[..to];
         self.tokens.clear();
         self.runs.clear();
@@ -146,6 +148,15 @@ impl Inline {
                         bracket.nested = true;
                     }
                     let end = i + 1 + image as usize;
+                    let note = if notes.is_empty() { None } else { self.note(text, end - 1, targets, notes, *room) };
+                    if let Some((note, after)) = note {
+                        if !image {
+                            i = self.put(Token::Note(note), i, after);
+                        } else {
+                            i += 1;
+                        }
+                        continue;
+                    }
                     self.put(Token::Text((i, end)), i, end);
                     let (token, waiting) = (self.tokens.len() - 1, self.waiting.len());
                     self.brackets.push(Bracket { image, token, from: end, waiting, nested: false });
@@ -283,6 +294,16 @@ impl Inline {
         self.put(run, from, end)
     }
 
+    /// The footnote that the bracket at `from` refers to, and where it ends. `[^1](address)` is a link all the same.
+    #[cold]
+    fn note(&self, text: &[u16], from: usize, targets: &Targets, notes: &Notes, mut room: usize) -> Option<(usize, usize)> {
+        let end = note_end(text, from)?;
+        let note = *notes.get(&folded(&text[from + 2..end - 1]))?;
+        let within = self.brackets.len() < self.around;
+        let bracket = Bracket { image: false, token: 0, from: from + 1, waiting: 0, nested: false };
+        (within || target(text, end - 1, &bracket, targets, &mut room).is_none()).then_some((note, end))
+    }
+
     /// Reads a `]`.
     fn close(&mut self, text: &[u16], from: usize, targets: &Targets, room: &mut usize) -> usize {
         let Some(bracket) = self.brackets.pop() else { return from + 1 };
@@ -366,6 +387,7 @@ fn fits(from: &Run, to: &Run) -> bool {
 }
 
 /// What the bracket that closes at `from` points to, and where that ends.
+#[inline(never)]
 fn target(text: &[u16], from: usize, bracket: &Bracket, targets: &Targets, room: &mut usize) -> Option<(Target, usize)> {
     if at(text, from + 1) == b'(' as u16 {
         if let Some((url, end)) = address(text, past_spaces(text, from + 2)) {

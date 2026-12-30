@@ -71,6 +71,12 @@ impl Out {
         }
         self.at += w.length;
     }
+    /// The same where speed does not count, since `put` becomes long code wherever it is used.
+    #[cold]
+    #[inline(never)]
+    pub fn put_rare(&mut self, w: &Word) {
+        self.put(w);
+    }
     pub fn times(&mut self, times: usize, c: u16) {
         for _ in 0..times {
             self.push(c)

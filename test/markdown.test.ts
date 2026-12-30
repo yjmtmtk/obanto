@@ -30,6 +30,13 @@ test("what the documents promise: raw HTML is text, links run nothing, and table
   for (const part of ["<h1>Title</h1>", "<del>old</del><br>", '<img src="/files/file_x" alt="p" loading="lazy">', '<td align="right">2</td>', "<blockquote>", "<ol>\n<li>one", "<hr>", '<a href="https://example.com">']) assert.ok(html.includes(part), part);
 });
 
+test("footnotes: numbered as the text refers to them, with links there and back, and two texts fit on one page", () => {
+  const one = toHtml("定休日は水曜です[^祝]。\n\n[^祝]: 祝日は開けます。 <b>");
+  const id = /<li id="fn-([0-9a-f]{8}-1)">/.exec(one)?.[1];
+  assert.equal(one, `<p>定休日は水曜です<sup class="footnote-ref"><a href="#fn-${id}" id="fnref-${id}" role="doc-noteref">1</a></sup>。</p>\n<section class="footnotes" role="doc-endnotes">\n<ol>\n<li id="fn-${id}">\n<p>祝日は開けます。 &lt;b&gt; <a href="#fnref-${id}" role="doc-backlink">↩\ufe0e</a></p>\n</li>\n</ol>\n</section>\n`);
+  assert.ok(!toHtml("別の文[^祝]\n\n[^祝]: 注").includes(id!));
+});
+
 test("a link inside a link is only text, so the outer link stays whole", () => {
   assert.equal(toHtml("[write to <a@example.com> now](https://example.com/)"), '<p><a href="https://example.com/">write to a@example.com now</a></p>\n');
 });
@@ -55,7 +62,7 @@ test("a very long text comes out whole, and the next one too", () => {
 
 test("text made to stall it does not", () => {
   // Each looks for something to the end of the text, again and again, or makes much out of little.
-  const parts = ["http://a(", "http://a)", ">", "[", "*a ", "*a_ ", "http", "- ", "- a\n\n", "`a``b", "<a ", '<a b="', "<!--", "<?", "[a](", "[a](<b", '[a](b "', "[a](x", "[a][", "![[a](b)](c) ", "[a]: b\n", "a|\n|-|-|\n", "&#x"];
+  const parts = ["http://a(", "http://a)", ">", "[", "*a ", "*a_ ", "http", "- ", "- a\n\n", "`a``b", "<a ", '<a b="', "<!--", "<?", "[a](", "[a](<b", '[a](b "', "[a](x", "[a][", "![[a](b)](c) ", "[a]: b\n", "a|\n|-|-|\n", "&#x", "[^a", "[^1]: ", "[^1](b \"", "> [^1]: "];
   const texts = [...parts.map((part) => part.repeat(300_000 / part.length)), `[a]: /${"x".repeat(50_000)}\n\n${"[a]".repeat(50_000)}`, `|${"a|".repeat(1000)}\n|${"-|".repeat(1000)}\n${"|\n".repeat(50_000)}`, `${"- ".repeat(5000)}a${"\n".repeat(200_000)}`];
   for (const text of texts) {
     const started = performance.now();
