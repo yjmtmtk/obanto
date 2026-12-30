@@ -5,6 +5,7 @@ import { describe } from "./describe.ts";
 import { ObantoError, fail } from "./errors.ts";
 import { jsonSchema } from "./fields.ts";
 import { finished, readCsv, runImports, STILL } from "./imports.ts";
+import { EXTRAS } from "./markdown.ts";
 import { openapi } from "./openapi.ts";
 import { askOf } from "./rights.ts";
 import { inParts } from "./parts.ts";
@@ -39,6 +40,7 @@ const object = (description: string): Schema => ({ type: "object", description }
 /** Names that each have a text. */
 const texts = (description: string): Schema => ({ type: "object", additionalProperties: { type: "string" }, minProperties: 1, description });
 const strings = (description: string): Schema => ({ type: "array", items: { type: "string" }, description });
+const extras: Schema = { type: "array", items: { type: "string", enum: [...EXTRAS] }, description: "With html, as on GitHub. anchors: ids on headings, for links to them. alerts: quotes that begin with [!NOTE] and the like get a class" };
 
 /** Many AI clients give up after 60 seconds without an answer. Return before that. */
 export const WAIT_MAX = 45;
@@ -161,11 +163,11 @@ export const STANDARD: Op[] = [
   op("find", "Find", "Returns the records that match. For more, pass next as cursor.", "read", {
     collection, where: text(WHERE), search: text("Words to look for in text fields"),
     sort: text("Order. - means descending, such as -createdAt,name"), limit: number("How many. 50 unless set, 500 at most", 1),
-    cursor: text("next from the last answer"), fields: strings("Only these fields. Everything you may read unless set"), expand: strings("References to return as records instead of ids"), html: flag("Return Markdown fields as HTML"),
+    cursor: text("next from the last answer"), fields: strings("Only these fields. Everything you may read unless set"), expand: strings("References to return as records instead of ids"), html: flag("Return Markdown fields as HTML"), markdown: extras,
   }, ["collection"], verb("read"), (workspace, actor, input) => workspace.find(actor, input)),
 
   op("get", "Read one record", "Returns one record, by its id, or by field and value. By these it also finds a record that had the value before, if visitors may read the collection, and says moved: true: the address of a page that changed.", "read",
-    { collection, id: itsId, field: text("Instead of id: a unique text field, such as slug"), value: text("With field: its value"), fields: strings("Only these fields. Everything you may read unless set"), expand: strings("References to return as records instead of ids"), html: flag("Return Markdown fields as HTML") },
+    { collection, id: itsId, field: text("Instead of id: a unique text field, such as slug"), value: text("With field: its value"), fields: strings("Only these fields. Everything you may read unless set"), expand: strings("References to return as records instead of ids"), html: flag("Return Markdown fields as HTML"), markdown: extras },
     ["collection"], verb("read"), (workspace, actor, input) => workspace.get(actor, input), { args: ["collection", "id"] }),
 
   op("summarize", "Summarize", "Returns counts, sums, averages and the like, by group. Use this instead of reading records and adding them up.", "read", {
@@ -487,6 +489,7 @@ export const deeper = (value: unknown, levels: number): boolean =>
 /** How a value differs from its schema, or null. These are the only words of JSON Schema the table uses. */
 function unlike(schema: Schema, value: unknown): string | null {
   if (!TYPES[String(schema.type)]?.(value)) return `must be ${String(schema.type)}`;
+  if (Array.isArray(schema.enum) && !schema.enum.includes(value)) return `must be ${schema.enum.join(" or ")}`;
   if (typeof schema.minimum === "number" && (value as number) < schema.minimum) return `must be ${schema.minimum} or more`;
   if (typeof schema.minProperties === "number" && Object.keys(value as Data).length < schema.minProperties) return "is empty";
   const each = (schema.items ?? schema.additionalProperties) as Schema | undefined;

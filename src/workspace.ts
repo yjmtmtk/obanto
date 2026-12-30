@@ -23,7 +23,7 @@ import { alike, canonical, listIn } from "./json.ts";
 import { Listing, type Window } from "./listing.ts";
 import { Links, type Ties, writtenIn } from "./links.ts";
 import { closes, Locks, type Vault } from "./locks.ts";
-import { toHtml } from "./markdown.ts";
+import { type Extra, toHtml } from "./markdown.ts";
 import { type Messages, voice } from "./messages.ts";
 import { Overlaps, type Reader, type Subject } from "./overlap.ts";
 import { type Archive, Past } from "./past.ts";
@@ -87,6 +87,12 @@ const PAGE = 50;
 
 /** What a name in the blueprint stands for: a role where there is one of this name, else the id of a member. In an expression that holds for a name written there. */
 const roleOrMember = (bp: Blueprint, name: string) => (Object.hasOwn(bp.roles ?? {}, name) || BUILTIN_ROLES.includes(name) ? `${ROLE}${name}` : name);
+
+/** How Markdown is to come out, if as HTML: with what besides. */
+function drawn({ html, markdown }: Data): readonly Extra[] | undefined {
+  if (markdown !== undefined && html !== true) return fail("invalid", "markdown says how the HTML comes out, so it needs html: true");
+  return html === true ? ((markdown as Extra[] | undefined) ?? []) : undefined;
+}
 
 /** The members an expression gives: one, or all of a field that holds several. Text that only looks like a list is nobody's id. */
 function idsIn(value: SqlValue | string[] | undefined): string[] {
@@ -714,7 +720,7 @@ export class Workspace {
 
   /** The one place that reads with permissions. Lists, single records, expanded references and the answer after a write all come through here. */
   private select(
-    actor: Actor, collection: string, clause: (params: Params, s: Scope) => { where: string; extra?: string; order?: string; ids?: string[]; page?: Page }, options: { html?: boolean; list?: boolean; limit?: number; only?: string[] | undefined } = {},
+    actor: Actor, collection: string, clause: (params: Params, s: Scope) => { where: string; extra?: string; order?: string; ids?: string[]; page?: Page }, options: { html?: readonly Extra[] | undefined; list?: boolean; limit?: number; only?: string[] | undefined } = {},
   ): (Record_ & { $sort?: SqlValue[] })[] {
     const fields = this.collection(collection).fields;
     const all = this.readable(actor, collection);
@@ -763,7 +769,7 @@ export class Workspace {
       for (const f of system) out[f] = row[f];
       for (const [name, field] of visible) {
         const value = yesNo.has(name) ? row[`x_${name}`] === null ? null : row[`x_${name}`] === 1 : isComputed(field) ? fromSql(field, row[`x_${name}`]) : (data[name] ?? null);
-        out[name] = options.html && field.type === "markdown" && typeof value === "string" ? toHtml(value) : value;
+        out[name] = options.html && field.type === "markdown" && typeof value === "string" ? toHtml(value, options.html) : value;
       }
       hides.forEach((names, i) => { if (row[`$p${i}`] !== 1) for (const name of names) delete out[name]; });
       const keys = Object.keys(row).filter((k) => k.startsWith("$s"));
@@ -773,7 +779,7 @@ export class Workspace {
     });
   }
 
-  visible(actor: Actor, collection: string, id: string, options: { html?: boolean; only?: string[] | undefined } = {}): Record_ | null {
+  visible(actor: Actor, collection: string, id: string, options: { html?: readonly Extra[] | undefined; only?: string[] | undefined } = {}): Record_ | null {
     if (!this.sight(actor, collection)) return null;
     return this.select(actor, collection, (p) => ({ where: `r.id = ${p.add(id)}`, ids: [String(id)] }), options)[0] ?? null;
   }
@@ -856,7 +862,7 @@ export class Workspace {
         const last = (found: unknown) => { const rows = found as SqlRow[]; return rows.length > limit ? rows.at(-1)!.$s0 : undefined; };
         return { where: conditions.join(" AND "), extra, order: ` ORDER BY ${order} LIMIT ${limit + 1}`, ...(inOrder ? { page: { field: sort[0]!.name, desc: sort[0]!.desc, last } } : {}) };
       },
-      { html: html === true, list: true, limit: limit + 1, only: input.fields ? [...(input.fields as string[]), ...(expand ?? [])] : undefined },
+      { html: drawn(input), list: true, limit: limit + 1, only: input.fields ? [...(input.fields as string[]), ...(expand ?? [])] : undefined },
     );
     const more = rows.length > limit;
     const records = rows.slice(0, limit);
@@ -901,7 +907,7 @@ export class Workspace {
     const { collection, id, field, value, expand, html } = input as { collection: string; id: string; field?: string; value?: string; expand?: string[]; html?: boolean };
     this.need(actor, collection, "read");
     if (field !== undefined || value !== undefined) return this.getBy(actor, input);
-    const found = this.visible(actor, collection, id, { html: html === true, only: input.fields ? [...(input.fields as string[]), ...(expand ?? [])] : undefined });
+    const found = this.visible(actor, collection, id, { html: drawn(input), only: input.fields ? [...(input.fields as string[]), ...(expand ?? [])] : undefined });
     if (!found) return fail("not_found", `There is no "${id}" in ${collection}`);
     this.reads.handed(collection, [found]);
     this.expand(actor, collection, [found], expand);

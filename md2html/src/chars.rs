@@ -1,7 +1,7 @@
 //! What a character counts as. Text is UTF-16, as JavaScript holds it, so nothing has to be converted on the way in or out.
 
 use crate::out::Out;
-use crate::tables::{ENTITIES, ENTITY_STARTS, PUNCTUATION};
+use crate::tables::{ENTITIES, ENTITY_STARTS, PUNCTUATION, WORDS};
 
 /// A part of the text: from where, to where.
 pub type Span = (usize, usize);
@@ -206,6 +206,11 @@ static CJK: [(u32, u32); 64] = [
     (0x1f21b, 0x1f22e), (0x1f230, 0x1f231), (0x1f237, 0x1f237), (0x1f23b, 0x1f23b), (0x1f240, 0x1f248),
     (0x1f260, 0x1f265), (0x1f7da, 0x1f7da), (0x20000, 0x3fffd),
 ];
+
+/// Whether a character beyond ASCII is part of a word.
+pub fn is_word(code: u32) -> bool {
+    within(&WORDS, code)
+}
 
 fn within(ranges: &[(u32, u32)], code: u32) -> bool {
     let after = ranges.partition_point(|&(first, _)| first <= code);

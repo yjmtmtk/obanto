@@ -1,5 +1,6 @@
 /**
- * Writes md2html/src/tables.rs: the named characters of the HTML standard and what Unicode counts as punctuation.
+ * Writes md2html/src/tables.rs: the named characters of the HTML standard, and what Unicode counts as punctuation and as
+ * part of a word.
  * Only when a newer list is wanted: node scripts/md2html-tables.ts entities.json
  * (from https://html.spec.whatwg.org/entities.json; Unicode comes with Node.js).
  */
@@ -19,22 +20,27 @@ const list = Object.entries(JSON.parse(readFileSync(from, "utf8")) as Record<str
 /** Every name with its length before it and its characters after it, and where each begins. */
 let bytes = 0;
 const starts: number[] = [];
-let words = "";
+let named = "";
 for (const { name, characters } of list) {
   starts.push(bytes);
   bytes += 1 + name.length + Buffer.byteLength(characters);
-  words += `\\x${name.length.toString(16).padStart(2, "0")}${name}`;
-  for (const char of characters) words += `\\u{${char.codePointAt(0)!.toString(16)}}`;
+  named += `\\x${name.length.toString(16).padStart(2, "0")}${name}`;
+  for (const char of characters) named += `\\u{${char.codePointAt(0)!.toString(16)}}`;
 }
 starts.push(bytes);
 
-const ranges: [number, number][] = [];
-for (let code = 0x80; code <= 0x10ffff; code++) {
-  if ((code >= 0xd800 && code < 0xe000) || !/[\p{P}\p{S}]/u.test(String.fromCodePoint(code))) continue;
-  const last = ranges.at(-1);
-  if (last && last[1] === code - 1) last[1] = code;
-  else ranges.push([code, code]);
-}
+const rangesOf = (kind: RegExp) => {
+  const ranges: [number, number][] = [];
+  for (let code = 0x80; code <= 0x10ffff; code++) {
+    if ((code >= 0xd800 && code < 0xe000) || !kind.test(String.fromCodePoint(code))) continue;
+    const last = ranges.at(-1);
+    if (last && last[1] === code - 1) last[1] = code;
+    else ranges.push([code, code]);
+  }
+  return ranges;
+};
+const ranges = rangesOf(/[\p{P}\p{S}]/u);
+const words = rangesOf(/[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}]/u);
 
 const lines = (items: string[], width: number) => {
   let out = "";
@@ -52,11 +58,16 @@ pub static ENTITY_STARTS: [u16; ${starts.length}] = [
 ${lines(starts.map(String), 20)}];
 
 /// The named characters of HTML: the length of a name, the name, what it stands for.
-pub static ENTITIES: &str = "${words}";
+pub static ENTITIES: &str = "${named}";
 
 /// Punctuation and symbols (categories P and S) of Unicode ${process.versions.unicode} beyond ASCII, first and last.
 #[rustfmt::skip]
 pub static PUNCTUATION: [(u32, u32); ${ranges.length}] = [
 ${lines(ranges.map(([a, b]) => `(${hex(a)}, ${hex(b)})`), 6)}];
+
+/// What a word is made of (letters, marks, digits and connectors) beyond ASCII, first and last.
+#[rustfmt::skip]
+pub static WORDS: [(u32, u32); ${words.length}] = [
+${lines(words.map(([a, b]) => `(${hex(a)}, ${hex(b)})`), 6)}];
 `,
 );

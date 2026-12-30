@@ -105,6 +105,13 @@ test("news: publishing is one action; publishing later and taking down depend on
   t.advance(3 * DAY);
   const [seen] = t.do(PUBLIC, "find", { collection: "news", html: true }).records;
   assert.equal(seen.body, "<h1>休みます</h1>\n");
+  const drawn = { collection: "news", html: true, markdown: ["anchors"] };
+  assert.equal(t.do(PUBLIC, "find", drawn).records[0].body, '<h1 id="休みます">休みます</h1>\n');
+  assert.equal(t.do(PUBLIC, "get", { ...drawn, id }).record.body, '<h1 id="休みます">休みます</h1>\n');
+  for (const wrong of [{ markdown: ["ids"] }, { markdown: ["anchors"], html: false }]) {
+    refuses("invalid", () => t.do(PUBLIC, "find", { ...drawn, ...wrong }));
+    refuses("invalid", () => t.do(PUBLIC, "get", { ...drawn, id, ...wrong }));
+  }
   assert.equal("state" in seen, false);
   t.advance(12 * DAY);
   refuses("not_found", () => t.do(PUBLIC, "get", { collection: "news", id }));

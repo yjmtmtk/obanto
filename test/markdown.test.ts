@@ -37,6 +37,20 @@ test("footnotes: numbered as the text refers to them, with links there and back,
   assert.ok(!toHtml("別の文[^祝]\n\n[^祝]: 注").includes(id!));
 });
 
+test("ids on headings and hints come only when asked for, each by itself", () => {
+  const text = "# 営業時間\n\n## Opening hours!\n\n## Opening hours\n\n> [!NOTE]\n> a\n\n[時間](#営業時間)";
+  const [plain, both] = [toHtml(text), toHtml(text, ["alerts", "anchors"])];
+  assert.ok(plain.startsWith("<h1>営業時間</h1>") && plain.includes("<blockquote>\n<p>[!NOTE]<br>a</p>"), plain);
+  for (const part of ['<h1 id="営業時間">', '<h2 id="opening-hours">', '<h2 id="opening-hours-1">', '<blockquote role="note" class="markdown-alert markdown-alert-note">\n<p>a</p>', `<a href="#${encodeURIComponent("営業時間")}">`]) assert.ok(both.includes(part), both);
+  assert.ok(!toHtml(text, ["anchors"]).includes("role") && !toHtml(text, ["alerts"]).includes(" id="));
+  assert.equal(toHtml(text), plain, "nothing is kept from the call before");
+});
+
+test("addresses without https:// are links that end before Japanese text", () => {
+  assert.equal(toHtml("詳しくはwww.example.comへ、質問はinfo@example.comまで"), '<p>詳しくは<a href="http://www.example.com">www.example.com</a>へ、質問は<a href="mailto:info@example.com">info@example.com</a>まで</p>\n');
+  assert.equal(toHtml("りんご 5@100.50 と 3個@120円"), "<p>りんご 5@100.50 と 3個@120円</p>\n");
+});
+
 test("a link inside a link is only text, so the outer link stays whole", () => {
   assert.equal(toHtml("[write to <a@example.com> now](https://example.com/)"), '<p><a href="https://example.com/">write to a@example.com now</a></p>\n');
 });
@@ -62,11 +76,11 @@ test("a very long text comes out whole, and the next one too", () => {
 
 test("text made to stall it does not", () => {
   // Each looks for something to the end of the text, again and again, or makes much out of little.
-  const parts = ["http://a(", "http://a)", ">", "[", "*a ", "*a_ ", "http", "- ", "- a\n\n", "`a``b", "<a ", '<a b="', "<!--", "<?", "[a](", "[a](<b", '[a](b "', "[a](x", "[a][", "![[a](b)](c) ", "[a]: b\n", "a|\n|-|-|\n", "&#x", "[^a", "[^1]: ", "[^1](b \"", "> [^1]: "];
+  const parts = ["http://a(", "http://a)", ">", "[", "*a ", "*a_ ", "http", "- ", "- a\n\n", "`a``b", "<a ", '<a b="', "<!--", "<?", "[a](", "[a](<b", '[a](b "', "[a](x", "[a][", "![[a](b)](c) ", "[a]: b\n", "a|\n|-|-|\n", "&#x", "[^a", "[^1]: ", "[^1](b \"", "> [^1]: ", "a@", "@", "a.a@", "a@a.", "www.", "ww", "www.a", "http://www.a@", "# a\n", "# a-1\n", "# [a](b) *c*\n", "> [!NOTE]\n> a\n\n", "> [!NOTE]\n>\n"];
   const texts = [...parts.map((part) => part.repeat(300_000 / part.length)), `[a]: /${"x".repeat(50_000)}\n\n${"[a]".repeat(50_000)}`, `|${"a|".repeat(1000)}\n|${"-|".repeat(1000)}\n${"|\n".repeat(50_000)}`, `${"- ".repeat(5000)}a${"\n".repeat(200_000)}`];
   for (const text of texts) {
     const started = performance.now();
-    const html = toHtml(text);
+    const html = toHtml(text, ["anchors", "alerts"]);
     assert.ok(performance.now() - started < 1000, text.slice(0, 30));
     assert.ok(html.length < 30 * text.length + 100, text.slice(0, 30));
   }

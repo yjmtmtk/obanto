@@ -2,13 +2,14 @@
 
 Turns Markdown into HTML. Written in Rust without any library, compiled to `src/md2html.wasm`, which is in the repository: using, testing and deploying Obanto never needs Rust.
 
-It reads [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/), the tables, check lists and `~~struck~~` of [GitHub](https://github.github.com/gfm/), its [footnotes](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#footnotes), and the [amendment](https://github.com/tats-u/markdown-cjk-friendly) that lets emphasis stand beside Chinese, Japanese and Korean text. What it writes differs from the examples there on purpose: raw HTML is text, links that run scripts are dropped, every line break is `<br>`, bare URLs are links that stop at Japanese text, and images have `loading="lazy"`. The ids of footnotes begin with a number made from the text, so several texts can stand on one page, and what they are for is said in roles instead of words, which would need a language.
+It reads [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/), the tables, check lists and `~~struck~~` of [GitHub](https://github.github.com/gfm/), its [footnotes](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#footnotes), and the [amendment](https://github.com/tats-u/markdown-cjk-friendly) that lets emphasis stand beside Chinese, Japanese and Korean text. What it writes differs from the examples there on purpose: raw HTML is text, links that run scripts are dropped, every line break is `<br>`, bare URLs, `www.` and mail addresses are links that stop at Japanese text, and images have `loading="lazy"`. The ids of footnotes begin with a number made from the text, so several texts can stand on one page, and what they are for is said in roles instead of words, which would need a language. On request only, headings get the ids GitHub gives them, and quotes that begin with `[!NOTE]` and the like a class (`Options` in `write.rs`).
 
 | File | What it does |
 |---|---|
 | `blocks.rs` | takes a text apart into paragraphs, lists, tables and so on |
 | `inline.rs`, `links.rs`, `html.rs` | take a paragraph apart into emphasis, links, code and raw HTML |
 | `write.rs` | writes the HTML |
+| `anchors.rs` | the ids of headings |
 | `out.rs` | a text that is written to, with room behind it |
 | `chars.rs`, `tables.rs` | what a character counts as; `scripts/md2html-tables.ts` writes the second |
 | `wasm.rs` | the way in and out, for `src/markdown.ts` |

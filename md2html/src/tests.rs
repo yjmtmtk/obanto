@@ -1,4 +1,4 @@
-use crate::write::{write, Writer};
+use crate::write::{write, Options, Writer};
 
 pub fn to_html(markdown: &str) -> String {
     String::from_utf16(&write::<false>(markdown.encode_utf16().collect())).unwrap()
@@ -130,7 +130,7 @@ fn bare_urls() {
     link("https://example.com/?a=1&b=2", "", "https://example.com/?a=1&amp;b=2", "");
     link("**https://example.com**", "<strong>", "https://example.com", "</strong>");
     link("https://example.com/~me/", "", "https://example.com/~me/", "");
-    for text in ["https://です", "xhttps://example.com", "http", "https://", "info@example.com", "javascript:x"] {
+    for text in ["https://です", "xhttps://example.com", "http", "https://", "javascript:x"] {
         assert_eq!(to_html(text), format!("<p>{text}</p>\n"));
     }
     assert_eq!(to_html("[https://a.example](https://b.example)"), "<p><a href=\"https://b.example\">https://a.example</a></p>\n");
@@ -142,10 +142,7 @@ fn bare_urls() {
 
 #[test]
 fn email_autolink_gets_mailto_once() {
-    assert_eq!(
-        to_html("<foo@bar.example>"),
-        "<p><a href=\"mailto:foo@bar.example\">foo@bar.example</a></p>\n"
-    );
+    assert_eq!(to_html("<foo@bar.example>"), "<p><a href=\"mailto:foo@bar.example\">foo@bar.example</a></p>\n");
     let html = to_html("[x](mailto:a@b.c)");
     assert!(html.contains("href=\"mailto:a@b.c\""), "{html}");
     assert!(!html.contains("mailto:mailto:"), "{html}");
@@ -177,10 +174,7 @@ fn table_shape() {
         to_html("| a | b |\n|:-|-:|\n| 1 | 2 |"),
         "<table>\n<thead>\n<tr>\n<th align=\"left\">a</th>\n<th align=\"right\">b</th>\n</tr>\n</thead>\n<tbody><tr>\n<td align=\"left\">1</td>\n<td align=\"right\">2</td>\n</tr>\n</tbody></table>\n"
     );
-    assert_eq!(
-        to_html("| a | b |\n|---|---|"),
-        "<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n</table>\n"
-    );
+    assert_eq!(to_html("| a | b |\n|---|---|"), "<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n</table>\n");
 }
 
 #[test]
@@ -203,10 +197,7 @@ fn image_alt_keeps_single_tildes() {
 
 #[test]
 fn image_alt_plain_text_and_entities() {
-    assert_eq!(
-        to_html("![a **b**](/x.png \"t\")"),
-        "<p><img src=\"/x.png\" alt=\"a b\" title=\"t\" loading=\"lazy\"></p>\n"
-    );
+    assert_eq!(to_html("![a **b**](/x.png \"t\")"), "<p><img src=\"/x.png\" alt=\"a b\" title=\"t\" loading=\"lazy\"></p>\n");
     assert_eq!(to_html("&copy;"), "<p>©</p>\n");
     assert_eq!(to_html(""), "");
 }
@@ -237,4 +228,140 @@ fn an_empty_box() {
 #[test]
 fn a_rule_right_below_a_definition() {
     assert_eq!(to_html("[a]: /b\n---\n[a]"), "<hr>\n<p><a href=\"/b\">a</a></p>\n");
+}
+
+fn with(options: Options, markdown: &str) -> String {
+    let mut writer = Writer::<false>::new();
+    writer.options = options;
+    let text: Vec<u16> = markdown.encode_utf16().collect();
+    writer.take_in(text.len())[..text.len()].copy_from_slice(&text);
+    writer.render();
+    String::from_utf16(writer.out.view()).unwrap()
+}
+
+#[test]
+fn a_heading_gets_the_id_that_github_gives_it() {
+    let ids = |markdown: &str| {
+        let html = with(Options { anchors: true, alerts: false }, markdown);
+        assert_eq!(html.matches("<h").count(), markdown.split('\n').filter(|line| line.starts_with('#')).count(), "{html}");
+        html.split("<h").skip(1).map(|h| h[1..].strip_prefix(" id=\"").map_or("", |id| id.split_once('"').unwrap().0).to_string()).collect::<Vec<_>>()
+    };
+    for (heading, id) in [
+        ("Hello, World!", "hello-world"),
+        ("お問い合わせ（電話・メール）", "お問い合わせ電話メール"),
+        ("ＡＢＣ　全角", "ａｂｃ全角"),
+        ("A  b _c_ snake_case", "a--b-c-snake_case"),
+        ("`a.b()` and [a link](https://example.com \"title\")", "ab-and-a-link"),
+        ("Before ![picture](/p.png) after", "before--after"),
+        ("R&amp;D 1 &lt; 2 \\*", "rd-1--2-"),
+        ("*a* ~~b~~ **c", "a-b-c"),
+        ("ÄÖ É 𠮷野家", "äö-é-𠮷野家"),
+        ("🎉", ""),
+        ("", ""),
+    ] {
+        assert_eq!(ids(&format!("# {heading}")), [id], "{heading}");
+    }
+    assert_eq!(ids("# a\n## a\n# a-1\n# A\n# a-1\n# !\n# !"), ["a", "a-1", "a-1-1", "a-2", "a-1-2", "", ""]);
+    assert_eq!(with(Options { anchors: true, alerts: false }, "a\n=="), "<h1 id=\"a\">a</h1>\n");
+    assert_eq!(to_html("# a"), "<h1>a</h1>\n");
+    // A footnote is counted once, though the heading is read twice.
+    let html = with(Options { anchors: true, alerts: false }, "# a[^1]\n\n[^1]: b");
+    assert!(html.starts_with("<h1 id=\"a\">a<sup") && html.matches("doc-backlink").count() == 1, "{html}");
+}
+
+#[test]
+fn hints() {
+    let on = |markdown: &str| with(Options { anchors: false, alerts: true }, markdown);
+    let hint = |kind: &str, inner: &str| format!("<blockquote role=\"note\" class=\"markdown-alert markdown-alert-{kind}\">\n{inner}</blockquote>\n");
+    for kind in ["note", "tip", "important", "warning", "caution"] {
+        assert_eq!(on(&format!("> [!{}]\n> **a**\n> b", kind.to_uppercase())), hint(kind, "<p><strong>a</strong><br>b</p>\n"));
+    }
+    assert_eq!(on("> [!note]  \n>\n> - a"), hint("note", "<ul>\n<li>a</li>\n</ul>\n"));
+    assert_eq!(on("> [!TIP]\n> a\n\n> [!TIP]\n> b"), hint("tip", "<p>a</p>\n") + &hint("tip", "<p>b</p>\n"));
+    // Nothing follows, something stands beside it, it stands in something else, or nobody knows the word.
+    for quote in [
+        "> [!NOTE]",
+        "> [!NOTE] a\n> b",
+        "> a\n> [!NOTE]\n> b",
+        "> > [!NOTE]\n> > a",
+        "- > [!NOTE]\n  > a",
+        "> [!HINT]\n> a",
+        "> \\[!NOTE]\n> a",
+        "> [!NOTE\n> a",
+    ] {
+        assert_eq!(on(quote), to_html(quote), "{quote}");
+    }
+    assert_eq!(to_html("> [!NOTE]\n> a"), "<blockquote>\n<p>[!NOTE]<br>a</p>\n</blockquote>\n");
+}
+
+#[test]
+fn addresses_without_a_scheme() {
+    let link = |href: &str, text: &str| format!("<a href=\"{href}\">{text}</a>");
+    let www = link("http://www.example.com", "www.example.com");
+    let mail = link("mailto:info@example.com", "info@example.com");
+    for (markdown, html) in [
+        ("www.example.com", www.clone()),
+        ("詳しくはwww.example.comへ。", format!("詳しくは{www}へ。")),
+        ("(www.example.com). *www.example.com*", format!("({www}). <em>{www}</em>")),
+        ("www.example.com/a_b_c?d=1&e", link("http://www.example.com/a_b_c?d=1&amp;e", "www.example.com/a_b_c?d=1&amp;e")),
+        ("info@example.com", mail.clone()),
+        ("メールはinfo@example.comまで", format!("メールは{mail}まで")),
+        ("メール/info@example.com", format!("メール/{mail}")),
+        ("info@example.com、<b>", format!("{mail}、&lt;b&gt;")),
+        ("(info@example.com). info@example.com_", format!("({mail}). info@example.com_")),
+        ("a_b+c.d-e@mail.example.co.jp", link("mailto:a_b+c.d-e@mail.example.co.jp", "a_b+c.d-e@mail.example.co.jp")),
+        ("mailto:info@example.com", format!("mailto:{mail}")),
+        (
+            "www.example.com info@example.com https://www.example.com/a@b.c",
+            format!("{www} {mail} {}", link("https://www.example.com/a@b.c", "https://www.example.com/a@b.c")),
+        ),
+        // None of these is an address.
+        ("5@100.50 りんご 3個@120円 @name a@b @example.com a@.com a@b..c", "5@100.50 りんご 3個@120円 @name a@b @example.com a@.com a@b..c".into()),
+        ("www. www wwww.example.com awww.example.com a.www.example.com www.。", "www. www wwww.example.com awww.example.com a.www.example.com www.。".into()),
+        ("`www.example.com info@example.com`", "<code>www.example.com info@example.com</code>".into()),
+        ("[www.example.com info@example.com](/a)", link("/a", "www.example.com info@example.com")),
+        ("ftp://www.example.com ftp://a@example.com", "ftp://www.example.com ftp://a@example.com".into()),
+    ] {
+        assert_eq!(to_html(markdown), format!("<p>{html}</p>\n"), "{markdown}");
+    }
+    // Wherever it stands: `www` is looked for sixteen characters at a time.
+    for n in 0..40 {
+        let before = "日".repeat(n);
+        assert_eq!(to_html(&format!("{before}www.example.com")), format!("<p>{before}{www}</p>\n"));
+        assert_eq!(to_html(&format!("{before}info@example.com")), format!("<p>{before}{mail}</p>\n"));
+    }
+}
+
+/// `《` is 0x300a, and its lower half is a line break. Nothing beyond ASCII may be taken for a mark, whatever stands before it.
+#[test]
+fn a_character_is_never_taken_for_the_mark_in_its_lower_half() {
+    for before in ["", "a", "[^1]", "![^1]", "[a](b)", "*", "`a`", "[", "]", "\\", "&amp;", "<b>", "\n", "www.a.b", "a@b.c", "~~", "https://a.b"] {
+        let plain = to_html(&format!("{before}①\n\n[^1]: n"));
+        for mark in (0..128u32).filter(|&c| c != 0) {
+            for high in [0x3000, 0x4e00, 0x100] {
+                let c = char::from_u32(high + mark).unwrap();
+                // Spaces, punctuation and letters are told apart beside marks for emphasis and addresses, so like goes with like.
+                if !c.is_alphanumeric() || !c.to_lowercase().eq([c]) {
+                    continue;
+                }
+                let got = to_html(&format!("{before}{c}\n\n[^1]: n"));
+                let same = to_html(&format!("{before}本\n\n[^1]: n"));
+                assert_eq!(unsalted(&got).replace(c, "本"), unsalted(&same), "{before}{c}");
+            }
+        }
+        assert!(plain.contains('①'), "{plain}");
+        for c in ['《', '、', '々', '「', '〜', '。'] {
+            assert!(to_html(&format!("{before}{c}\n\n[^1]: n")).contains(c), "{before}{c}");
+        }
+    }
+}
+
+/// The number that tells one text's footnotes from another's goes by the text.
+fn unsalted(html: &str) -> String {
+    let mut out = html.to_string();
+    while let Some(at) = out.find("fn-").or_else(|| out.find("fnref-")) {
+        let from = at + out[at..].find('-').unwrap();
+        out.replace_range(at..from + 9, "ID");
+    }
+    out
 }

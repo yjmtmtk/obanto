@@ -23,7 +23,7 @@ const { records, next } = await obanto("find", { collection: "news" });
 
 - **何があるか。** `GET /api/openapi` が、送った鍵から見えるこのワークスペースを OpenAPI 3.1 で返す。その鍵が使えるコレクション、項目、操作だけが載る。ここからクライアントや型を作れる。設計図が変われば、これも変わる。短い説明は `GET /api/describe`。
 - **鍵。** ワークスペースの AI に、専用の役割を持つ `agent` のメンバーと、その鍵を頼む。持ち主が承認し、鍵は一度だけ表示される。鍵はサーバーに置き、ページには書かない。`public` の役割でできることは、鍵なしで、どのサイトからでも使える。
-- **読む。** `find` は `where` `search` `sort` `limit` `fields` `expand` `html` を取る。`fields` に `["name", "total"]` のように書くと、その項目だけが返る。次のページは、同じ内容に `cursor`（前の答えの `next`）を足して送る。`next` が `null` なら終わり。`get` は `id` を 1 つ取る。`unique` の文字の項目なら、アドレスの slug のように `field` と `value` でもよい。`free_time` は、まだ予約できる時間を答える。`summarize` は数えて合計する。`expand` を使うと、参照が id ではなくレコードで返る。読むだけなら GET でもよい: `/api/find?collection=news&limit=10`。
+- **読む。** `find` は `where` `search` `sort` `limit` `fields` `expand` `html` `markdown` を取る。`fields` に `["name", "total"]` のように書くと、その項目だけが返る。次のページは、同じ内容に `cursor`（前の答えの `next`）を足して送る。`next` が `null` なら終わり。`get` は `id` を 1 つ取る。`unique` の文字の項目なら、アドレスの slug のように `field` と `value` でもよい。`free_time` は、まだ予約できる時間を答える。`summarize` は数えて合計する。`expand` を使うと、参照が id ではなくレコードで返る。読むだけなら GET でもよい: `/api/find?collection=news&limit=10`。
 - **書く。** `create` は `data`、または 500 件までの `records`。`update` は `id` と `data`、または `{ id, data }` を並べた `records`。1 回の呼び出しは、全部成功するか、何も起きないかのどちらか。`"preview": true` なら、変えずに結果だけを見せる。合計などの計算項目がどう変わるかは `computed` に入る。
 - **送り直す。** 返事が来なかったら、同じ `requestId` で同じ内容を送る。二重には実行されない。付けずに送っていたときは、2 回目の答えに `alike` が付き、10 分以内にあった 1 回目の `change` が分かる。同じ売上が 2 つあるのは普通なので、どちらも保存する。間違いなら、片方を取り消す。
 - **同時に書く。** 読んだときの `version` を送る。その後に、同じ項目を誰かが変えていれば `conflict` になり、`details` に、誰が、いつ、何に変えたかが出る。ほかの項目だけなら保存され、`meanwhile` にその変更が並ぶ。`delete` と操作では、どの変更でも `conflict` になる。
@@ -54,6 +54,9 @@ const { records, next } = await obanto("find", { collection: "news" });
 - **サーバーで、組み立てのときに、またはページの中で。** どれでも呼び方は同じ。検索に載せたいページは、サーバーで HTML にする。ページの中で読むときは、読めなかったことを、空の一覧と区別して見せる。
 - **アドレスには、`unique` の文字の項目を使う。** `slug` など。`/api/get?collection=news&field=slug&value=opening` で、その記録が返る。`moved: true` が付いていれば、前のアドレスで来ている。答えの `slug` のアドレスへ 301 で送ると、外からのリンクが切れない。`public` が読めるコレクションで使える。404 は、ページがないか、訪問者には見せないもの。
 - **値は文字。Markdown だけが別。** `html: true` を付けると、そのまま使える安全な HTML になっている項目の名前が `html` に並ぶ。ほかの値は、必ずエスケープする。選択肢の言葉は `labels`、時間帯は `zone` に入る。ファイルはワークスペースの `/files/<id>` にあるので、前にワークスペースのアドレスを付ける。Markdown の HTML の中も同じ。見た目を整えるなら、脚注は `<section class="footnotes">`、そこへの番号は `<sup class="footnote-ref">` に入っている。
+- **Markdown にもう少し。** `html: true` に `markdown` を添えると、次のどちらか、または両方を選べる。どちらも GitHub と同じ。
+  - `"anchors"` は、見出しの言葉から作った id を付ける。`## 営業時間` は `<h2 id="営業時間">` になり、同じ見出しの 2 つ目は `営業時間-1`。だから `[時間はこちら](#営業時間)` で、そこへ飛べる。1 つのページに 1 つの文を載せるときに使う。記事の一覧では、別の文の id とぶつかるので使わない。id は書いた人の言葉そのままなので、公開フォームから届いた文にも使わない。ページがほかで使っている id と同じものを付けられてしまう。
+  - `"alerts"` は、`[!NOTE]` `[!TIP]` `[!IMPORTANT]` `[!WARNING]` `[!CAUTION]` だけの行で始まる引用を、注意書きにする。`<blockquote role="note" class="markdown-alert markdown-alert-note">` になる。その行は消えるので、何の注意書きかは、ページの言葉と見た目で示す: `.markdown-alert-note::before { content: "メモ" }`。`"alerts"` を付けなければ、`[!NOTE]` と書かれた普通の引用のまま。
 - **`where` に入れる値** は引用符で囲む。中の引用符は `\'`、`\` は `\\` と書く。`contains()` は大文字と小文字を区別しない。
 - **新しさ。** 鍵のない GET の答えは、15 秒まで使い回してよい。変更は、すぐ後に出る。混むページでは手前で長めに持つか、[フック](#変化を知らせてもらう)が来たら作り直す。
 - **フォーム。** ページから直接 `POST /api/create` か操作を呼ぶ。ブラウザは `Accept-Language` を送るので、断りにはその言語の `text` が付く。`error` のものはフォームの上に、`details` のものは各項目の横に出す。公開する前に、`"as": "public"` で訪問者に見えるものを確かめる。

@@ -11,6 +11,7 @@
 
 #[macro_use]
 mod out;
+mod anchors;
 mod blocks;
 mod chars;
 mod html;

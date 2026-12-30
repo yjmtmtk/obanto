@@ -1,7 +1,8 @@
 //! Writes the HTML. Raw HTML comes out as text, links and images keep only harmless addresses, and every line break is
 //! `<br>`, as people who do not know Markdown expect.
 
-use crate::blocks::{next_cell, Align, Block, Kind, Reader};
+use crate::anchors::{anchor, Anchors};
+use crate::blocks::{next_cell, Align, Block, Document, Kind, Reader};
 use crate::chars::*;
 use crate::inline::{Emphasis, Inline, Token, SPECIAL};
 use crate::out::{sixteen, Out, Word};
@@ -18,14 +19,41 @@ pub fn write<const STANDARD: bool>(text: Vec<u16>) -> Vec<u16> {
     writer.out.view().to_vec()
 }
 
+/// Whether something among these has to be repaired, and whether two `w` stand side by side at an even place, as they do
+/// in every `www`.
+#[cfg(target_feature = "simd128")]
+#[inline(always)]
+fn glance(chars: &[u16; 16]) -> (bool, bool) {
+    use std::arch::wasm32::*;
+    // SAFETY: there are 16 characters.
+    let (a, b) = unsafe { (v128_load(chars.as_ptr().cast()), v128_load(chars.as_ptr().add(8).cast())) };
+    let rare = |x| {
+        let half = u16x8_eq(v128_and(x, u16x8_splat(0xf800)), u16x8_splat(0xd800));
+        v128_or(half, v128_or(u16x8_eq(x, u16x8_splat(0)), u16x8_eq(x, u16x8_splat(13))))
+    };
+    let double = |x| u32x4_eq(x, u32x4_splat(0x0077_0077));
+    (v128_any_true(v128_or(rare(a), rare(b))), v128_any_true(v128_or(double(a), double(b))))
+}
+#[cfg(not(target_feature = "simd128"))]
+fn glance(chars: &[u16; 16]) -> (bool, bool) {
+    let w = b'w' as u16;
+    (chars.iter().any(|&c| c == 0 || c == 13 || c & 0xf800 == 0xd800), chars.chunks(2).any(|two| two == [w, w]))
+}
+
 /// Replaces what is no character: 0, which the reader takes for the end, and halves of a pair. A `\r` alone ends a line.
-fn repair(o: &mut Out) {
+/// Tells whether `ww` stands anywhere, since only then can there be an address that begins with `www.`. It may say so when
+/// there is none.
+fn repair(o: &mut Out) -> bool {
     let n = o.at;
     let mut i = 0;
+    let mut www = false;
     while i < n {
         // Sixteen at once are looked at together, since there is hardly ever anything to do.
-        while i < n && !sixteen(&o.buf, i).iter().fold(false, |any, &c| any | (c == 0) | (c == 13) | (c & 0xf800 == 0xd800)) {
+        let (rare, double) = glance(sixteen(&o.buf, i));
+        www |= double;
+        if !rare {
             i += 16;
+            continue;
         }
         let stop = n.min(i + 16);
         let text = &mut o.buf[..n];
@@ -46,6 +74,7 @@ fn repair(o: &mut Out) {
             i += 1;
         }
     }
+    www
 }
 
 /// Everything a call needs, kept for the next one.
@@ -66,7 +95,20 @@ pub struct Writer<const STANDARD: bool> {
     salt: u32,
     /// The paragraph that ends with the way back from a footnote, 0 for none, and the number of that footnote.
     back: (usize, usize),
+    pub options: Options,
+    anchors: Anchors,
 }
+
+/// What a page asks for besides. Without it, headings have no id, and `> [!NOTE]` is a quote like any other.
+#[derive(Clone, Copy, Default)]
+pub struct Options {
+    pub anchors: bool,
+    pub alerts: bool,
+}
+
+/// How GitHub marks a quote that is a hint, and what stands in the class of one.
+const ALERTS: [(&str, &Word); 5] =
+    [("[!note]", w!("note")), ("[!tip]", w!("tip")), ("[!important]", w!("important")), ("[!warning]", w!("warning")), ("[!caution]", w!("caution"))];
 
 /// What tells the footnotes of one text from those of another (FNV-1a).
 #[cold]
@@ -241,29 +283,82 @@ fn write_title<const STANDARD: bool>(text: &[u16], title: Span, scratch: &mut Ou
 }
 
 /// Writes text with a link for each address in it that has no marks around it.
-fn write_linked(all: &[u16], length: usize, out: &mut Out) {
-    let text = &all[..length];
-    let mut last = 0;
-    let mut i = 0;
-    while let Some(found) = find(text, i, "http") {
-        let within = found > last && is_alphanumeric(text[found - 1]);
-        let secure = at(text, found + 4) == b's' as u16;
-        let host = found + if secure { 8 } else { 7 };
-        if within || !starts_with(text, host - 3, "://") || !is_alphanumeric(at(text, host)) {
-            i = found + 4;
-            continue;
+#[inline(never)]
+fn write_linked(all: &[u16], from: usize, to: usize, out: &mut Out) {
+    const BEGINS: [&str; 3] = ["http", "www.", "@"];
+    let text = &all[..to];
+    // Where each of them stands next.
+    let mut next = BEGINS.map(|begins| find(text, from, begins).unwrap_or(to));
+    let mut last = from;
+    loop {
+        let which = (0..3).min_by_key(|&i| next[i]).unwrap();
+        let found = next[which];
+        if found == to {
+            break;
         }
-        let end = bare_end(text, host);
-        escape::<false>(all, last, found, out);
-        out.put(w!("<a href=\""));
-        write_address::<false>(&text[found..end], out);
-        out.put(w!("\">"));
-        escape::<false>(all, found, end, out);
-        out.put(w!("</a>"));
-        last = end;
-        i = end;
+        // What stands within the last one is part of it.
+        let link = match which {
+            _ if found < last => None,
+            0 => web(text, last, found).map(|end| (found, end, w!("<a href=\""))),
+            1 => www(text, last, found).map(|end| (found, end, w!("<a href=\"http://"))),
+            _ => mail(text, last, found).map(|(from, end)| (from, end, w!("<a href=\"mailto:"))),
+        };
+        if let Some((from, end, begin)) = link {
+            escape::<false>(all, last, from, out);
+            out.put(begin);
+            write_address::<false>(&text[from..end], out);
+            out.put(w!("\">"));
+            escape::<false>(all, from, end, out);
+            out.put(w!("</a>"));
+            last = end;
+        }
+        next[which] = find(text, last.max(found + 1), BEGINS[which]).unwrap_or(to);
     }
-    escape::<false>(all, last, length, out);
+    escape::<false>(all, last, to, out);
+}
+
+/// Where the address with a scheme ends that begins at `found`, if one does. What stands before `last` does not count.
+#[inline(never)]
+fn web(text: &[u16], last: usize, found: usize) -> Option<usize> {
+    let host = found + if at(text, found + 4) == b's' as u16 { 8 } else { 7 };
+    let within = found > last && is_alphanumeric(text[found - 1]);
+    (!within && starts_with(text, host - 3, "://") && is_alphanumeric(at(text, host))).then(|| bare_end(text, host))
+}
+
+/// The same without a scheme, as in `www.example.com`.
+#[inline(never)]
+fn www(text: &[u16], last: usize, found: usize) -> Option<usize> {
+    const PART: Set = Set::of(".-_/:@");
+    let within = found > last && (is_alphanumeric(text[found - 1]) || PART.has(text[found - 1]));
+    (!within && is_alphanumeric(at(text, found + 4))).then(|| bare_end(text, found + 4))
+}
+
+/// Where an address for mail begins and ends that has its `@` at `found`.
+#[inline(never)]
+fn mail(text: &[u16], last: usize, found: usize) -> Option<Span> {
+    const LOCAL: Set = Set::of(".-_+");
+    const HOST: Set = Set::of("-_");
+    let mut from = found;
+    while from > last && (is_alphanumeric(text[from - 1]) || LOCAL.has(text[from - 1])) {
+        from -= 1;
+    }
+    // After `//` it is part of an address with another scheme.
+    if from == found || (from >= last + 2 && text[from - 2..from] == [b'/' as u16; 2]) {
+        return None;
+    }
+    let mut end = found + 1;
+    let mut dots = 0;
+    loop {
+        let c = at(text, end);
+        if c == b'.' as u16 && end > found + 1 && is_alphanumeric(at(text, end + 1)) {
+            dots += 1;
+        } else if !is_alphanumeric(c) && !HOST.has(c) {
+            break;
+        }
+        end += 1;
+    }
+    // `5@100.50` is a price.
+    (dots > 0 && is_letter(text[end - 1])).then_some((from, end))
 }
 
 /// Where such an address ends: before anything but printable ASCII, so Japanese text right after it stays text, before a
@@ -304,6 +399,8 @@ impl<const STANDARD: bool> Writer<STANDARD> {
             notes: Vec::new(),
             salt: 0,
             back: (0, 0),
+            options: Options::default(),
+            anchors: Anchors::new(),
         }
     }
 
@@ -319,7 +416,7 @@ impl<const STANDARD: bool> Writer<STANDARD> {
     /// Leaves the HTML in `out`.
     pub fn render(&mut self) {
         let text = &mut self.reader.document.text;
-        repair(text);
+        self.inline.www = repair(text);
         self.links = text.at.max(ROOM);
         self.cells = self.links;
         self.out.at = 0;
@@ -329,6 +426,10 @@ impl<const STANDARD: bool> Writer<STANDARD> {
         if !self.reader.document.notes.is_empty() {
             self.salt = salt(&self.reader.document.text.buf[..length]);
         }
+        if self.options.alerts {
+            self.alerts();
+        }
+        self.anchors.clear();
         self.kids(0, false);
         if !self.notes.is_empty() {
             self.footnotes();
@@ -343,6 +444,34 @@ impl<const STANDARD: bool> Writer<STANDARD> {
     fn line(&mut self) {
         if STANDARD && self.out.view().last().is_some_and(|&c| c != LF) {
             self.out.push(LF);
+        }
+    }
+
+    /// Finds the quotes that are hints: `[!NOTE]` stands alone in their first line, and something follows. As on GitHub,
+    /// only those that stand in nothing else.
+    #[cold]
+    fn alerts(&mut self) {
+        let Document { text, blocks, .. } = &mut self.reader.document;
+        let mut quote = blocks[0].first_kid;
+        while quote != 0 {
+            let first = blocks[quote].first_kid;
+            if blocks[quote].kind == Kind::Quote && first != 0 && blocks[first].kind == Kind::Paragraph {
+                let (from, to) = blocks[first].text;
+                let text = &text.buf[..to];
+                let same =
+                    |mark: &str| mark.bytes().enumerate().all(|(i, c)| at(text, from + i) == c as u16 || at(text, from + i) == c.to_ascii_uppercase() as u16);
+                if let Some(alert) = ALERTS.iter().position(|(mark, _)| same(mark)) {
+                    let end = past_blanks(text, from + ALERTS[alert].0.len());
+                    if end < to && text[end] == LF {
+                        blocks[quote].mark = alert as u16 + 1;
+                        blocks[first].text.0 = past_blanks(text, end + 1);
+                    } else if end == to && blocks[first].next != 0 {
+                        blocks[quote].mark = alert as u16 + 1;
+                        blocks[first].kind = Kind::Definitions;
+                    }
+                }
+            }
+            quote = blocks[quote].next;
         }
     }
 
@@ -379,6 +508,9 @@ impl<const STANDARD: bool> Writer<STANDARD> {
                 let level = b'0' as u16 + size as u16;
                 self.put(w!("<h"));
                 self.out.push(level);
+                if self.options.anchors {
+                    self.anchor(text);
+                }
                 self.put(w!(">"));
                 self.inline(text);
                 self.put(w!("</h"));
@@ -391,7 +523,15 @@ impl<const STANDARD: bool> Writer<STANDARD> {
             }
             Kind::Quote => {
                 self.line();
-                self.put(w!("<blockquote>\n"));
+                if mark == 0 {
+                    self.put(w!("<blockquote>\n"));
+                } else {
+                    // `role` says what it is without a word, which would need a language.
+                    self.out.put_rare(w!("<blockquote role=\"note\""));
+                    self.out.put_rare(w!(" class=\"markdown-alert markdown-alert-"));
+                    self.out.put_rare(ALERTS[mark as usize - 1].1);
+                    self.out.put_rare(w!("\">\n"));
+                }
                 self.kids(i, false);
                 self.put(w!("</blockquote>\n"));
             }
@@ -589,6 +729,21 @@ impl<const STANDARD: bool> Writer<STANDARD> {
         }
     }
 
+    /// Writes the id of a heading.
+    #[cold]
+    fn anchor(&mut self, (from, to): Span) {
+        let Document { text, targets, notes, .. } = &self.reader.document;
+        // The heading is read again when it is written, and that is what counts.
+        let mut room = self.links;
+        self.inline.read(&text.buf, from, SPECIAL.seek(&text.buf, from, to), to, targets, notes, &mut room);
+        let id = anchor(&text.buf, &self.inline, &mut self.anchors);
+        if !id.is_empty() {
+            self.out.put_rare(w!(" id=\""));
+            id.iter().for_each(|&c| self.out.push(c));
+            self.out.push(b'"' as u16);
+        }
+    }
+
     // ---------- within a line ----------
 
     fn inline(&mut self, (from, to): Span) {
@@ -597,7 +752,11 @@ impl<const STANDARD: bool> Writer<STANDARD> {
         let begin = SPECIAL.seek(all, from, to);
         if begin >= to {
             // Nothing in it means anything, which is so in most of what people write.
-            escape::<STANDARD>(all, from, to, &mut self.out);
+            if self.inline.www && !STANDARD {
+                write_linked(all, from, to, &mut self.out);
+            } else {
+                escape::<STANDARD>(all, from, to, &mut self.out);
+            }
             return;
         }
         let text = &all[..];
@@ -637,7 +796,7 @@ impl<const STANDARD: bool> Writer<STANDARD> {
                 _ => {}
             }
             if pending.at > 0 {
-                write_linked(&pending.buf, pending.at, out);
+                write_linked(&pending.buf, 0, pending.at, out);
                 pending.at = 0;
             }
             match *token {
@@ -749,7 +908,7 @@ impl<const STANDARD: bool> Writer<STANDARD> {
             }
         }
         if pending.at > 0 {
-            write_linked(&pending.buf, pending.at, out);
+            write_linked(&pending.buf, 0, pending.at, out);
         }
     }
 }

@@ -6,8 +6,8 @@ interface Md2html {
   memory: WebAssembly.Memory;
   /** Makes room for so many characters and gives its address. */
   room(length: number): number;
-  /** Gives the address of the HTML. */
-  render(): number;
+  /** Gives the address of the HTML. The options: 1 ids on headings, 2 hints. */
+  render(options: number): number;
   /** How many characters it has. */
   written(): number;
 }
@@ -26,7 +26,11 @@ export function useMarkdown(compiled: WebAssembly.Module) {
 /** Memory never shrinks, so after a very long text the program starts afresh. */
 const MOST = 16 * 1024 * 1024;
 
-export function toHtml(source: string): string {
+/** What a page may ask for besides: ids on headings, and quotes that begin with [!NOTE] and the like marked as hints. Both as on GitHub. */
+export const EXTRAS = ["anchors", "alerts"] as const;
+export type Extra = (typeof EXTRAS)[number];
+
+export function toHtml(source: string, extras: readonly Extra[] = []): string {
   if (!module) throw new Error("Markdown is not set up. Import node.ts or cloudflare.ts, or call useMarkdown");
   try {
     running ??= new WebAssembly.Instance(module).exports as unknown as Md2html;
@@ -34,7 +38,7 @@ export function toHtml(source: string): string {
     const from = running.room(source.length) >>> 0;
     if (memory.buffer !== running.memory.buffer) memory = Buffer.from(running.memory.buffer);
     memory.write(source, from, "utf16le");
-    const at = running.render() >>> 0;
+    const at = running.render((extras.includes("anchors") ? 1 : 0) | (extras.includes("alerts") ? 2 : 0)) >>> 0;
     if (memory.buffer !== running.memory.buffer) memory = Buffer.from(running.memory.buffer);
     const html = memory.toString("utf16le", at, at + running.written() * 2);
     if (memory.length > MOST) {

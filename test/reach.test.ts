@@ -122,7 +122,7 @@ async function world({ journal, own, approve = false, several = false }: { journ
     collection: ["jobs", "people", "vault"], id: [...records, ...files, "nobody"], change: [...prepared, ...asks, ...txs, imported.change, own2.change, "nobody"], ids: [[job], [job, theirs]],
     version: [1, 2, 3], compare: [1, 2, true], by: ["owner", "me", { state: "in" }], before: [2, 9], limit: [1, 50], cursor: ["x"], as: ["owner"], wait: [0],
     where: ["note != ''", "secret != ''", "mine.name != ''", "person.name != ''"], search: ["mine", "ushTitle", "ushSecret"], sort: ["note", "secret", "count"],
-    fields: [["note"], ["secret"], ["both", "last"]], expand: [["person"], ["doc"]], html: [true, "<p>x</p>"], group: [["note"], ["title"], ["person"], ["person.name"]],
+    fields: [["note"], ["secret"], ["both", "last"]], expand: [["person"], ["doc"]], html: [true, "<p>x</p>"], markdown: [["anchors"]], group: [["note"], ["title"], ["person"], ["person.name"]],
     measures: [{ n: "count()" }, { n: "max(title)" }, { n: { op: "max", field: "title" } }, { n: { op: "max", field: "note" } }],
     data: [{ note: "n" }, { secret: "x" }, { note: "bad" }, { code: own ? "hushcode" : "b" }, { code: "a1" }, { code: "shut" }, { person: "nobody" }, { person }, { doc: "file_doc2" }, { picture: "file_doc" }, { mine: "boss" }, { name: "n", state: "in", from: "2026-01-06", to: "2026-01-07" }, { cost: "many" }, { last: "x" }],
     records: [[{ note: "n" }, { note: "bad" }], [{ id: job, data: { note: "bad" } }], [{ id: theirs, data: { note: "n" } }]],

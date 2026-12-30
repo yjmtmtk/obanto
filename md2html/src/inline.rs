@@ -76,8 +76,9 @@ pub struct Inline {
     pub targets: Vec<Target>,
     /// Emphasis, and what follows it. The entry 0 ends a chain.
     pub chain: Vec<(Option<Emphasis>, usize)>,
-    /// Whether the text might have an address without marks around it.
+    /// Whether the text might have an address without marks around it, and whether that may be one that begins with `www.`.
     pub bare: bool,
+    pub www: bool,
     /// Runs nothing was found for yet.
     waiting: Vec<usize>,
     opening: Vec<usize>,
@@ -95,13 +96,13 @@ pub struct Inline {
     from: usize,
 }
 
-pub const SPECIAL: Set = Set::of("\n\\`*_~[]!<&:");
+pub const SPECIAL: Set = Set::of("\n\\`*_~[]!<&:@");
 
 /// Raw HTML other than tags: how it begins behind `<`, and with what it ends.
 const SPANS: [(&str, &str); 4] = [("!--", "-->"), ("?", "?>"), ("![CDATA[", "]]>"), ("!", ">")];
 
 impl Inline {
-    /// Reads the text up to its end, from `from` on. What stands before does not count.
+    /// Reads the text up to its end, from `from` on. What stands before does not count. The first mark stands at `begin`.
     pub fn read(&mut self, all: &[u16], from: usize, begin: usize, to: usize, targets: &Targets, notes: &Notes, room: &mut usize) {
         let text = &all[..to];
         self.tokens.clear();
@@ -109,7 +110,7 @@ impl Inline {
         self.targets.clear();
         self.chain.clear();
         self.chain.push((None, 0));
-        self.bare = false;
+        self.bare = self.www;
         self.waiting.clear();
         self.brackets.clear();
         self.around = 0;
@@ -122,6 +123,8 @@ impl Inline {
         let mut i = begin;
         while i < to {
             let c = text[i];
+            // Whatever is beyond ASCII would be taken for a mark below.
+            debug_assert!(SPECIAL.has(c));
             i = match c as u8 {
                 b'\n' => {
                     let mut end = i;
@@ -149,18 +152,16 @@ impl Inline {
                     }
                     let end = i + 1 + image as usize;
                     let note = if notes.is_empty() { None } else { self.note(text, end - 1, targets, notes, *room) };
-                    if let Some((note, after)) = note {
-                        if !image {
-                            i = self.put(Token::Note(note), i, after);
-                        } else {
-                            i += 1;
+                    match note {
+                        Some(_) if image => i + 1,
+                        Some((note, after)) => self.put(Token::Note(note), i, after),
+                        None => {
+                            self.put(Token::Text((i, end)), i, end);
+                            let (token, waiting) = (self.tokens.len() - 1, self.waiting.len());
+                            self.brackets.push(Bracket { image, token, from: end, waiting, nested: false });
+                            end
                         }
-                        continue;
                     }
-                    self.put(Token::Text((i, end)), i, end);
-                    let (token, waiting) = (self.tokens.len() - 1, self.waiting.len());
-                    self.brackets.push(Bracket { image, token, from: end, waiting, nested: false });
-                    end
                 }
                 b']' => self.close(text, i, targets, room),
                 b'<' => self.angle(text, i),
@@ -173,6 +174,10 @@ impl Inline {
                 },
                 b':' => {
                     self.bare |= at(text, i + 1) == b'/' as u16 && at(text, i + 2) == b'/' as u16;
+                    i + 1
+                }
+                b'@' => {
+                    self.bare = true;
                     i + 1
                 }
                 _ => i + 1,
