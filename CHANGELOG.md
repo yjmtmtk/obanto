@@ -4,6 +4,12 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.51.5
+
+2026-12-30
+
+- Markdown becomes HTML faster: an article in about a sixth less time, a sentence in about a third less. It also takes less memory for long texts. What comes out is the same as before.
+
 ## 0.51.4
 
 2026-12-29
