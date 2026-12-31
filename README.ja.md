@@ -129,6 +129,18 @@ obanto rewind --back --yes                    # 戻したことを取り消す�
 - このフォルダから公開したのではないワークスペースは、`--name` と `--url` で選びます。
 - 手元のパソコンには、この履歴はありません。`.obanto` フォルダの写しを取っておくか、`obanto export` を使ってください。
 
+**戻さずに、過去の状態を見るだけ**なら、その時点のデータベースの写しを取り出せます。[Cloudflare のコマンド](https://developers.cloudflare.com/durable-objects/observability/export-database/)（`cf`、1.2.0 以降）を使います。ワークスペースには触れず、中のプログラムも動かないので、ワークスペースが開けなくなったときにも役立ちます。
+
+```sh
+npm install --global cf && cf auth login
+cf durable-objects export --worker obanto --class ObantoWorkspace --name workspace --timestamp "2027-01-31T09:30:00+09:00" --output before.sqlite
+sqlite3 -readonly before.sqlite "SELECT id, data FROM c_customers"
+```
+
+- `--worker` は、公開したときの名前です。ほかの 2 つは、いつも同じです。記録は `c_` にコレクションの名前を付けた表に、帳簿は `journal` にあります。`--timestamp` を付けなければ今の状態ですが、直前の変更が抜けることがあります。
+- ファイルには、役割に関係なく、全員の全部のデータと、ワークスペースが署名に使う秘密が入ります。人に渡さないでください。読んだことは、Obanto の記録に残りません。その時点より後に完全に消したものも、入っていることがあります。取り出せるのは、Cloudflare でその Worker を変更できる人だけです。見終わったら、消してください。
+- このファイルから戻すことはできません。R2 にあるもの、つまりファイルと、`archive` で移したものは入りません。引っ越しや控えには、`obanto export` を使います。
+
 ## 最新にする
 
 AI に「Obanto を最新にして」と頼みます。AI は、ワークスペースのフォルダで命令を 1 つ動かします。

@@ -129,6 +129,18 @@ obanto rewind --back --yes                    # undoes that, within 30 days
 - `--name` and `--url` choose a workspace that was not deployed from this folder.
 - On your own computer there is no such history. Keep copies of the folder `.obanto`, or use `obanto export`.
 
+**To see an earlier state without going back**, take a copy of the database as it was then, with [Cloudflare's own command](https://developers.cloudflare.com/durable-objects/observability/export-database/) (`cf`, 1.2.0 or later). The workspace is not touched, and none of its code runs, so it also helps when the workspace no longer opens.
+
+```sh
+npm install --global cf && cf auth login
+cf durable-objects export --worker obanto --class ObantoWorkspace --name workspace --timestamp "2027-01-31T09:30:00+09:00" --output before.sqlite
+sqlite3 -readonly before.sqlite "SELECT id, data FROM c_customers"
+```
+
+- `--worker` is the name the workspace was deployed with; the other two are always the same. The records of a collection are in the table `c_` with its name, the journal is in `journal`. Without `--timestamp` you get the present, perhaps without the last moments.
+- The file holds everything of everyone, whatever their roles, and the secrets the workspace signs with. Never pass it on. Obanto does not write down that it was read. It may also hold what was erased since then. Only people who may change the Worker in Cloudflare can take it. Delete it when you are done.
+- It cannot be put back, and what is in R2 is not in it: files, and what `archive` has moved. To move or to keep a copy, use `obanto export`.
+
 ## Upgrade
 
 Tell your AI "bring Obanto up to date". It runs one command in the folder of your workspace:
