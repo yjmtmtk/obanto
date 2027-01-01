@@ -15,14 +15,13 @@ import { DAY, duration, HOUR, offsetMinutes } from "./time.ts";
 import { checkLinks, linkScope } from "./links.ts";
 import { eventOf, happenedVar, happens, kindOfWhen } from "./events.ts";
 import { checkLocks } from "./locks.ts";
-import { alike } from "./json.ts";
 import { type Action, type Blueprint, type Collection, type Data, type Field, type Grant, isComputed, isExpression, isFound, type Trigger } from "./types.ts";
 
 export const EMPTY: Blueprint = { name: "New workspace", collections: {} };
 
 /**
  * A blueprint as it was stored, perhaps by an earlier version. What there is no more is left out here, so that nothing else has to know that it ever was:
- * entries of when about something that does not happen any more, such as member.join, and invite of a role, both until 0.60. gone hears what that was.
+ * entries of when about something that does not happen any more, such as member.join, invite of a role, both until 0.60, shortcuts of a role until 0.35, and plugins until 0.34. gone hears what that was.
  */
 export function stored(body: unknown, gone: (path: string) => void = () => {}): Blueprint {
   const bp = JSON.parse(String(body)) as Blueprint;
@@ -31,10 +30,10 @@ export function stored(body: unknown, gone: (path: string) => void = () => {}): 
       delete bp.when![name];
       gone(`when.${name}`);
     }
-  for (const [name, role] of Object.entries(bp.roles ?? {}) as [string, Data][])
-    if ("invite" in role) {
-      delete role.invite;
-      gone(`roles.${name}.invite`);
+  for (const [at, of, key] of [["", bp, "plugins"], ...Object.entries(bp.roles ?? {}).flatMap(([name, role]) => ["invite", "shortcuts"].map((key) => [`roles.${name}.`, role, key]))] as [string, Data, string][])
+    if (Object.hasOwn(of, key)) {
+      delete of[key];
+      gone(`${at}${key}`);
     }
   return writtenOut(bp);
 }
@@ -43,12 +42,12 @@ export function stored(body: unknown, gone: (path: string) => void = () => {}): 
  * Checks a blueprint. Returns every mistake at once, because one at a time costs an AI many round trips.
  * Expressions are compiled to SQL here, so unknown names and typos are found before anything runs.
  */
-export function validate(input: unknown, had?: Blueprint): Blueprint {
+export function validate(input: unknown): Blueprint {
   const problems: Problem[] = [];
   const { bad, shape, entries } = shapes(problems);
   shape("", input, {
     name: "string", description: "string", timezone: "string", collections: "object",
-    actions: "object", roles: "object", hooks: "object", jobs: "object", when: "object", inbox: "object", apps: "object", plugins: "object", agentLimit: "string", session: "string", sessionMax: "string", invitations: "string", connections: "string", keepFiles: "string", archive: "object",
+    actions: "object", roles: "object", hooks: "object", jobs: "object", when: "object", inbox: "object", apps: "object", agentLimit: "string", session: "string", sessionMax: "string", invitations: "string", connections: "string", keepFiles: "string", archive: "object",
   }, ["name", "collections"]);
   if (kindOf((input as Data | null)?.collections) !== "object") throwProblems(problems);
   const bp = structuredClone(input) as unknown as Blueprint;
@@ -64,8 +63,24 @@ export function validate(input: unknown, had?: Blueprint): Blueprint {
   for (const [name, c] of Object.entries(bp.collections)) for (const [what, part] of [["", c], [".fields", c?.fields]] as const) if (kindOf(part) !== "object") { bad(`collections.${name}${what}`, "must be an object"); break; }
   if (problems.length > before) throwProblems(problems);
 
+  // A name that is not there is not there, also when it is one that every object has, such as toString.
+  for (const map of [bp.collections, bp.actions, bp.roles, ...Object.values(bp.collections).map((c) => c.fields)]) if (kindOf(map) === "object") Object.setPrototypeOf(map, null);
   // Each writes down what is wrong with its part, in this order.
-  const check: Check = { bp, had, bad, shape, entries };
+  try {
+    parts({ bp, bad, shape, entries });
+  } catch (e) {
+    // Where a part has another shape than it may have, what looks into it later can only stumble. What is wrong is written down by then.
+    if (e instanceof ObantoError || !problems.length) throw e;
+  }
+  // Compiling expressions over a broken shape would only list follow-on mistakes.
+  if (problems.length) throwProblems(problems);
+  expressions(bp, bad);
+  if (problems.length) throwProblems(problems);
+  return bp;
+}
+
+function parts(check: Check) {
+  const { bp, bad, shape, entries } = check;
   collections(check);
   actions(check);
   roles(check);
@@ -90,13 +105,6 @@ export function validate(input: unknown, had?: Blueprint): Blueprint {
   when(check);
   inbox(check);
   apps(check);
-  // Until 0.34.0 there were plugins. Settings of one do nothing now. As they were, they must not stand in the way of every other change.
-  for (const [name, config] of entries("plugins", bp.plugins, NAME)) if (!Object.hasOwn(had?.plugins ?? {}, name) || !alike(config, had!.plugins![name])) bad(`plugins.${name}`, "there are no plugins any more. A website or an app is made outside and uses the API: see the guide rest");
-  // Compiling expressions over a broken shape would only list follow-on mistakes.
-  if (problems.length) throwProblems(problems);
-  expressions(bp, bad);
-  if (problems.length) throwProblems(problems);
-  return bp;
 }
 
 const throwProblems = (problems: Problem[]): never =>

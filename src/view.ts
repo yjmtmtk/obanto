@@ -106,7 +106,7 @@ function blueprint(changes: { path: string; kind: string; careful: boolean; befo
     if (v === "*") return t("everyField");
     if (typeof v !== "boolean") return v === "ask" ? t("askPerson") : safe(typeof v === "string" ? v : JSON.stringify(v));
     if (path[0] !== "roles" && path.includes("ask")) return t(v ? "always" : "none");
-    return path.at(-1) === "ask" ? t(v ? "always" : "none") : ["faceId", "signIn"].includes(path.at(-1)!) ? t(v ? "yes" : "no") : t(v ? "allow" : "deny");
+    return path.at(-1) === "ask" ? t(v ? "always" : "none") : ["faceId", "signIn", "spokenFor"].includes(path.at(-1)!) ? t(v ? "yes" : "no") : t(v ? "allow" : "deny");
   };
   /** What a role sees, by the names of the fields. Two long lists side by side hide the one that is new, so then only what differs is said. */
   const listed = (path: string[], a: unknown, b: unknown): { before: string | null; after: string } | null => {

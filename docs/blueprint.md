@@ -345,6 +345,7 @@ Everybody who works here, but for the owner, is a record: of the staff of a shop
 ```
 
 - **`signIn` lets the records of `of` in themselves**, with AIs and devices of their own. They approve, get notices and undo where their role says so. Without it they are customers, whom a site speaks for.
+- **A site with `for` cannot act in a role with `signIn`**, also where both kinds stand in one list. Whoever had its key could do what the staff can. Where customers come through the site and through an AI of their own, as in a shop, add `"spokenFor": true` to their role, never to one of people who work here. The owner is asked.
 - **What is in the record decides, at every moment.** Write until when somebody helps out into `until`, and they are out the day after. Write yesterday, and they are out at once. Nobody needs a job for it. What they wrote stays.
 - **Inviting** is `invite` with the id of the record as `member`. A role does it for the records named in `invite` under `can`, `true` for all. The owner can always, and decides about a device.
 - **Nobody gives more than they have.** Whoever hands somebody a way in, or changes what decides the roles of somebody who has one, needs to be allowed everything those roles allow, in one role of their own. Otherwise the owner is asked, and sees which role it is. It holds for actions, jobs, files and undo as well, and for a role that begins later. What decides one's own roles always asks. Conditions are compared as they are written.

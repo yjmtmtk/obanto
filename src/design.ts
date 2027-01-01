@@ -10,7 +10,7 @@ import { local } from "./persons.ts";
 import { type Problem, record as checkRecord } from "./fields.ts";
 import { alike, mergePatch } from "./json.ts";
 import { askNotes, holdsBack, silentTells, spelledOut, type Uses, usesOf } from "./reach.ts";
-import { blindTo, cannotCreate, grantOf, readable, showTo } from "./rights.ts";
+import { blindTo, cannotCreate, grantOf, readable, showTo, spoken } from "./rights.ts";
 import { createCollections } from "./schema.ts";
 import { renameSearch } from "./search.ts";
 import { type Actor, type Blueprint, type Data, isComputed, isFound, isSystemField } from "./types.ts";
@@ -42,21 +42,22 @@ export class Design {
     });
     const lost = Object.entries({ ...bp.collections, ...bp.actions }).flatMap(([name, { approver }]) =>
       namesSaid(approver).filter((who) => !this.home.peopleNamed(bp, who).length).map((who) => `The approver of ${name} is "${who}", but no person has this id or role, so only the owner can approve`));
-    const idle = Object.keys(bp.plugins ?? {}).map((name) => `Obanto has no plugins any more, so plugins.${name} does nothing. Take it out: { "patch": { "plugins": { "${name}": null } } }`);
-    idle.push(...Object.entries(bp.roles ?? {}).filter(([, role]) => role.shortcuts !== undefined).map(([name]) => `Obanto has no shortcuts any more, so roles.${name}.shortcuts does nothing. Take it out: { "patch": { "roles": { "${name}": { "shortcuts": null } } } }`));
     const nobody = Object.entries(bp.roles ?? {}).filter(([name, role]) => role.approve && !role.signIn && !this.home.peopleNamed(bp, name).length)
       .map(([name]) => `Nobody can have the role ${name}, which approves: programs cannot, and people who work here are records. Give it of and signIn, see the guide blueprint`);
+    // One from before 0.61.1 may have been enough then. It must not stand in the way of every other change.
+    nobody.push(...Object.entries(bp.roles ?? {}).filter(([, role]) => role.for && !Object.values(bp.roles!).some((r) => r.of === role.for && spoken(r)))
+      .map(([name, role]) => `The role ${name} speaks for nobody: every role of ${role.for} has signIn. If these are customers and not people who work here, add "spokenFor": true to their role`));
     const gone: string[] = [];
     const now = this.home.db.all("SELECT body FROM blueprints WHERE rev = ?", this.home.rev)[0];
-    if (now) stored(now.body, (path) => void gone.push(`${path} is left out: Obanto has no such thing any more, and it did nothing. People who work here are records, see the guide blueprint`));
-    return [...askNotes(bp), ...gone, ...idle, ...nobody, ...unset, ...lost, ...silentTells(bp), ...new Set(silent)];
+    if (now) stored(now.body, (path) => void gone.push(`${path} is left out: Obanto has no such thing any more, and it did nothing. See the guide blueprint`));
+    return [...askNotes(bp), ...gone, ...nobody, ...unset, ...lost, ...silentTells(bp), ...new Set(silent)];
   }
 
   /** The blueprint that is sent: all of it, a patch, or an earlier revision. As it will be stored, with what the roles read written out. */
   next = (input: Data): Blueprint => this.sent(input).next;
 
   private sent(input: Data): { next: Blueprint; notes: string[] } {
-    const { bp, notes } = input.revision === undefined ? spelledOut(this.written(input)) : { bp: validate(this.revision(Number(input.revision)), this.revision(Number(input.revision))), notes: [] };
+    const { bp, notes } = input.revision === undefined ? spelledOut(this.written(input)) : { bp: validate(this.revision(Number(input.revision))), notes: [] };
     const next = input.show ? structuredClone(bp) : bp;
     for (const [path, roles] of Object.entries((input.show ?? {}) as Record<string, unknown>)) {
       const [collection = "", field = ""] = path.split(".");
@@ -84,7 +85,7 @@ export class Design {
     const whole = input.blueprint as Blueprint | undefined;
     // Left out, the clock stays as it is: nobody means every time to move by hours. Whoever wants UTC writes it.
     const sent = whole && typeof whole === "object" && whole.timezone === undefined && base.timezone ? { ...whole, timezone: base.timezone } : whole;
-    return validate(this.withoutGone((sent ?? mergePatch(base, patch)) as Blueprint, rename), this.home.blueprint);
+    return validate(this.withoutGone((sent ?? mergePatch(base, patch)) as Blueprint, rename));
   }
 
   /** What was removed goes out of what the roles read, too. What was never there is a mistake, and stays for validate() to name. */

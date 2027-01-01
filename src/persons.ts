@@ -35,7 +35,8 @@ const SEEN_MAX = 20;
 const TOLD_MAX = 50;
 const SAFE = new Set(["id", "createdAt", "createdBy"]);
 
-const mine = (bp: Blueprint, collection?: string): Named[] => Object.entries(bp.roles ?? {}).filter(([, r]) => r.signIn && r.of && (collection === undefined || r.of === collection));
+export const ofRecords = (bp: Blueprint, collection?: string): Named[] => Object.entries(bp.roles ?? {}).filter(([, r]) => r.of && (collection === undefined || r.of === collection));
+const mine = (bp: Blueprint, collection?: string): Named[] => ofRecords(bp, collection).filter(([, r]) => r.signIn);
 
 /** The stored fields of a record that a condition goes by, through its formulas too. A path that leads out of the record is given back as it is. */
 function restsOn(bp: Blueprint, collection: string, source: string | Node, seen = new Set<string>()): { fields: Set<string>; out: string[] } {
@@ -184,13 +185,23 @@ export class Persons {
   /** Whether this is the id of a record people sign in with, be it deleted. Nobody else gets such an id. */
   taken = (id: string): boolean => this.find(id) !== null;
 
-  /** Somebody with the roles they have at this moment, or null. */
+  /**
+   * Who a record is, with the roles it has at this moment: all of them, for whoever a program speaks for, or only those somebody signs in with. null when
+   * there is no such record, or no role fits it.
+   */
+  standing(of: string, id: string, all: Named[]): Omit<Actor, "kind"> | null {
+    const row = all.length ? this.home.raw(of, id) : null;
+    const roles = row && !row.deletedAt ? this.met(all, of, [id]).get(id)! : [];
+    // Whatever is written down about them holds the id only, so that erasing the record is enough to forget them. called() gives the name.
+    return roles.length ? { id, name: id, role: roles[0]!, ...(roles.length > 1 ? { roles } : {}), of } : null;
+  }
+
+  /** Somebody who signs in, with the roles they have at this moment, or null. */
   who(id: string): Actor | null {
     const of = this.place(id);
-    const roles = of ? this.met(mine(this.home.blueprint, of), of, [id]).get(id)! : [];
-    const actor = { id, name: id, role: roles[0]!, ...(roles.length > 1 ? { roles } : {}), kind: "person", of: of! } as const;
-    // Looked up each time and never written down, so that erasing the record is enough to forget them.
-    return roles.length ? { ...actor, name: this.home.called(actor) } : null;
+    const found = of ? this.standing(of, id, mine(this.home.blueprint, of)) : null;
+    const actor = found && { ...found, kind: "person" as const };
+    return actor && { ...actor, name: this.home.called(actor) };
   }
 
   /** The roles somebody has or can have as their record stands, whatever the day. */
@@ -394,4 +405,4 @@ export class Persons {
 }
 
 /** A role by what it may do alone. */
-const bare = ({ of: _, where: __, signIn: ___, ...r }: Role): Role => r;
+const bare = ({ of: _, where: __, signIn: ___, spokenFor: ____, ...r }: Role): Role => r;

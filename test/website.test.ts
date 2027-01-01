@@ -114,12 +114,12 @@ test("what a workspace still says of a plugin stands in nobody's way, and nothin
   const top = await handle(new Request("https://x.test/"), { workspace, blobs: null });
   assert.match(await top.text(), /Connect an AI/);
   assert.equal(((call(workspace, banto, "find", { collection: "news" }) as Data).records as Data[]).length, 1);
-  assert.match(JSON.stringify(act({ patch: { description: "x" } }).notes), /no plugins any more.*plugins\.site/);
+  assert.match(JSON.stringify(act({ patch: { description: "x" } }).notes), /plugins is left out/);
   assert.equal(workspace.blueprint.description, "x");
   refuses("invalid", () => act({ patch: { plugins: { other: {} } } }));
   refuses("invalid", () => act({ patch: { plugins: { site: { pages: { "/": null } } } } }));
-  assert.notEqual(act({ patch: { plugins: { site: null } } }).state, "waiting", "nobody has to be asked about what does nothing");
-  assert.deepEqual(workspace.blueprint.plugins ?? {}, {});
-  const back = act({ revision: before });
-  assert.equal(back.state, "waiting", "an earlier blueprint that had it can come back, once a person has seen what is in it");
+  assert.notEqual(act({ patch: { plugins: null } }).state, "waiting", "nobody has to be asked about what does nothing");
+  assert.ok(!("plugins" in workspace.blueprint));
+  assert.notEqual(act({ revision: before }).state, "waiting", "an earlier blueprint that had it comes back without it");
+  assert.ok(!("plugins" in workspace.blueprint));
 });

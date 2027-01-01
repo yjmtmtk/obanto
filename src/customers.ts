@@ -1,10 +1,12 @@
 import type { Core } from "./core.ts";
 import { appName } from "./actors.ts";
 import { fail } from "./errors.ts";
+import { ofRecords } from "./persons.ts";
+import { spoken } from "./rights.ts";
 import type { Actor, Blueprint, Role } from "./types.ts";
 
 /** What this needs of the workspace. */
-export type Counterpart = Pick<Core, "blueprint" | "time" | "roles" | "visible" | "raw" | "placeOf" | "over" | "evaluate" | "titlesOf">;
+export type Counterpart = Pick<Core, "blueprint" | "roles" | "visible" | "raw" | "placeOf" | "titlesOf" | "persons">;
 
 /**
  * People from outside who are records of the workspace, such as the customers of a shop. They stand beside the members: rights, limits and the journal go by
@@ -19,16 +21,8 @@ export class Customers {
 
   /** Somebody with the roles they have at this moment. null when there is no such record, or no role fits it. */
   who(collection: string, id: string): Actor | null {
-    const of = Object.entries(this.home.blueprint.roles ?? {}).filter(([, role]) => role.of === collection);
-    if (!of.length) return null;
-    const record = this.home.raw(collection, id);
-    if (!record || record.deletedAt) return null;
-    const wheres = of.flatMap(([, role]) => role.where ?? []);
-    const met = this.home.evaluate(wheres, this.home.over(collection, this.home.time()), { collection, id });
-    let i = 0;
-    const roles = of.filter(([, role]) => !role.where || met[i++] === 1).map(([name]) => name);
-    // Whatever is written down about them holds the id only, so that erasing the record is enough to forget them. called() gives the name.
-    return roles.length ? { id, name: id, role: roles[0]!, ...(roles.length > 1 ? { roles } : {}), kind: "customer", of: collection, outside: true } : null;
+    const actor = this.home.persons.standing(collection, id, ofRecords(this.home.blueprint, collection).filter(([, role]) => spoken(role)));
+    return actor && { ...actor, kind: "customer", outside: true };
   }
 
   /** The collection of those somebody may speak for. */
@@ -43,7 +37,7 @@ export class Customers {
 
   /** Somebody of this collection, or a refusal. */
   known = (collection: string, id: string): Actor =>
-    this.who(collection, id) ?? fail("forbidden", `Nobody with the id "${id.slice(0, 80)}" in ${collection} may do anything here now`, "The record is not there, or fits none of the roles of this collection.");
+    this.who(collection, id) ?? fail("forbidden", `Nobody with the id "${id.slice(0, 80)}" in ${collection} may do anything here now`, "The record is not there, or fits none of the roles of this collection. A role with signIn does not count, unless it has spokenFor.");
 
   /** What people call somebody, as far as a reader sees it. */
   called(actor: Actor, reader: Actor | null = null): string {

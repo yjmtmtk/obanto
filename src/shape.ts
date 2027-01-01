@@ -69,8 +69,8 @@ export function shapes(problems: Problem[]) {
   return { bad, shape, entries };
 }
 
-/** What every check of a part is given. had is the blueprint before this one. */
-export interface Check extends ReturnType<typeof shapes> { bp: Blueprint; had?: Blueprint }
+/** What every check of a part is given. */
+export interface Check extends ReturnType<typeof shapes> { bp: Blueprint }
 
 export function fieldsShape(check: Check, at: string, fields: unknown, where: "collection" | "input" | "list") {
   const { bp, bad, shape, entries } = check;

@@ -195,11 +195,11 @@ export interface Role {
   of?: string;
   /** They have keys and devices of their own. See src/persons.ts. */
   signIn?: boolean;
+  /** Goes with signIn: a program with `for` may act in this role as well. Without signIn it always may. See spoken() in src/rights.ts. */
+  spokenFor?: boolean;
   where?: string;
   /** Whoever has this role may speak for the records of this collection, such as a website for its customers. */
   for?: string;
-  /** Whom they could share shortcuts with, which there were until 0.35.0. It does nothing. */
-  shortcuts?: boolean | string[];
 }
 interface Hook {
   on: string | string[];
@@ -287,8 +287,6 @@ export interface Blueprint {
   inbox?: Record<string, Inbox>;
   /** Apps made elsewhere that members sign in to with this workspace. */
   apps?: Record<string, App>;
-  /** Settings of plugins, which there were until 0.34.0. They do nothing. */
-  plugins?: Record<string, Data>;
 }
 
 /** An app made elsewhere. Whoever opens it proves here who they are, and the app hears it by OpenID Connect. */

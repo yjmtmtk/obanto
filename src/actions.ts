@@ -1,20 +1,13 @@
 import { approverShape, asksIn, type Check, checksShape, FIELD_NAME, fieldsShape, NAME } from "./shape.ts";
+import { TAKEN } from "./standard.ts";
 import type { Action, Step } from "./types.ts";
-
-/** Action names become MCP tool names too, so they cannot repeat the standard ones. */
-const RESERVED = new Set([
-  "describe", "openapi", "check", "guide", "hook_secret", "find", "get", "summarize", "free_time", "create", "update", "delete", "run", "journal", "undo",
-  // Those from before 0.21.0 stay taken: whoever still calls them hears what they are called now.
-  "changes", "import_status", "asks", "decide", "plan", "apply", "blueprint", "members", "reads", "erasures", "save_member", "issue_key", "revoke_key",
-  "purge", "history", "restore", "prepare", "prepared", "preview", "preview_link", "release", "dump", "load", "files", "file_link", "upload", "upload_link", "uploads", "delete_file", "catch_up", "note", "messages", "retry", "help", "invite", "join", "ask", "open", "start_trial", "in_trial", "end_trial",
-]);
 
 /** Whether the actions of a blueprint are written as they may be. */
 export function actions(check: Check) {
   const { bp, bad, shape, entries } = check;
   for (const [name, value] of entries("actions", bp.actions, NAME)) {
     const at = `actions.${name}`;
-    if (RESERVED.has(name)) bad(at, "is the name of a standard tool");
+    if (TAKEN.has(name)) bad(at, "is the name of a standard tool");
     if (!shape(at, value, {
       label: "string", description: "string", on: "string", input: "object", require: "array", ask: "any", approver: "string", faceId: "boolean", steps: "array", answer: "object",
     }, ["steps"])) continue;

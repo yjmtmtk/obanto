@@ -4,6 +4,16 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.61.1
+
+2027-01-01
+
+- **A site or program with `for` no longer acts in a role with `signIn`.** Where staff and customers stood in one list, whoever had the key of the website could do what the staff can. Anything that waits for a confirmation waited all the same, and approving or inviting was never possible that way. Workspaces where the site speaks for a list of customers alone are not affected.
+- If customers come through a site and also sign in themselves, add `"spokenFor": true` to their role. Until then the site cannot act for them in it. The owner is asked.
+- An action cannot be called `withdraw`, `end_session`, `read_csv`, `import_csv` or `export_csv` any more. One with such a name could never be run.
+- A blueprint with something of the wrong kind in it, such as a list where a name belongs, is always refused with where the mistake is. Some used to end in an internal error.
+- What a blueprint still has of plugins and shortcuts, gone since 0.34 and 0.35, is left out by itself.
+
 ## 0.61.0
 
 2027-01-01

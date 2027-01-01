@@ -9,6 +9,7 @@ import { EXTRAS } from "./markdown.ts";
 import { openapi } from "./openapi.ts";
 import { askOf } from "./rights.ts";
 import { inParts } from "./parts.ts";
+import { type Name, those } from "./standard.ts";
 import type { Actor, Data } from "./types.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -60,12 +61,9 @@ const WRITE: Record<string, Schema> = {
   preview: flag("true returns what would change without changing it"),
   gives: object("Only when an answer asks for it: whom this gives which roles, as it says"),
 };
-/** What may also be asked with GET, because it changes nothing and shows no secret. */
-export const SAFE = new Set(["describe", "openapi", "find", "get", "summarize", "free_time", "changes", "blueprint", "members", "messages", "file_link", "files", "history", "reads", "erasures"]);
-/** What an app made elsewhere may use of these. Actions of the workspace come beside them. How the workspace works, its people and its keys are not for it, whoever signed in. */
-const OUTSIDE = new Set(["describe", "openapi", "find", "get", "summarize", "free_time", "create", "update", "delete", "history", "changes", "file_link", "files"]);
-/** What a copy for a trial does not do: keys and ways in are those of the real workspace, and so are files and what leaves it. */
-const REAL_ONLY = new Set(["invite", "issue_key", "revoke_key", "end_session", "hook_secret", "dump", "load", "export_csv", "import_csv", "read_csv", "file_link", "upload_link", "delete_file", "preview_link", "retry", "start_trial", "in_trial", "end_trial"]);
+export const SAFE = those("get");
+const OUTSIDE = those("outside");
+const REAL_ONLY = those("realOnly");
 const collection = text("Name of the collection");
 const id = text("id of the record");
 const itsId = text("id of the record. Leave it out where describe says single, since there is only one");
@@ -73,8 +71,7 @@ const version = number("The version you read. If a field you write has changed s
 const WHERE = "A condition, such as state == 'open' and total >= 1000";
 
 const keeper = (workspace: Workspace, actor: Actor) => ["owner", "banto"].includes(actor.role);
-/** What the owner and banto can also do as another member would, to check a role: look, and try what writes. */
-const AS_OTHERS = new Set(["describe", "find", "get", "summarize", "free_time", "history", "changes", "create", "update", "delete", "restore"]);
+const AS_OTHERS = those("as");
 const WHO = "as this member, a visitor with public, or a customer with collection/id";
 const LOOK_AS = { as: text(`For the owner and banto, to check a role: answers ${WHO}, would see it`) };
 const TRY_AS = { as: text(`For the owner and banto, to check a role: only tries it, ${WHO}. Never saves`) };
@@ -86,7 +83,7 @@ const has = (flagName: "journal" | "undo") => (workspace: Workspace, actor: Acto
   keeper(workspace, actor) || workspace.roles(actor).some((role) => role[flagName] === true);
 
 function op(
-  name: string, title: string, description: string, effect: Op["effect"],
+  name: Name, title: string, description: string, effect: Op["effect"],
   input: Record<string, Schema>, required: string[], open: Op["open"], run: Op["run"], more: Partial<Op> = {},
 ): Op {
   return {
@@ -532,8 +529,10 @@ function assertInput(found: Op, input: Data) {
     fail("invalid", `The input of ${found.name} is not right (${problems.map((p) => `${p.field}: ${p.message}`).join(" / ")})`, undefined, problems);
 }
 
+const whoSignsIn = (workspace: Workspace, of: string, id: string) => ((who) => (who?.of === of ? who : null))(workspace.people.member(id));
+
 /** What shows records or adds them up. */
-const FIGURES = new Set(["find", "get", "summarize"]);
+const FIGURES = those("figures");
 
 /** Every entrance comes through here. triedBy is whoever tries this in the place of actor. Checks that the caller sees the operation and the shape of the input, then hands it to the workspace. */
 export function call(workspace: Workspace, actor: Actor, name: string, input: unknown, viaMcp = false, triedBy?: Actor): unknown {
@@ -578,7 +577,7 @@ function carryOut(workspace: Workspace, actor: Actor, name: string, sent: unknow
     const { as, ...own } = input as Data;
     if (!keeper(workspace, actor)) return fail("forbidden", "Only the owner and banto can look as someone else");
     const [of, whom] = String(as).split("/") as [string, string?];
-    const other = as === "public" ? PUBLIC : whom !== undefined ? workspace.customers.known(of, whom) : workspace.people.member(String(as)) ?? fail("not_found", `There is no member "${String(as)}"`, "members lists them; one that is disabled can see nothing. For visitors, use public.");
+    const other = as === "public" ? PUBLIC : whom !== undefined ? workspace.customers.who(of, whom) ?? whoSignsIn(workspace, of, whom) ?? workspace.customers.known(of, whom) : workspace.people.member(String(as)) ?? fail("not_found", `There is no member "${String(as)}"`, "members lists them; one that is disabled can see nothing. For visitors, use public.");
     if (!available(workspace, other).some((o) => o.name === name)) return fail("forbidden", `${as === "public" ? "Visitors" : String(as)} cannot use ${name}`, "What they may use is in describe with the same as.");
     const seenAs = { id: other.id, role: other.role, ...(other.roles ? { roles: other.roles } : {}) };
     // Whoever looks as somebody else is the one who reads.

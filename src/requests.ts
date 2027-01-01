@@ -7,14 +7,14 @@ import { ObantoError, type ErrorCode, fail, failTo } from "./errors.ts";
 import { alike } from "./json.ts";
 import type { Waiting } from "./phones.ts";
 import { showSize } from "./shelf.ts";
+import { those } from "./standard.ts";
 import { localDate } from "./time.ts";
 import type { Actor, Blueprint, Data } from "./types.ts";
 
 /** Before the name of a role, where the id of a member could stand as well. */
 export const ROLE = "role:";
-/** Cannot be undone, so the device shows the person every time. */
-const FOR_GOOD = ["purge", "delete_file", "issue_key", "invite"];
-const OWNER_ONLY = new Set(["apply", "save_member", "invite", "issue_key", "revoke_key"]);
+const FOR_GOOD = those("forGood");
+const OWNER_ONLY = those("owner");
 
 /** What this needs of the workspace. */
 export type Counter = Pick<Core, "db" | "reads" | "blueprint" | "rev" | "zone" | "base" | "changes" | "drafts" | "imports" | "past" | "people" | "persons" | "eraser" | "design" | "phones" | "post" | "events" | "time" | "forget" | "asNow" | "roles" | "called" | "isOwner" | "runsWorkspace" | "bearing" | "begin" | "redo" | "concluded" | "commit" | "net" | "raw" | "titlesOf" | "previewFor" | "namesIn" | "wordsFor" | "opName">;
@@ -281,7 +281,7 @@ export class Requests {
   pressable(id: string, person: Actor, connection: string): boolean {
     const c = this.asked(id);
     if (!c || !this.mayAnswer(id, person)) return false;
-    return this.home.people.sessionMs > 0 && this.home.people.sessionOf(connection)?.member === person.id && !FOR_GOOD.includes(opOf(c)) && !this.needsDevice(c);
+    return this.home.people.sessionMs > 0 && this.home.people.sessionOf(connection)?.member === person.id && !FOR_GOOD.has(opOf(c)) && !this.needsDevice(c);
   }
 
   /** Whether only a device proves the person here, however lately they answered. */

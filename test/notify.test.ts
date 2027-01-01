@@ -252,7 +252,7 @@ test("a workspace that had shortcuts goes on: they stay where they are, and noth
   const { change } = t.do(t.agent(t.ken), "waste", { id: item });
   t.db.all("UPDATE changes SET steps = ?, shown = ?, subject = ? WHERE id = ?", JSON.stringify([{ op: "share_shortcut", input: { id: "sc_1", for: ["staff"] } }]), JSON.stringify([{ shortcut: { id: "sc_1", title: "Stock", for: ["staff"], forNames: ["Staff"], reads: [], does: [] } }]), JSON.stringify(["shortcut:staff"]), change);
   const old = structuredClone(t.workspace.blueprint);
-  old.roles!.manager!.shortcuts = ["staff", "gone"];
+  (old.roles!.manager as Data).shortcuts = ["staff", "gone"];
   t.db.all("UPDATE blueprints SET body = ? WHERE rev = (SELECT max(rev) FROM blueprints)", JSON.stringify(old));
   createSystem(t.db);
   assert.equal(t.db.all("SELECT count(*) n FROM shortcuts")[0]!.n, 1);
@@ -263,8 +263,8 @@ test("a workspace that had shortcuts goes on: they stay where they are, and noth
   assert.match((await o.send(`/ask/${change}`, { answer: "approve", open: true })).body.error.text, /ショートカットがありません/);
   assert.deepEqual((await o.list()).waits, [], "it is over then");
 
-  assert.match(JSON.stringify(t.do(owner, "apply", { patch: { description: "x" } }).notes), /no shortcuts any more.*roles\.manager\.shortcuts/);
+  assert.match(JSON.stringify(t.do(owner, "apply", { patch: { description: "x" } }).notes), /roles\.manager\.shortcuts is left out/);
   refuses("invalid", () => t.do(owner, "apply", { patch: { roles: { helper: { shortcuts: true } } } }), /mistake/);
   assert.notEqual(t.do({ id: "banto", name: "Banto", role: "banto", kind: "agent" }, "apply", { patch: { roles: { manager: { shortcuts: null } } } }).state, "waiting", "nobody has to be asked about what does nothing");
-  assert.equal(t.workspace.blueprint.roles!.manager!.shortcuts, undefined);
+  assert.ok(!("shortcuts" in t.workspace.blueprint.roles!.manager!));
 });

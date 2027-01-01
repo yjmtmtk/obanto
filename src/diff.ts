@@ -144,16 +144,7 @@ export function diff(before: Blueprint, after: Blueprint, held: ReadonlySet<stri
   // Its name stands on the page where people sign in, so another name is a matter for a person too.
   section("apps", before.apps as unknown as Data, after.apps as unknown as Data, (kind) => kind !== "remove", (_, path, a, b) => { if (!equal(a, b)) changes.push({ path, kind: "change", careful: true }); });
   const at = (bp: Blueprint, path: string) => path.split(".").reduce<unknown>((v, key) => (v as Data | undefined)?.[key], bp);
-  const parts: Change[] = [...new Set([...Object.keys(before.plugins ?? {}), ...Object.keys(after.plugins ?? {})])].flatMap((name) => {
-    const [old, now] = [before.plugins?.[name] ?? null, after.plugins?.[name] ?? null];
-    if (alike(old, now)) return [];
-    // Taking one out changes nothing, so nobody needs to look.
-    return [{ path: `plugins.${name}`, kind: kindOf(old, now), careful: now !== null, before: old, after: now }];
-  });
-  return [
-    ...changes.map((c) => (c.careful ? { ...c, before: at(before, c.path) ?? null, after: at(after, c.path) ?? null } : c)),
-    ...parts,
-  ];
+  return changes.map((c) => (c.careful ? { ...c, before: at(before, c.path) ?? null, after: at(after, c.path) ?? null } : c));
 }
 
 /** Whether a role is one of people from outside, who are there as soon as it is. */

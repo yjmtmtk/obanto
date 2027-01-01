@@ -244,6 +244,12 @@ export function invitesOf(role: Role, collection: string): Grant | null {
   return typeof can === "object" && can.invite ? (can.invite === true ? {} : can.invite) : null;
 }
 
+/**
+ * Whether a program with `for` can act in this role. People who sign in themselves prove who they are, and a program only says so: whoever has its key could
+ * do what any of them can. So their roles are left out, unless the role says otherwise.
+ */
+export const spoken = (role: Role): boolean => !!role.of && (!role.signIn || !!role.spokenFor);
+
 /** In what a role may do more than another one, as places in it. Empty when it only does less. Each comes with the blueprint it is in. A limit is a brake and no right. */
 export function beyond([was, before]: [Blueprint, Role], [is, after]: [Blueprint, Role]): string[] {
   const keys = (a: object = {}, b: object = {}) => new Set(["*", ...Object.keys(a), ...Object.keys(b)]);
@@ -256,6 +262,7 @@ export function beyond([was, before]: [Blueprint, Role], [is, after]: [Blueprint
     ...[...keys(before.can, after.can)].filter((k) => asksFree(is, after, k) && !asksFree(was, before, k)).map((k) => `can.${k}.free`),
     ...[...keys(before.can, after.can)].filter((k) => !narrowerGrant(invitesOf(before, k), invitesOf(after, k))).map((k) => `can.${k}.invite`),
     ...(after.signIn && !before.signIn ? ["signIn"] : []),
+    ...(same && spoken(after) && !spoken(before) && (after.spokenFor || Object.values(is.roles ?? {}).some((r) => r.for === after.of)) ? ["spokenFor"] : []),
     ...(["journal", "undo"] as const).filter((k) => after[k] && !before[k]),
     ...(uploads(after) <= uploads(before) ? [] : ["upload"]),
     ...[...keys(before.run, after.run)].filter((k) => !narrowerGrant(runOf(before, k), runOf(after, k))).map((k) => `run.${k}`),

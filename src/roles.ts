@@ -1,17 +1,16 @@
-import { alike } from "./json.ts";
 import { BUILTIN_ROLES, fileSize, parseLimit } from "./rights.ts";
 import { type Check, NAME } from "./shape.ts";
 import { type Collection, type Data, type Grant, isSystemField, type Role } from "./types.ts";
 
 /** Whether the roles of a blueprint are written as they may be. */
 export function roles(check: Check) {
-  const { bp, had, bad, shape, entries } = check;
+  const { bp, bad, shape, entries } = check;
   for (const [name, value] of entries("roles", bp.roles, NAME)) {
     const at = `roles.${name}`;
     if (BUILTIN_ROLES.includes(name)) bad(at, "owner, banto and system are built in and cannot be changed");
     if (!shape(at, value, {
       label: "string", description: "string", can: "object", run: "object", approve: "any",
-      journal: "boolean", undo: "boolean", upload: "any", limit: "string", invite: "any", of: "string", signIn: "boolean", where: "string", for: "string", shortcuts: "any",
+      journal: "boolean", undo: "boolean", upload: "any", limit: "string", invite: "any", of: "string", signIn: "boolean", spokenFor: "boolean", where: "string", for: "string",
     })) continue;
     const role = value as unknown as Role;
     for (const [c, grants] of Object.entries(role.can ?? {})) {
@@ -40,8 +39,6 @@ export function roles(check: Check) {
     }
     if (role.approve !== undefined && typeof role.approve !== "boolean" && !Array.isArray(role.approve))
       bad(`${at}.approve`, "must be true or an array of collection and action names");
-    // Until 0.35.0 there were shortcuts. Like the settings of plugins, what a role says about them may stay as it was.
-    if (role.shortcuts !== undefined && !alike(role.shortcuts, had?.roles?.[name]?.shortcuts ?? null)) bad(`${at}.shortcuts`, "there are no shortcuts any more. What people use without an AI is an app made outside: see the guide rest");
     if (role.upload !== undefined && typeof role.upload !== "boolean" && fileSize(role.upload) === null) bad(`${at}.upload`, "is true, or the largest file, such as 50mb or 2gb");
     for (const key of ["of", "for"] as const)
       if (role[key] !== undefined && !Object.hasOwn(bp.collections, role[key])) bad(`${at}.${key}`, "is the name of a collection, such as customers");
@@ -49,6 +46,7 @@ export function roles(check: Check) {
     if (name === "public" && (role.of || role.for)) bad(at, "is for visitors nobody knows, so of and for do not work here");
     if (role.of && role.for) bad(`${at}.for`, "does not go with of: whoever is a record here speaks only for themself");
     if (role.signIn && !role.of) bad(`${at}.signIn`, "goes with of: it lets the records of a collection sign in");
+    if (role.spokenFor !== undefined && !role.signIn) bad(`${at}.spokenFor`, "goes with signIn: without it, a program with for can always act in this role");
     if (role.where !== undefined && !role.of) bad(`${at}.where`, "works with of: it says which records of that collection have this role");
     for (const key of ["approve", "undo"] as const) if (role.of && !role.signIn && role[key]) bad(`${at}.${key}`, "is for members, not for the records of a collection");
     if (role.for && !Object.values(bp.roles ?? {}).some((r) => r?.of === role.for)) bad(`${at}.for`, `needs a role with "of": "${role.for}", which says what those it speaks for may do`);

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { rolesOf } from "../src/actors.ts";
 import { hear } from "../src/hear.ts";
 import { voice } from "../src/messages.ts";
 import { openDb } from "../src/node.ts";
@@ -153,12 +154,45 @@ test("the owner's own record gives nobody the way in of the owner", () => {
 
 test("a customer orders through an AI of their own", () => {
   const w: any = open({ name: "Shop", collections: { customers: { title: "name", fields: { name: { type: "text" }, member: { type: "boolean", default: false } } }, orders: { fields: { who: { type: "ref", to: "customers", default: "=actor.id" }, n: { type: "number", min: 1 } } } },
-    roles: { buyer: { of: "customers", signIn: true, where: "member", can: { customers: { read: { where: "id == actor.id" } }, orders: { read: { where: "who == actor.id" }, create: { where: "who == actor.id" } } } }, site: { for: "customers", can: { customers: true } } } } as any); inUse(w.workspace);
+    roles: { buyer: { of: "customers", signIn: true, spokenFor: true, where: "member", can: { customers: { read: { where: "id == actor.id" } }, orders: { read: { where: "who == actor.id" }, create: { where: "who == actor.id" } } } }, site: { for: "customers", can: { customers: true } } } } as any); inUse(w.workspace);
   const a = w.do(owner, "create", { collection: "customers", data: { name: "A", member: true } }).record.id, b = w.do(owner, "create", { collection: "customers", data: { name: "B", member: true } }).record.id;
   const P = w.workspace.people, me = { ...P.authenticate(P.newKey(a, "AI", "mcp", 30).key).actor, kind: "agent" };
   assert.ok(w.do(me, "create", { collection: "orders", data: { n: 2 } }).record); w.do(owner, "create", { collection: "orders", data: { who: b, n: 1 } });
   assert.equal(w.do(me, "find", { collection: "orders" }).records.length, 1); assert.throws(() => w.do(me, "create", { collection: "orders", data: { who: b, n: 1 } })); assert.deepEqual(w.do(me, "find", { collection: "customers" }).records.map((r: any) => r.name), ["A"]);
   assert.equal(w.workspace.customers.behalf(w.member("shop", "site", "agent"), a).role, "buyer", "a site may still speak for them");
+});
+
+test("a site acts for customers, and never as somebody who works here, though both stand in one list", () => {
+  const people = { title: "name", fields: { name: { type: "text" }, rank: { type: "select", options: ["guest", "lead"], default: "guest" } } };
+  const roles = { guest: { of: "people", can: { people: { read: { where: "id == actor.id" } } } }, lead: { of: "people", signIn: true, where: "rank == 'lead'", can: { people: true, books: { read: true, create: { ask: true } } } }, site: { for: "people" } };
+  const w: any = open({ name: "Club", collections: { people, books: { fields: { sum: { type: "number" } } } }, roles } as any);
+  const web = w.member("web", "site", "agent");
+  const add = (rank: string) => sure(w, owner, "create", { collection: "people", data: { name: rank, rank } }).record.id;
+  const [guest, lead] = [add("guest"), add("lead")];
+  inUse(w.workspace);
+  const as = (id: string) => w.workspace.customers.behalf(web, id);
+  assert.deepEqual([as(guest), as(lead)].map(rolesOf), [["guest"], ["guest"]]);
+  refuses("forbidden", () => w.do(as(lead), "create", { collection: "books", data: { sum: 1 } }));
+  assert.deepEqual(w.workspace.people.member(lead).role, "lead", "they themselves come in as before");
+
+  const patch = (change: any) => w.do(banto, "apply", { patch: { roles: change } });
+  assert.equal(patch({ lead: { spokenFor: true } }).state, "waiting", "the owner is asked");
+  assert.equal(patch({ lead: { signIn: null } }).state, "waiting", "and when it gets there by another way");
+  refuses("invalid", () => patch({ guest: { spokenFor: true } }));
+  assert.match(JSON.stringify(w.do(banto, "plan", { patch: { roles: { guest: null } } }).notes), /site speaks for nobody/);
+
+  // What waited since a site could still do so is held to what it can do now.
+  w.do(owner, "apply", { patch: { roles: { lead: { spokenFor: true } } } });
+  const asked = w.do(as(lead), "create", { collection: "books", data: { sum: 1 } });
+  assert.equal(asked.state, "waiting");
+  assert.notEqual(patch({ lead: { spokenFor: null } }).state, "waiting");
+  assert.throws(() => w.do(owner, "decide", { change: asked.change, approve: true }));
+  assert.equal(w.do(owner, "find", { collection: "books" }).records.length, 0);
+
+  // To look as somebody works for those who sign in too, by either way to name them.
+  assert.equal(w.do(owner, "describe", { as: `people/${guest}` }).seenAs.role, "guest");
+  patch({ guest: { where: "rank == 'guest'" } });
+  for (const who of [lead, `people/${lead}`]) assert.equal(w.do(owner, "describe", { as: who }).seenAs.role, "lead");
 });
 
 const copy = (): any => structuredClone(B);
