@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { openHours } from "../src/spans.ts";
-import type { Data } from "../src/types.ts";
-import { PUBLIC } from "../src/actors.ts";
+import { openHours } from "../src/sql/spans.ts";
+import type { Data } from "../src/common/types.ts";
+import { PUBLIC } from "../src/common/actors.ts";
 import { banto, open, owner, refuses, joined } from "./helpers.ts";
 
 /** Hires bicycles by the hour, rooms of a kind by the night, and one hairdresser at a time. */

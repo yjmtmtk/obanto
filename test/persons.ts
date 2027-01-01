@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { inUse, open, owner } from "./helpers.ts";
 
-/** A company whose people are records, for the tests of src/persons.ts. */
+/** A company whose people are records, for the tests of src/core/persons.ts. */
 export const now = "(from == null or from <= today()) and (until == null or until >= today())";
 const claim = { read: { where: "who == actor.id" }, create: { where: "who == actor.id", fields: ["who", "sum"] } };
 const headClaims = { read: { where: "who == actor.id or who.dept.head == actor.id" }, create: { where: "who == actor.id", fields: ["who", "sum"] } };

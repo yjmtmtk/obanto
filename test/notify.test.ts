@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { createECDH } from "node:crypto";
 import { test } from "node:test";
-import { handle } from "../src/http.ts";
-import { type ErrorCode, STATUS } from "../src/errors.ts";
-import { heard, voice } from "../src/messages.ts";
-import { createSystem } from "../src/schema.ts";
-import type { Data } from "../src/types.ts";
+import { handle } from "../src/entry/http.ts";
+import { type ErrorCode, STATUS } from "../src/common/errors.ts";
+import { heard, voice } from "../src/common/messages.ts";
+import { createSystem } from "../src/core/schema.ts";
+import type { Data } from "../src/common/types.ts";
 import { device, open, owner, refuses } from "./helpers.ts";
 
 const site = "https://w.example";

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseArgs } from "../src/args.ts";
-import { validate } from "../src/blueprint.ts";
-import { ObantoError } from "../src/errors.ts";
-import { PUBLIC } from "../src/actors.ts";
-import { DAY, normalizeDateTime } from "../src/time.ts";
-import type { Data } from "../src/types.ts";
-import { voice } from "../src/messages.ts";
-import { view } from "../src/view.ts";
+import { parseArgs } from "../src/cli/args.ts";
+import { validate } from "../src/blueprint/blueprint.ts";
+import { ObantoError } from "../src/common/errors.ts";
+import { PUBLIC } from "../src/common/actors.ts";
+import { DAY, normalizeDateTime } from "../src/common/time.ts";
+import type { Data } from "../src/common/types.ts";
+import { voice } from "../src/common/messages.ts";
+import { view } from "../src/entry/view.ts";
 import { as, banto, inUse, open, owner, preset, refuses } from "./helpers.ts";
 
 

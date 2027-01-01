@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { hear } from "../src/hear.ts";
-import { openDb } from "../src/node.ts";
-import { call, callAndWait } from "../src/ops.ts";
-import { type Kept, keep, pieces } from "../src/rewind.ts";
-import type { SqlRow } from "../src/sql.ts";
-import type { Actor, Data } from "../src/types.ts";
-import { Workspace } from "../src/workspace.ts";
+import { hear } from "../src/entry/hear.ts";
+import { openDb } from "../src/hosts/node.ts";
+import { call, callAndWait } from "../src/entry/ops.ts";
+import { type Kept, keep, pieces } from "../src/core/rewind.ts";
+import type { SqlRow } from "../src/sql/sql.ts";
+import type { Actor, Data } from "../src/common/types.ts";
+import { Workspace } from "../src/core/workspace.ts";
 import { banto, open, owner, refuses } from "./helpers.ts";
 
 const shop = (): Data => ({

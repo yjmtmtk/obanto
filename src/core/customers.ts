@@ -1,0 +1,60 @@
+import type { Core } from "./core.ts";
+import { appName } from "../common/actors.ts";
+import { fail } from "../common/errors.ts";
+import { ofRecords } from "./persons.ts";
+import { spoken } from "../blueprint/rights.ts";
+import type { Actor, Blueprint, Role } from "../common/types.ts";
+
+/** What this needs of the workspace. */
+export type Counterpart = Pick<Core, "blueprint" | "roles" | "visible" | "raw" | "placeOf" | "titlesOf" | "persons">;
+
+/**
+ * People from outside who are records of the workspace, such as the customers of a shop. They stand beside the members: rights, limits and the journal go by
+ * them in the same way, but they have no key, approve nothing and run nothing. Who they are says a program that was given `for`, such as a website they
+ * signed in to. Another way in for them would end in who() just the same.
+ */
+export class Customers {
+  private readonly home: Counterpart;
+  constructor(home: Counterpart) {
+    this.home = home;
+  }
+
+  /** Somebody with the roles they have at this moment. null when there is no such record, or no role fits it. */
+  who(collection: string, id: string): Actor | null {
+    const actor = this.home.persons.standing(collection, id, ofRecords(this.home.blueprint, collection).filter(([, role]) => spoken(role)));
+    return actor && { ...actor, kind: "customer", outside: true };
+  }
+
+  /** The collection of those somebody may speak for. */
+  spokenFor = (actor: Actor): string | null => this.home.roles(actor).find((role) => role.for)?.for ?? null;
+
+  /** Somebody a program speaks for. From here on it is them who acts, with their rights and none of the program. */
+  behalf(speaker: Actor, id: string): Actor {
+    const collection = this.spokenFor(speaker);
+    if (!collection) return fail("forbidden", "This key speaks for nobody else", 'A role with "for" and the name of a collection may do that. Without the header Obanto-For, the key acts for itself.');
+    return { ...this.known(collection, id), app: appName(speaker.name) };
+  }
+
+  /** Somebody of this collection, or a refusal. */
+  known = (collection: string, id: string): Actor =>
+    this.who(collection, id) ?? fail("forbidden", `Nobody with the id "${id.slice(0, 80)}" in ${collection} may do anything here now`, "The record is not there, or fits none of the roles of this collection. A role with signIn does not count, unless it has spokenFor.");
+
+  /** What people call somebody, as far as a reader sees it. */
+  called(actor: Actor, reader: Actor | null = null): string {
+    const { id, name } = actor;
+    const of = actor.of ?? (actor.kind === "person" || actor.kind === "agent" ? this.home.placeOf(id) : null);
+    if (!of || !this.home.blueprint.collections[of] || (reader && !this.home.visible(reader, of, id))) return name;
+    const record = this.home.raw(of, id);
+    return (record && !record.deletedAt && this.home.titlesOf(reader, [{ collection: of, data: record.data }])[0]) || name;
+  }
+}
+
+/** What is odd about the roles of customers: one they could give themselves. */
+export function chosenRoles(bp: Blueprint, uses: { at: string; collection: string; field: string }[], writes: (role: Role, collection: string, field: string) => boolean): string[] {
+  const roles = Object.entries(bp.roles ?? {});
+  return [...new Set(uses.flatMap(({ at, collection, field }) => {
+    const role = /^roles\.(\w+)\.where$/.exec(at)?.[1];
+    // Of those who sign in themselves it is seen to with every change. See src/core/persons.ts.
+    return role && !bp.roles![role]!.signIn ? roles.filter(([, r]) => r.of && writes(r, collection, field)).map(([who]) => `Whoever has the role ${who} can write ${field} of ${collection}, which decides who has the role ${role}. Take the field out of what they write.`) : [];
+  }))];
+}

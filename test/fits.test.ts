@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ObantoError } from "../src/errors.ts";
-import { compile, scope, table } from "../src/expr.ts";
-import { Params } from "../src/sql.ts";
-import type { Data } from "../src/types.ts";
+import { ObantoError } from "../src/common/errors.ts";
+import { compile, scope, table } from "../src/sql/expr.ts";
+import { Params } from "../src/sql/sql.ts";
+import type { Data } from "../src/common/types.ts";
 import { dice } from "./dice.ts";
 import { open, owner, refuses } from "./helpers.ts";
 

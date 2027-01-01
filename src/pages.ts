@@ -1,4 +1,4 @@
-import type { Language } from "./messages.ts";
+import type { Language } from "./common/messages.ts";
 
 /**
  * How the pages people see look. Set by whoever runs Obanto, in code.

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { callAndWait } from "../src/ops.ts";
-import type { Blobs } from "../src/store.ts";
-import type { Actor, Data } from "../src/types.ts";
+import { callAndWait } from "../src/entry/ops.ts";
+import type { Blobs } from "../src/core/store.ts";
+import type { Actor, Data } from "../src/common/types.ts";
 import { as, banto, open, owner, refuses } from "./helpers.ts";
 
 /** A change is one per record, however many steps wrote it. Whatever tells of it goes by that. */

@@ -4,9 +4,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { localKeys, openLocal, serve } from "../src/node.ts";
-import { call } from "../src/ops.ts";
-import type { Data } from "../src/types.ts";
+import { localKeys, openLocal, serve } from "../src/hosts/node.ts";
+import { call } from "../src/entry/ops.ts";
+import type { Data } from "../src/common/types.ts";
 import { as, device, inUse, open, owner, refuses, joined } from "./helpers.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "obanto-apps-"));

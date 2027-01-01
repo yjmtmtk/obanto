@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { GUIDE } from "../src/assets.gen.ts";
-import { PART_MAX } from "../src/parts.ts";
+import { GUIDE } from "../src/entry/assets.gen.ts";
+import { PART_MAX } from "../src/entry/parts.ts";
 import { banto, open, refuses } from "./helpers.ts";
 
 test("no guide is longer than a tool shows, and its parts together leave nothing out", () => {

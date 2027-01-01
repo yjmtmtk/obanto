@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hearing } from "../src/figures.ts";
-import type { Data } from "../src/types.ts";
+import { hearing } from "../src/core/figures.ts";
+import type { Data } from "../src/common/types.ts";
 import { dice } from "./dice.ts";
 import { open, owner, refuses } from "./helpers.ts";
 

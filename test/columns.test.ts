@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { columnsOf } from "../src/expr.ts";
-import { openDb } from "../src/node.ts";
-import { call } from "../src/ops.ts";
-import type { Data } from "../src/types.ts";
-import { Workspace } from "../src/workspace.ts";
+import { columnsOf } from "../src/sql/expr.ts";
+import { openDb } from "../src/hosts/node.ts";
+import { call } from "../src/entry/ops.ts";
+import type { Data } from "../src/common/types.ts";
+import { Workspace } from "../src/core/workspace.ts";
 import { open, owner } from "./helpers.ts";
 
 type Opened = ReturnType<typeof open>;

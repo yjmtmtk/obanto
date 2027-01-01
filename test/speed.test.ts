@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openDb } from "../src/node.ts";
-import { hear } from "../src/hear.ts";
-import { csvStream } from "../src/imports.ts";
-import { call, callAndWait } from "../src/ops.ts";
-import type { Blobs } from "../src/store.ts";
-import { formerly } from "../src/schema.ts";
-import { Workspace } from "../src/workspace.ts";
-import type { Actor, Data } from "../src/types.ts";
+import { openDb } from "../src/hosts/node.ts";
+import { hear } from "../src/entry/hear.ts";
+import { csvStream } from "../src/core/imports.ts";
+import { call, callAndWait } from "../src/entry/ops.ts";
+import type { Blobs } from "../src/core/store.ts";
+import { formerly } from "../src/core/schema.ts";
+import { Workspace } from "../src/core/workspace.ts";
+import type { Actor, Data } from "../src/common/types.ts";
 import { banto, owner, preset } from "./helpers.ts";
 
 /**

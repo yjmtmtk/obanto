@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { keptOf } from "../src/expr.ts";
-import type { Data } from "../src/types.ts";
+import { keptOf } from "../src/sql/expr.ts";
+import type { Data } from "../src/common/types.ts";
 import { dice } from "./dice.ts";
 import { assertTotals, banto, open, owner, refuses } from "./helpers.ts";
 

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { MOVED, compareVersions, FORMAT, VERSION } from "../src/version.ts";
-import { changes } from "../src/upgrade.ts";
+import { changes } from "../src/cli/upgrade.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -124,7 +124,7 @@ test("a workspace online follows, and goes back when the new version does not an
 const args = process.argv.slice(2);
 if (args[0] === "deploy") {
   const { main } = JSON.parse(readFileSync(args[args.indexOf("--config") + 1], "utf8"));
-  await fetch("${url}/" + encodeURIComponent(main.replace("cloudflare.ts", "version.ts")));
+  await fetch("${url}/" + encodeURIComponent(main.replace("hosts/cloudflare.ts", "version.ts")));
   writeFileSync(process.env.WRANGLER_OUTPUT_FILE_PATH, JSON.stringify({ type: "deploy", targets: ["${url}"] }) + "\\n");
 }`);
   const env = { OBANTO_WRANGLER: stand, OBANTO_PATIENCE: "100" };
@@ -233,7 +233,7 @@ test("a copy here follows the workspace it speaks to, and only when nothing of i
 });
 
 test("a version that cannot open the workspace changes nothing", async () => {
-  release(broken, () => edit(join(origin, "src/workspace.ts"), "createSystem(db);", 'throw new Error("broken on purpose");'));
+  release(broken, () => edit(join(origin, "src/core/workspace.ts"), "createSystem(db);", 'throw new Error("broken on purpose");'));
   const engine = clone("safe", oneWay), folder = join(all, "safe-ws");
   await obanto(engine, ["init", folder]);
   const tried = await obanto(engine, ["upgrade", "--dir", folder]);

@@ -21,3 +21,4 @@ jobs:
       - run: npm run assets && git diff --exit-code src
       - run: npm run check
       - run: npm test
+      - run: npm run build && node dist/cli.js help

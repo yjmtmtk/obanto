@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diff } from "../src/diff.ts";
-import { grantOf, readable, writtenOut } from "../src/rights.ts";
-import { PUBLIC } from "../src/actors.ts";
-import type { Actor, Blueprint, Data } from "../src/types.ts";
+import { diff } from "../src/blueprint/diff.ts";
+import { grantOf, readable, writtenOut } from "../src/blueprint/rights.ts";
+import { PUBLIC } from "../src/common/actors.ts";
+import type { Actor, Blueprint, Data } from "../src/common/types.ts";
 import { dice } from "./dice.ts";
 import { inUse, banto, open, owner, refuses } from "./helpers.ts";
 

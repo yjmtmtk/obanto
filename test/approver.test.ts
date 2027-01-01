@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ObantoError } from "../src/errors.ts";
-import type { Data } from "../src/types.ts";
+import type { ObantoError } from "../src/common/errors.ts";
+import type { Data } from "../src/common/types.ts";
 import { banto, inUse, open, owner, refuses } from "./helpers.ts";
 
 const company = () => {

@@ -1,7 +1,7 @@
-import { PUBLIC } from "../src/actors.ts";
+import { PUBLIC } from "../src/common/actors.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inputSchema, available } from "../src/ops.ts";
+import { inputSchema, available } from "../src/entry/ops.ts";
 import { banto, open, refuses } from "./helpers.ts";
 
 const hours = () => open({

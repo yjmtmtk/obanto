@@ -4,12 +4,12 @@ import { test } from "node:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { handle } from "../src/http.ts";
-import { openLocal, serve } from "../src/node.ts";
-import { call } from "../src/ops.ts";
-import { clockChanges, DAY, HOUR, neverChanges, normalizeDateTime, offsetMinutes } from "../src/time.ts";
-import { nextRun, passed } from "../src/schedule.ts";
-import type { Data, Job } from "../src/types.ts";
+import { handle } from "../src/entry/http.ts";
+import { openLocal, serve } from "../src/hosts/node.ts";
+import { call } from "../src/entry/ops.ts";
+import { clockChanges, DAY, HOUR, neverChanges, normalizeDateTime, offsetMinutes } from "../src/common/time.ts";
+import { nextRun, passed } from "../src/blueprint/schedule.ts";
+import type { Data, Job } from "../src/common/types.ts";
 import { as, banto, inUse, open, owner, refuses } from "./helpers.ts";
 
 

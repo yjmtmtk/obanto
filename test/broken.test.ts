@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { validate } from "../src/blueprint.ts";
-import { ObantoError } from "../src/errors.ts";
-import { STANDARD } from "../src/ops.ts";
+import { validate } from "../src/blueprint/blueprint.ts";
+import { ObantoError } from "../src/common/errors.ts";
+import { STANDARD } from "../src/entry/ops.ts";
 import { dice } from "./dice.ts";
 import { open, refuses } from "./helpers.ts";
 

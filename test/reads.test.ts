@@ -3,11 +3,11 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { type Backend, handle } from "../src/http.ts";
-import { fileBlobs } from "../src/node.ts";
-import { available, call, type Op } from "../src/ops.ts";
-import { DAY } from "../src/time.ts";
-import type { Actor, Data } from "../src/types.ts";
+import { type Backend, handle } from "../src/entry/http.ts";
+import { fileBlobs } from "../src/hosts/node.ts";
+import { available, call, type Op } from "../src/entry/ops.ts";
+import { DAY } from "../src/common/time.ts";
+import type { Actor, Data } from "../src/common/types.ts";
 import { as, attempts, banto, inUse, open, owner, refuses, joined } from "./helpers.ts";
 
 const shop = (reads: unknown = { limit: { "*": 5, call: 8, banto: 6 }, tell: 4 }): Data => ({

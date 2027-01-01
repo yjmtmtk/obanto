@@ -4,6 +4,12 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.61.2
+
+2027-01-02
+
+- Nothing changes in what Obanto does. The files of `src/` are in folders now, by layer, and a test keeps the layers apart. `src/cli.ts` and `src/pages.ts` are where they were, so commands, `.mcp.json` and pages of your own go on working. Whoever imports other files of `src/` in code of their own finds them under "Shape" in docs/design.md.
+
 ## 0.61.1
 
 2027-01-01

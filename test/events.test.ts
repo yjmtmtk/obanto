@@ -3,10 +3,10 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { type Backend, handle } from "../src/http.ts";
-import { fileBlobs } from "../src/node.ts";
-import { DAY, HOUR } from "../src/time.ts";
-import type { Actor, Data } from "../src/types.ts";
+import { type Backend, handle } from "../src/entry/http.ts";
+import { fileBlobs } from "../src/hosts/node.ts";
+import { DAY, HOUR } from "../src/common/time.ts";
+import type { Actor, Data } from "../src/common/types.ts";
 import { banto, inUse, open, owner, refuses } from "./helpers.ts";
 
 /** A shop that takes down who exported customers and who opened a contract. The records cannot be changed, and go after a year. */

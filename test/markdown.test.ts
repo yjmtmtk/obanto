@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { toHtml } from "../src/markdown.ts";
-import "../src/node.ts";
+import { toHtml } from "../src/common/markdown.ts";
+import "../src/hosts/node.ts";
 
 // The renderer has its own tests in md2html/ (cargo test). These check the module that is in the repository.
 

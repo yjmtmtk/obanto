@@ -8,9 +8,9 @@ import { test } from "node:test";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { bundled } from "./worker.ts";
 import { cli, owner, preset } from "./helpers.ts";
-import { openLocal } from "../src/node.ts";
-import { nearOf } from "../src/near.ts";
-import { call } from "../src/ops.ts";
+import { openLocal } from "../src/hosts/node.ts";
+import { nearOf } from "../src/hosts/near.ts";
+import { call } from "../src/entry/ops.ts";
 
 
 test("a workspace moves from a folder to Cloudflare with one command, and a second one only updates it", async () => {

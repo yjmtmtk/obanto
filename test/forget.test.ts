@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { call, callAndWait } from "../src/ops.ts";
-import { COLUMNS, pack, textOf } from "../src/stacks.ts";
-import type { Blobs } from "../src/store.ts";
-import type { Data } from "../src/types.ts";
-import { COPIES, TABLES } from "../src/schema.ts";
+import { call, callAndWait } from "../src/entry/ops.ts";
+import { COLUMNS, pack, textOf } from "../src/core/stacks.ts";
+import type { Blobs } from "../src/core/store.ts";
+import type { Data } from "../src/common/types.ts";
+import { COPIES, TABLES } from "../src/core/schema.ts";
 import { as, banto, inUse, open, owner } from "./helpers.ts";
 
 /**

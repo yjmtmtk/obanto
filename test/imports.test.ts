@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import iconv from "iconv-lite";
 import Papa from "papaparse";
-import { csvStream, runImports } from "../src/imports.ts";
-import { callAndWait } from "../src/ops.ts";
-import { voice } from "../src/messages.ts";
-import type { Blobs } from "../src/store.ts";
-import type { Actor, Data } from "../src/types.ts";
-import { view } from "../src/view.ts";
-import { Workspace } from "../src/workspace.ts";
+import { csvStream, runImports } from "../src/core/imports.ts";
+import { callAndWait } from "../src/entry/ops.ts";
+import { voice } from "../src/common/messages.ts";
+import type { Blobs } from "../src/core/store.ts";
+import type { Actor, Data } from "../src/common/types.ts";
+import { view } from "../src/entry/view.ts";
+import { Workspace } from "../src/core/workspace.ts";
 import { banto, open, owner, refuses, joined } from "./helpers.ts";
 
 const blueprint = {

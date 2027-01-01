@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { height } from "../src/height.ts";
-import type { Data } from "../src/types.ts";
+import { height } from "../src/sql/height.ts";
+import type { Data } from "../src/common/types.ts";
 import { banto, open, owner, refuses } from "./helpers.ts";
 import { dice } from "./dice.ts";
 

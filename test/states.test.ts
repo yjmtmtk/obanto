@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { STATES } from "../src/changes.ts";
-import { ObantoError } from "../src/errors.ts";
-import type { Actor, Data } from "../src/types.ts";
+import { STATES } from "../src/core/changes.ts";
+import { ObantoError } from "../src/common/errors.ts";
+import type { Actor, Data } from "../src/common/types.ts";
 import { dice } from "./dice.ts";
 import { as, banto, inUse, open, owner, refuses } from "./helpers.ts";
 

@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ObantoError } from "../src/errors.ts";
-import { compile, keptOf, type Scope, scope, table } from "../src/expr.ts";
-import { height } from "../src/height.ts";
-import { openDb } from "../src/node.ts";
-import { call, type Op } from "../src/ops.ts";
-import { spell, spelled } from "../src/search.ts";
-import { type Db, Params } from "../src/sql.ts";
-import { Workspace } from "../src/workspace.ts";
-import type { Actor, Blueprint, Data } from "../src/types.ts";
+import { ObantoError } from "../src/common/errors.ts";
+import { compile, keptOf, type Scope, scope, table } from "../src/sql/expr.ts";
+import { height } from "../src/sql/height.ts";
+import { openDb } from "../src/hosts/node.ts";
+import { call, type Op } from "../src/entry/ops.ts";
+import { spell, spelled } from "../src/sql/search.ts";
+import { type Db, Params } from "../src/sql/sql.ts";
+import { Workspace } from "../src/core/workspace.ts";
+import type { Actor, Blueprint, Data } from "../src/common/types.ts";
 
 /** The command line, to run as a program of its own. */
 export const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clockChanges, DAY, HOUR, localTime, normalizeDateTime } from "../src/time.ts";
-import type { Data } from "../src/types.ts";
+import { clockChanges, DAY, HOUR, localTime, normalizeDateTime } from "../src/common/time.ts";
+import type { Data } from "../src/common/types.ts";
 import { open, owner, refuses } from "./helpers.ts";
 
 /** Days and hours as SQLite computes them for a workspace, against the clocks of the world as Intl knows them. ZONES=all takes every zone there is. */

@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { openDb } from "../src/node.ts";
-import { keep, pieces } from "../src/rewind.ts";
-import { Workspace } from "../src/workspace.ts";
+import { openDb } from "../src/hosts/node.ts";
+import { keep, pieces } from "../src/core/rewind.ts";
+import { Workspace } from "../src/core/workspace.ts";
 import { banto, inUse, open, owner } from "./helpers.ts";
 import { B, company, sure } from "./persons.ts";
 

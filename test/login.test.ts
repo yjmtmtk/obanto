@@ -4,8 +4,8 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { localKeys, openLocal, serve } from "../src/node.ts";
-import { call } from "../src/ops.ts";
+import { localKeys, openLocal, serve } from "../src/hosts/node.ts";
+import { call } from "../src/entry/ops.ts";
 import { cli, device, owner, preset } from "./helpers.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "obanto-login-"));

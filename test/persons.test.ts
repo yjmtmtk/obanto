@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { rolesOf } from "../src/actors.ts";
-import { hear } from "../src/hear.ts";
-import { voice } from "../src/messages.ts";
-import { openDb } from "../src/node.ts";
-import { callAndWait } from "../src/ops.ts";
-import { view } from "../src/view.ts";
-import { Workspace } from "../src/workspace.ts";
+import { rolesOf } from "../src/common/actors.ts";
+import { hear } from "../src/entry/hear.ts";
+import { voice } from "../src/common/messages.ts";
+import { openDb } from "../src/hosts/node.ts";
+import { callAndWait } from "../src/entry/ops.ts";
+import { view } from "../src/entry/view.ts";
+import { Workspace } from "../src/core/workspace.ts";
 import { banto, inUse, open, owner, refuses } from "./helpers.ts";
 import { B, company, now, sure } from "./persons.ts";
 

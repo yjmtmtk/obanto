@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { work } from "../src/work.ts";
-import type { Data } from "../src/types.ts";
+import { work } from "../src/hosts/work.ts";
+import type { Data } from "../src/common/types.ts";
 import { banto, inUse, open, owner, refuses } from "./helpers.ts";
 
 const mail = {

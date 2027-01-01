@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { voice } from "../src/messages.ts";
-import type { Blueprint } from "../src/types.ts";
-import { type Slip, view } from "../src/view.ts";
-import { namesAt } from "../src/words.ts";
+import { voice } from "../src/common/messages.ts";
+import type { Blueprint } from "../src/common/types.ts";
+import { type Slip, view } from "../src/entry/view.ts";
+import { namesAt } from "../src/entry/words.ts";
 import { preset } from "./helpers.ts";
 
 const change = (path: string, before: unknown, after: unknown, old: Blueprint, next = old) =>

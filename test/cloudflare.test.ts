@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createECDH, createHmac } from "node:crypto";
 import { test } from "node:test";
-import type { Data } from "../src/types.ts";
+import type { Data } from "../src/common/types.ts";
 import { fileURLToPath } from "node:url";
 import iconv from "iconv-lite";
 import { convertV4MiniflareOptions, Miniflare, Response as Reply } from "miniflare";
@@ -10,7 +10,7 @@ import { device, open, owner, preset } from "./helpers.ts";
 
 test("the same workspace runs on workerd, the Cloudflare runtime", async () => {
   const mf = new Miniflare(convertV4MiniflareOptions({
-    ...(await bundled(fileURLToPath(new URL("../src/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
+    ...(await bundled(fileURLToPath(new URL("../src/hosts/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
     durableObjects: { WORKSPACE: { className: "ObantoWorkspace", useSQLite: true } }, r2Buckets: ["FILES"], bindings: { OBANTO_SETUP: "0123456789abcdef-setup" },
   }));
   try {
@@ -169,7 +169,7 @@ test("the same workspace runs on workerd, the Cloudflare runtime", async () => {
 test("what runs by itself runs on workerd too", async () => {
   const pushed: { url: string; length: number; signed: boolean }[] = [];
   const mf = new Miniflare(convertV4MiniflareOptions({
-    ...(await bundled(fileURLToPath(new URL("../src/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
+    ...(await bundled(fileURLToPath(new URL("../src/hosts/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
     durableObjects: { WORKSPACE: { className: "ObantoWorkspace", useSQLite: true } }, r2Buckets: ["FILES"], bindings: { OBANTO_SETUP: "0123456789abcdef-setup", GITHUB_SECRET: "gh" },
     outboundService: async (request) => {
       pushed.push({ url: request.url, length: (await request.arrayBuffer()).byteLength, signed: /^vapid t=[\w-]+\.[\w-]+\.[\w-]{86}, k=/.test(request.headers.get("Authorization") ?? "") });
@@ -272,7 +272,7 @@ test("what runs by itself runs on workerd too", async () => {
 test("a CSV file goes in and out on workerd, in Shift_JIS too", async () => {
   const rows = Number(process.env.CSV_ROWS ?? 1200);
   const mf = new Miniflare(convertV4MiniflareOptions({
-    ...(await bundled(fileURLToPath(new URL("../src/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
+    ...(await bundled(fileURLToPath(new URL("../src/hosts/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
     durableObjects: { WORKSPACE: { className: "ObantoWorkspace", useSQLite: true } }, r2Buckets: ["FILES"], bindings: { OBANTO_SETUP: "0123456789abcdef-setup" },
   }));
   try {
@@ -324,7 +324,7 @@ test("a CSV file goes in and out on workerd, in Shift_JIS too", async () => {
 
 test("only whoever holds the Cloudflare account can take a workspace back", async () => {
   const mf = new Miniflare(convertV4MiniflareOptions({
-    ...(await bundled(fileURLToPath(new URL("../src/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
+    ...(await bundled(fileURLToPath(new URL("../src/hosts/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
     durableObjects: { WORKSPACE: { className: "ObantoWorkspace", useSQLite: true } }, bindings: { OBANTO_SETUP: "0123456789abcdef-setup", OBANTO_REWIND: "0123456789abcdef-rewind" },
   }));
   try {
@@ -365,7 +365,7 @@ test("old rows of the journal move to R2 on workerd, and are read, taken back an
   // Its own keys go on working there.
   delete tables.keys;
   const mf = new Miniflare(convertV4MiniflareOptions({
-    ...(await bundled(fileURLToPath(new URL("../src/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
+    ...(await bundled(fileURLToPath(new URL("../src/hosts/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
     durableObjects: { WORKSPACE: { className: "ObantoWorkspace", useSQLite: true } }, r2Buckets: ["FILES"], bindings: { OBANTO_SETUP: "0123456789abcdef-setup" },
   }));
   try {
@@ -416,7 +416,7 @@ test("records move to R2 on workerd, and are counted, found and changed as befor
     }
   delete tables.keys;
   const mf = new Miniflare(convertV4MiniflareOptions({
-    ...(await bundled(fileURLToPath(new URL("../src/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
+    ...(await bundled(fileURLToPath(new URL("../src/hosts/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
     durableObjects: { WORKSPACE: { className: "ObantoWorkspace", useSQLite: true } }, r2Buckets: ["FILES"], bindings: { OBANTO_SETUP: "0123456789abcdef-setup" },
   }));
   try {
@@ -445,7 +445,7 @@ test("records move to R2 on workerd, and are counted, found and changed as befor
 
 test("a trial has an object of its own on workerd, and goes with it", async () => {
   const mf = new Miniflare(convertV4MiniflareOptions({
-    ...(await bundled(fileURLToPath(new URL("../src/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
+    ...(await bundled(fileURLToPath(new URL("../src/hosts/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
     durableObjects: { WORKSPACE: { className: "ObantoWorkspace", useSQLite: true } }, r2Buckets: ["FILES"], bindings: { OBANTO_SETUP: "0123456789abcdef-setup" },
   }));
   try {
@@ -478,7 +478,7 @@ test("a trial has an object of its own on workerd, and goes with it", async () =
 test("a site speaks for a customer on workerd, and a hook takes its key along", async () => {
   const sent: { key: string | null; body: string }[] = [];
   const mf = new Miniflare(convertV4MiniflareOptions({
-    ...(await bundled(fileURLToPath(new URL("../src/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
+    ...(await bundled(fileURLToPath(new URL("../src/hosts/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
     durableObjects: { WORKSPACE: { className: "ObantoWorkspace", useSQLite: true } }, r2Buckets: ["FILES"], bindings: { OBANTO_SETUP: "0123456789abcdef-setup", MAIL_KEY: "re_secret" },
     outboundService: async (request) => {
       sent.push({ key: request.headers.get("Authorization"), body: await request.text() });

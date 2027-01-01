@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { beyond } from "../src/rights.ts";
-import { voice } from "../src/messages.ts";
-import { view } from "../src/view.ts";
+import { beyond } from "../src/blueprint/rights.ts";
+import { voice } from "../src/common/messages.ts";
+import { view } from "../src/entry/view.ts";
 import { banto, owner, refuses } from "./helpers.ts";
 import { B, company, sure } from "./persons.ts";
 
 /**
- * Nobody gets more rights than somebody knew of who may give them (src/assent.ts). The first tests are ways that were open once. The last one knows no ways:
+ * Nobody gets more rights than somebody knew of who may give them (src/core/assent.ts). The first tests are ways that were open once. The last one knows no ways:
  * it lets people write what they may into made-up companies and looks after every change who can do more than before.
  */
 

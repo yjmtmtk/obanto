@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ObantoError } from "../src/errors.ts";
-import { openDb } from "../src/node.ts";
-import { call } from "../src/ops.ts";
-import type { Blueprint, Data } from "../src/types.ts";
+import { ObantoError } from "../src/common/errors.ts";
+import { openDb } from "../src/hosts/node.ts";
+import { call } from "../src/entry/ops.ts";
+import type { Blueprint, Data } from "../src/common/types.ts";
 import { dice } from "./dice.ts";
-import { Workspace } from "../src/workspace.ts";
+import { Workspace } from "../src/core/workspace.ts";
 import { assertTotals, banto, open, owner, refuses } from "./helpers.ts";
 
 /** Made-up workspaces whose links are worked out a second time here, without the engine. LINKS=300 runs more of them, and a failure names the seed. */

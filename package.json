@@ -9,7 +9,7 @@
   "bin": { "obanto": "dist/cli.js" },
   "exports": {
     ".": "./dist/index.js",
-    "./cloudflare": "./dist/cloudflare.js"
+    "./cloudflare": "./dist/hosts/cloudflare.js"
   },
   "files": ["dist", "blueprints", "docs", "README.ja.md"],
   "scripts": {
@@ -18,7 +18,7 @@
     "md2html": "node scripts/md2html.ts",
     "check": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",
-    "build": "node scripts/assets.ts && tsc -p tsconfig.build.json && node -e \"fs.copyFileSync('src/md2html.wasm','dist/md2html.wasm')\"",
+    "build": "node scripts/assets.ts && tsc -p tsconfig.build.json && node -e \"fs.copyFileSync('src/hosts/md2html.wasm','dist/hosts/md2html.wasm')\"",
     "prepack": "npm run build"
   },
   "devDependencies": {

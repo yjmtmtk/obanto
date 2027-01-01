@@ -3,13 +3,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { api, type Request_ } from "../src/connect.ts";
-import { handle } from "../src/http.ts";
-import { exportTo, importFrom } from "../src/transfer.ts";
-import type { SqlRow } from "../src/sql.ts";
-import type { Data } from "../src/types.ts";
-import { work } from "../src/work.ts";
-import { Workspace } from "../src/workspace.ts";
+import { api, type Request_ } from "../src/cli/connect.ts";
+import { handle } from "../src/entry/http.ts";
+import { exportTo, importFrom } from "../src/cli/transfer.ts";
+import type { SqlRow } from "../src/sql/sql.ts";
+import type { Data } from "../src/common/types.ts";
+import { work } from "../src/hosts/work.ts";
+import { Workspace } from "../src/core/workspace.ts";
 import { assertSpelled, assertTotals, banto, inUse, open, owner, refuses } from "./helpers.ts";
 
 const blueprint: Data = {

@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { localKeys, openLocal, serve } from "../src/node.ts";
-import { call } from "../src/ops.ts";
-import type { Data } from "../src/types.ts";
+import { localKeys, openLocal, serve } from "../src/hosts/node.ts";
+import { call } from "../src/entry/ops.ts";
+import type { Data } from "../src/common/types.ts";
 import { device, owner, preset, joined } from "./helpers.ts";
 
 type Answer = { action: "accept" | "decline" | "cancel"; content?: Data };
@@ -180,7 +180,7 @@ test("the workspace writes the question, and values from others cannot pass for 
 }));
 
 test("the page and the question follow the person's language, and fall back to English", () => store(async (t) => {
-  const { voice, lasting } = await import("../src/messages.ts");
+  const { voice, lasting } = await import("../src/common/messages.ts");
   assert.equal(voice("fr-CA,fr;q=0.9").lang, "en");
   assert.equal(voice("fr;q=0.9, ja;q=0.5").lang, "ja");
   assert.equal(voice("<script>,en-GB").locale, "en-GB");
@@ -204,7 +204,7 @@ test("the page and the question follow the person's language, and fall back to E
 }));
 
 test("the size of text on every page is the reader's: none is fixed in px", async () => {
-  const files = ["src/person.ts"].map((path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));
+  const files = ["src/entry/person.ts"].map((path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));
   for (const text of files) {
     // A field may have a floor: below 16px an iPhone zooms into it.
     const sizes = [...text.matchAll(/font(?:-size)?:([^;}`]+)/g)].map((m) => m[1]!).filter((size) => !size.includes("max(16px,var(--t))"));

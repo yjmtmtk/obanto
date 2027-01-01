@@ -3,12 +3,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { openDb } from "../src/node.ts";
-import { call } from "../src/ops.ts";
-import { aim, alarmFor, keep, type Kept, moment, pieces, since } from "../src/rewind.ts";
-import { TABLES } from "../src/schema.ts";
-import { Workspace } from "../src/workspace.ts";
-import type { Data } from "../src/types.ts";
+import { openDb } from "../src/hosts/node.ts";
+import { call } from "../src/entry/ops.ts";
+import { aim, alarmFor, keep, type Kept, moment, pieces, since } from "../src/core/rewind.ts";
+import { TABLES } from "../src/core/schema.ts";
+import { Workspace } from "../src/core/workspace.ts";
+import type { Data } from "../src/common/types.ts";
 import { banto, open, owner, refuses } from "./helpers.ts";
 
 const blueprint = {

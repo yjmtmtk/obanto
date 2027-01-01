@@ -6,15 +6,15 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { PART, partSize, tidy } from "../src/files.ts";
-import { type Backend, handle } from "../src/http.ts";
-import { fileBlobs, localKeys, openLocal } from "../src/node.ts";
-import { call } from "../src/ops.ts";
-import { type Blobs, places, s3 } from "../src/store.ts";
-import { exportTo } from "../src/transfer.ts";
-import type { Actor, Data } from "../src/types.ts";
+import { PART, partSize, tidy } from "../src/entry/files.ts";
+import { type Backend, handle } from "../src/entry/http.ts";
+import { fileBlobs, localKeys, openLocal } from "../src/hosts/node.ts";
+import { call } from "../src/entry/ops.ts";
+import { type Blobs, places, s3 } from "../src/core/store.ts";
+import { exportTo } from "../src/cli/transfer.ts";
+import type { Actor, Data } from "../src/common/types.ts";
 import { cli, as, banto, inUse, open, owner, refuses, joined } from "./helpers.ts";
-import { DAY } from "../src/time.ts";
+import { DAY } from "../src/common/time.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "obanto-files-"));
 

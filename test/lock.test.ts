@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ObantoError } from "../src/errors.ts";
-import { openDb } from "../src/node.ts";
-import { call, callAndWait } from "../src/ops.ts";
-import type { Blobs } from "../src/store.ts";
-import type { Blueprint, Data } from "../src/types.ts";
-import { Workspace } from "../src/workspace.ts";
+import { ObantoError } from "../src/common/errors.ts";
+import { openDb } from "../src/hosts/node.ts";
+import { call, callAndWait } from "../src/entry/ops.ts";
+import type { Blobs } from "../src/core/store.ts";
+import type { Blueprint, Data } from "../src/common/types.ts";
+import { Workspace } from "../src/core/workspace.ts";
 import { dice } from "./dice.ts";
 import { as, assertTotals, banto, open, owner, refuses } from "./helpers.ts";
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { call } from "../src/ops.ts";
-import type { Data } from "../src/types.ts";
+import { call } from "../src/entry/ops.ts";
+import type { Data } from "../src/common/types.ts";
 import { dice } from "./dice.ts";
 import { banto, inUse, open, owner } from "./helpers.ts";
 

@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "obanto",
-  "main": "src/cloudflare.ts",
+  "main": "src/hosts/cloudflare.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "durable_objects": { "bindings": [{ "name": "WORKSPACE", "class_name": "ObantoWorkspace" }], "code_update_strategy": { "mode": "immediate" } },

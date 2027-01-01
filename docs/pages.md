@@ -42,7 +42,7 @@ export const PAGES: Pages = {
 };
 ```
 
-The entries are listed in [`src/messages.ts`](../src/messages.ts). Dates and numbers follow the language. Labels in the blueprint are shown as the workspace wrote them.
+The entries are listed in [`src/common/messages.ts`](../src/common/messages.ts). Dates and numbers follow the language. Labels in the blueprint are shown as the workspace wrote them.
 
 ## Replace the confirmation page
 

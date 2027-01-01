@@ -8,10 +8,10 @@ import { spawn, spawnSync } from "node:child_process";
 import { after, before, test } from "node:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { work } from "../src/work.ts";
-import { localKeys, openLocal, serve } from "../src/node.ts";
-import { call } from "../src/ops.ts";
-import type { Data } from "../src/types.ts";
+import { work } from "../src/hosts/work.ts";
+import { localKeys, openLocal, serve } from "../src/hosts/node.ts";
+import { call } from "../src/entry/ops.ts";
+import type { Data } from "../src/common/types.ts";
 import { cli, banto, device, owner, preset, refuses } from "./helpers.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "obanto-"));
@@ -334,7 +334,7 @@ test("what is erased for good is not left in the files of the database, nor in o
 
 test("two processes booking at once never go over capacity", async () => {
   const id = (call(local.workspace, owner, "create", { collection: "sessions", data: { title: "競争", startsAt: "2099-01-01", capacity: 5 } }) as any).record.id;
-  const script = `import { openLocal } from ${JSON.stringify(new URL("../src/node.ts", import.meta.url).href)};
+  const script = `import { openLocal } from ${JSON.stringify(new URL("../src/hosts/node.ts", import.meta.url).href)};
     const { workspace } = openLocal(${JSON.stringify(folder)}); let n = 0;
     for (let i = 0; i < 10; i++) try { workspace.run({ id: "banto", name: "b", role: "banto", kind: "agent" }, { action: "book", input: { session: ${JSON.stringify(id)}, name: "x", seats: 1 } }, {}); n++; } catch (e) { if (e.code !== "refused") throw e; }
     console.log(n);`;

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { STATES } from "../src/changes.ts";
-import { csvStream } from "../src/imports.ts";
-import { available, call, callAndWait, type Op } from "../src/ops.ts";
-import type { Blobs } from "../src/store.ts";
-import type { Actor, Data } from "../src/types.ts";
+import { STATES } from "../src/core/changes.ts";
+import { csvStream } from "../src/core/imports.ts";
+import { available, call, callAndWait, type Op } from "../src/entry/ops.ts";
+import type { Blobs } from "../src/core/store.ts";
+import type { Actor, Data } from "../src/common/types.ts";
 import { as, attempts, banto, inUse, open, owner, joined } from "./helpers.ts";
 
 /**

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { createDecipheriv, createECDH, createPublicKey, hkdfSync, randomBytes, verify } from "node:crypto";
 import { test } from "node:test";
-import { handle } from "../src/http.ts";
-import { work } from "../src/work.ts";
-import { encrypt, servesPush } from "../src/push.ts";
-import type { Data } from "../src/types.ts";
+import { handle } from "../src/entry/http.ts";
+import { work } from "../src/hosts/work.ts";
+import { encrypt, servesPush } from "../src/core/push.ts";
+import type { Data } from "../src/common/types.ts";
 import { banto, device, inUse, open, owner, refuses, joined } from "./helpers.ts";
 
 const b64 = (data: Uint8Array) => Buffer.from(data).toString("base64url");

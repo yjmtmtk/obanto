@@ -42,7 +42,7 @@ export const PAGES: Pages = {
 };
 ```
 
-言葉の一覧は [`src/messages.ts`](../../src/messages.ts) にあります。日付と数の書き方も、言語に合わせて変わります。設計図の表示名は、ワークスペースが書いたまま出ます。
+言葉の一覧は [`src/common/messages.ts`](../../src/common/messages.ts) にあります。日付と数の書き方も、言語に合わせて変わります。設計図の表示名は、ワークスペースが書いたまま出ます。
 
 ## 確認の画面を差し替える
 

@@ -7,7 +7,7 @@ import { B } from "./persons.ts";
 import { bundled } from "./worker.ts";
 
 test("people as records on workerd, over HTTP, from the invitation to the last day", async () => {
-  const mf = new Miniflare(convertV4MiniflareOptions({ ...(await bundled(fileURLToPath(new URL("../src/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"], durableObjects: { WORKSPACE: { className: "ObantoWorkspace", useSQLite: true } }, r2Buckets: ["FILES"], bindings: { OBANTO_SETUP: "0123456789abcdef-setup" } }));
+  const mf = new Miniflare(convertV4MiniflareOptions({ ...(await bundled(fileURLToPath(new URL("../src/hosts/cloudflare.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"], durableObjects: { WORKSPACE: { className: "ObantoWorkspace", useSQLite: true } }, r2Buckets: ["FILES"], bindings: { OBANTO_SETUP: "0123456789abcdef-setup" } }));
   try {
     const url = "http://workspace.example";
     const post = async (op: string, body: unknown, key?: string) => { const res = await mf.dispatchFetch(`${url}/api/${op}`, { method: "POST", headers: { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) }, body: JSON.stringify(body) }); return { status: res.status, body: (await res.json()) as any }; };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { handle } from "../src/http.ts";
-import type { Actor, Data } from "../src/types.ts";
+import { handle } from "../src/entry/http.ts";
+import type { Actor, Data } from "../src/common/types.ts";
 import { open, owner, refuses } from "./helpers.ts";
 
 const visitor: Actor = { id: "public", name: "", role: "public", kind: "public" };

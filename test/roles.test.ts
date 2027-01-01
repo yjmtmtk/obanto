@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ObantoError } from "../src/errors.ts";
-import type { Actor, Data } from "../src/types.ts";
-import { Workspace } from "../src/workspace.ts";
+import { ObantoError } from "../src/common/errors.ts";
+import type { Actor, Data } from "../src/common/types.ts";
+import { Workspace } from "../src/core/workspace.ts";
 import { dice } from "./dice.ts";
 import { banto, inUse, open, owner, refuses, joined } from "./helpers.ts";
 

@@ -1,5 +1,5 @@
 /**
- * Builds src/md2html.wasm, the Markdown renderer, from the Rust crate in md2html/.
+ * Builds src/hosts/md2html.wasm, the Markdown renderer, from the Rust crate in md2html/.
  *
  * Only after changing that crate: the .wasm is in the repository, so using, testing and deploying Obanto never need Rust.
  * It needs rustup and the toolchain pinned in md2html/rust-toolchain.toml. With --check it writes nothing and fails when
@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const crate = join(root, "md2html");
-const target = join(root, "src", "md2html.wasm");
+const target = join(root, "src", "hosts", "md2html.wasm");
 const cargoHome = process.env.CARGO_HOME || join(homedir(), ".cargo");
 
 function stop(message: string): never {
@@ -53,9 +53,9 @@ const names = WebAssembly.Module.exports(module).map((e) => e.name);
 for (const name of ["memory", "room", "render", "written"]) if (!names.includes(name)) stop(`the module does not export ${name}`);
 
 if (process.argv.includes("--check")) {
-  if (!bytes.equals(readFileSync(target))) stop("src/md2html.wasm is not what md2html/ builds. Run: npm run md2html");
-  console.log("src/md2html.wasm is what md2html/ builds");
+  if (!bytes.equals(readFileSync(target))) stop("src/hosts/md2html.wasm is not what md2html/ builds. Run: npm run md2html");
+  console.log("src/hosts/md2html.wasm is what md2html/ builds");
 } else {
   writeFileSync(target, bytes);
-  console.log(`Wrote src/md2html.wasm (${(bytes.length / 1024).toFixed(1)} KiB)`);
+  console.log(`Wrote src/hosts/md2html.wasm (${(bytes.length / 1024).toFixed(1)} KiB)`);
 }

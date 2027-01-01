@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Workspace } from "../src/workspace.ts";
+import { Workspace } from "../src/core/workspace.ts";
 import { as, banto, open, owner, refuses } from "./helpers.ts";
 
 const blueprint = {

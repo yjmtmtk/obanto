@@ -5,17 +5,17 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeStream } from "node:stream/web";
 import { fileURLToPath } from "node:url";
-import { coerce, content, parseArgs, type Parsed, parseJson, said, split } from "./args.ts";
-import { api, OBANTO, connect, type Connection, far, inTrial, NAMED, type Request_, SELF, theirs } from "./connect.ts";
-import { deploy, rewind } from "./deploy.ts";
-import { ObantoError, fail } from "./errors.ts";
-import { login, logout, redeem, WAIT, workspacesKnown, workspaceUrl } from "./login.ts";
-import { hasLocal, localKeys, openLocal, serve } from "./node.ts";
-import { isAsked, STANDARD, WAIT_MAX } from "./ops.ts";
-import { speak } from "./stdio.ts";
-import { complete, exportTo, importFrom, sendFile } from "./transfer.ts";
-import type { Data, Field } from "./types.ts";
-import { follow, upgrade } from "./upgrade.ts";
+import { coerce, content, parseArgs, type Parsed, parseJson, said, split } from "./cli/args.ts";
+import { api, OBANTO, connect, type Connection, far, inTrial, NAMED, type Request_, SELF, theirs } from "./cli/connect.ts";
+import { deploy, rewind } from "./cli/deploy.ts";
+import { ObantoError, fail } from "./common/errors.ts";
+import { login, logout, redeem, WAIT, workspacesKnown, workspaceUrl } from "./cli/login.ts";
+import { hasLocal, localKeys, openLocal, serve } from "./hosts/node.ts";
+import { isAsked, STANDARD, WAIT_MAX } from "./entry/ops.ts";
+import { speak } from "./cli/stdio.ts";
+import { complete, exportTo, importFrom, sendFile } from "./cli/transfer.ts";
+import type { Data, Field } from "./common/types.ts";
+import { follow, upgrade } from "./cli/upgrade.ts";
 import { VERSION } from "./version.ts";
 
 /** The states of an import that has not ended. */

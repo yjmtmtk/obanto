@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { parse as csvParse } from "csv-parse/sync";
 import iconv from "iconv-lite";
 import Papa from "papaparse";
-import { cellText, cellValue, CsvReader, csvLine, delimiterOf, encode, encodingOf, headingsOf, number, pieces, rowsOf, Unread } from "../src/csv.ts";
-import type { Field } from "../src/types.ts";
+import { cellText, cellValue, CsvReader, csvLine, delimiterOf, encode, encodingOf, headingsOf, number, pieces, rowsOf, Unread } from "../src/core/csv.ts";
+import type { Field } from "../src/common/types.ts";
 
 // Two well-known libraries say what is right. They are only here, never in Obanto itself.
 const read = (text: string, delimiter = ",", cut = text.length) => {

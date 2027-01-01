@@ -8,7 +8,7 @@ export async function bundled(entry: string) {
     modulesRoot: "/",
     modules: [
       { type: "ESModule" as const, path: "/worker.js", contents: outputFiles[0]!.text },
-      { type: "CompiledWasm" as const, path: "/md2html.wasm", contents: readFileSync(new URL("../src/md2html.wasm", import.meta.url)) },
+      { type: "CompiledWasm" as const, path: "/md2html.wasm", contents: readFileSync(new URL("../src/hosts/md2html.wasm", import.meta.url)) },
     ],
   };
 }

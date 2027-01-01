@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { validate } from "../src/blueprint.ts";
-import { handle } from "../src/http.ts";
-import { PUBLIC } from "../src/actors.ts";
-import type { Actor, Blueprint, Data } from "../src/types.ts";
+import { validate } from "../src/blueprint/blueprint.ts";
+import { handle } from "../src/entry/http.ts";
+import { PUBLIC } from "../src/common/actors.ts";
+import type { Actor, Blueprint, Data } from "../src/common/types.ts";
 import { banto, open, owner, preset, refuses } from "./helpers.ts";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -40,7 +40,7 @@ test("what AIs and programs read is in English", () => {
   const seen = JSON.stringify([t.do({ ...owner, name: "Owner" }, "describe"), t.do(owner, "members")]);
   assert.equal(JAPANESE.test(seen), false, seen);
   // Words for people are in messages.ts. csv.ts knows how people write yes and no, and fold.ts the ways to write the same name.
-  const people = /^(messages|csv|fold|.*assets\.gen)\.ts$/;
+  const people = /(^|\/)(messages|csv|fold|assets\.gen)\.ts$/;
   for (const path of readdirSync(new URL("../src", import.meta.url), { recursive: true }) as string[])
     if (path.endsWith(".ts") && !people.test(path)) assert.equal(JAPANESE.test(read(`src/${path}`)), false, path);
 });
