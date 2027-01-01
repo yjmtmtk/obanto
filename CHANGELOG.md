@@ -4,6 +4,16 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.59.0
+
+2027-01-01
+
+This is about people who are records, new in 0.58.0. Upgrade before you use them.
+
+- **Nobody gets a role by what somebody else wrote, without anybody who may give it knowing.** Until now it counted who a change ran as. So a wish that a leader wrote could become a role when the owner changed something else, ran an action, released a prepared change or took out a file. Now the role has to stand in what was sent. Otherwise the answer says who gets which role, and the same call goes through with `gives`. People are asked no more often than before.
+- **Invitations and keys say their roles too**, and an approval holds for the role that was shown. If somebody changed it in between, it does not go through.
+- Jobs no longer count as the owner anywhere.
+
 ## 0.58.1
 
 2027-01-01
