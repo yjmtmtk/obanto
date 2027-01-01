@@ -2518,7 +2518,13 @@ export class Workspace {
       if (this.requests.exempt(tx.actor, collection, def.approver)) {
         // Whoever may approve knows what they wrote by hand. What followed from it they know only if it asked already as they wrote it.
         const hand = tx.followed.get(`${collection}/${record}`);
-        if (hand === undefined || (hand && after && (ask === true || this.evaluate([ask], over, { collection, id: record, was: hand })[0] !== 0))) continue;
+        if (hand === undefined || (hand && after && ask === true)) continue;
+        if (hand && after) {
+          const by = (was?: Data) => this.evaluate([ask as string], over, { collection, id: record, was })[0] ?? null;
+          // Empty says nothing yet: what `when` fills in may be just what it goes by.
+          const typed = by(hand);
+          if (typed === null ? by() === null : typed !== 0) continue;
+        }
       }
       const count = tx.asks.length;
       this.maybeAsk(tx, [ask], def.approver, `${verb} in ${collection}`, over, { collection, id: record, was: before });

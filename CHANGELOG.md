@@ -4,6 +4,12 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.60.2
+
+2027-01-01
+
+- When `when` fills in the very field an `ask` goes by, such as a price left open, and that meets the condition, the owner or an approver is asked. 0.60.1 took the empty condition for one they knew about.
+
 ## 0.60.1
 
 2027-01-01

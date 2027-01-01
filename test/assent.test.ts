@@ -109,6 +109,12 @@ test("what somebody typed themself asks no more because something else writes to
     const grown = c.mk(owner, "claims", { who: c.h1, sum: 50 }); assert.equal(c.ask(grown), ask !== true, "500 they did not type");
     assert.ok(c.ask(w.do(banto, "create", { collection: "claims", data: { who: c.h1, sum: 200 } })));
   }
+  // A condition that is empty until `when` fills in what it goes by.
+  for (const [fills, field, asks] of [[500, "price", true], [50, "price", false], [500, "stamp", false]] as const) {
+    const bp = wishes(); bp.collections.claims.ask = { create: "price > 100" }; Object.assign(bp.collections.claims.fields, { price: { type: "number" }, stamp: { type: "number" } });
+    bp.actions.fill = { on: "claims", steps: [{ set: { [field]: fills } }] }; bp.when = { f: { on: "claims.create", run: "fill" } };
+    const c = company(bp); assert.equal(c.ask(c.mk(owner, "claims", { who: c.h1, sum: 1 })), asks, `${field} ${fills}`);
+  }
 });
 
 // ---- Without knowing the way ----
