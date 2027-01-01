@@ -4,6 +4,14 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.62.0
+
+2027-01-02
+
+- **Writing takes less.** Indexes that another one already covers, and those that only served to count totals that are kept by now, are gone. In a trade workspace of 100,000 order lines, an order writes a fifth fewer rows and the database is a tenth smaller. A workspace puts this in order by itself when it is opened the first time, which took 0.2 seconds there.
+- On Cloudflare a call that only reads no longer looks up when the workspace has to wake next.
+- A sum with a condition over thousands of records of one parent takes a few milliseconds longer. Totals in the blueprint are as fast as before.
+
 ## 0.61.3
 
 2027-01-02

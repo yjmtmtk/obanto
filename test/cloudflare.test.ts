@@ -512,3 +512,33 @@ test("a site speaks for a customer on workerd, and a hook takes its key along", 
     await mf.dispose();
   }
 });
+
+test("who only reads does not have the next alarm looked up, and one that could not be set is set by whoever comes next", async () => {
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    ...(await bundled(fileURLToPath(new URL("./fixtures/watched.ts", import.meta.url)))), compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
+    durableObjects: { WORKSPACE: { className: "ObantoWorkspace", useSQLite: true } }, bindings: { OBANTO_SETUP: "0123456789abcdef-setup" },
+  }));
+  try {
+    const ask = async (path: string, body: unknown = {}, key = "") => { const res = await mf.dispatchFetch(`http://workspace.example${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify(body) }); return { status: res.status, body: (await res.json().catch(() => null)) as any }; };
+    const looks = async () => (await ask("/looks")).body as { looks: number; alarm: number | null };
+    const { owner: key } = (await ask("/api/open", {}, "0123456789abcdef-setup")).body;
+    const soon = { collections: { tasks: { fields: { title: { type: "text" } } } }, actions: { tidy: { steps: [{ create: "tasks", set: { title: "tidy" } }] } }, jobs: { tidy: { every: "1h", run: "tidy" } } };
+    assert.equal((await ask("/api/apply", { blueprint: { name: "W", ...soon, jobs: {} } }, key)).status, 200);
+    await ask("/api/find", { collection: "tasks" }, key);
+    const before = await looks();
+    for (let i = 0; i < 3; i++) for (const [op, input] of [["find", { collection: "tasks" }], ["summarize", { collection: "tasks" }], ["changes", {}]] as const) assert.equal((await ask(`/api/${op}`, input, key)).status, 200);
+    assert.deepEqual(await looks(), before);
+    // The job is in, and its alarm is not.
+    await ask("/fail");
+    await ask("/api/apply", { patch: { jobs: soon.jobs } }, key);
+    const failed = await looks();
+    await ask("/api/find", { collection: "tasks" }, key);
+    const after = await looks();
+    assert.ok(after.looks === failed.looks + 1 && after.alarm !== null, JSON.stringify([before, failed, after]));
+    assert.ok(after.alarm! <= Date.now() + 3_600_000 + 60_000);
+    await ask("/api/find", { collection: "tasks" }, key);
+    assert.deepEqual(await looks(), after);
+  } finally {
+    await mf.dispose();
+  }
+});

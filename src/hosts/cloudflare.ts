@@ -66,7 +66,10 @@ export class ObantoWorkspace extends DurableObject<Env> {
   private workspace: Promise<Workspace> | null = null;
   /** On the way back to an earlier moment. What is written now would be lost. */
   private leaving = false;
+  /** How many statements wrote something. */
   private written = 0;
+  /** How many had when the next wake was looked up. */
+  private looked = -1;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -77,6 +80,7 @@ export class ObantoWorkspace extends DurableObject<Env> {
         const cursor = storage.sql.exec(sql, ...params);
         const rows = cursor.toArray() as SqlRow[];
         read = cursor.rowsRead;
+        if (cursor.rowsWritten) this.written++;
         return rows;
       },
       // A few rows take no time worth looking up how long they are.
@@ -86,7 +90,6 @@ export class ObantoWorkspace extends DurableObject<Env> {
       },
       tx: (fn) => {
         this.stay();
-        this.written++;
         return storage.transactionSync(fn);
       },
     };
@@ -149,7 +152,8 @@ export class ObantoWorkspace extends DurableObject<Env> {
       ...(this.env.OBANTO_SETUP ? { setup: this.env.OBANTO_SETUP } : {}),
       ...(this.env.OBANTO_RECOVER ? { recover: this.env.OBANTO_RECOVER } : {}),
     });
-    await this.wake(workspace);
+    // Every duty says at which moment it is due, so as long as nothing is written the alarm that is set is right.
+    if (this.looked !== this.written) await this.wake(workspace);
     await this.remember(workspace);
     return response;
   }
@@ -160,6 +164,8 @@ export class ObantoWorkspace extends DurableObject<Env> {
     if (!this.db.all("SELECT 1 FROM sqlite_master WHERE name = 'meta'").length) return;
     const workspace = await this.open();
     if ((workspace.copy.over ?? Infinity) <= Date.now()) return this.vanish();
+    // The alarm is spent. If this fails again and again, whoever calls next sets another.
+    this.looked = -1;
     await work({ workspace, ...this.places }, this.env as unknown as Record<string, string>);
     await this.wake(workspace);
     await this.remember(workspace);
@@ -174,10 +180,16 @@ export class ObantoWorkspace extends DurableObject<Env> {
   }
 
   private async wake(workspace: Workspace) {
-    const next = workspace.nextWake();
-    if (next === null) return;
-    const at = alarmFor(next, await this.ctx.storage.getAlarm(), Date.now());
-    if (at !== null) await this.ctx.storage.setAlarm(at);
+    this.looked = this.written;
+    try {
+      const next = workspace.nextWake();
+      if (next === null) return;
+      const at = alarmFor(next, await this.ctx.storage.getAlarm(), Date.now());
+      if (at !== null) await this.ctx.storage.setAlarm(at);
+    } catch (e) {
+      this.looked = -1;
+      throw e;
+    }
   }
 
   // ---- Back to an earlier moment. For whoever holds the Cloudflare account: no key of the workspace opens it. ----

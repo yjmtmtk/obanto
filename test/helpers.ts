@@ -78,6 +78,18 @@ export function assertSpelled(db: Db, blueprint: Blueprint) {
   }
 }
 
+/** An index that is the beginning of another one, in either direction, only costs writing. */
+export function assertIndexes(db: Db) {
+  const all = db.all("SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'index' AND name LIKE 'i!_%' ESCAPE '!'").map((r) => ({ name: r.name, on: r.tbl_name, only: / WHERE /.test(String(r.sql)),
+    keys: db.all("SELECT cid, desc, coll, name FROM pragma_index_xinfo(?) WHERE key = 1 ORDER BY seqno", r.name!), sql: String(r.sql) }));
+  for (const a of all) for (const b of all) {
+    // What is worked out has no name here, so those are left to the eye.
+    if (a === b || a.on !== b.on || a.only || b.only || a.keys.length > b.keys.length || a.keys.some((k) => k.name === null)) continue;
+    const turned = a.keys[0]!.desc !== b.keys[0]!.desc;
+    assert.ok(!a.keys.every((k, i) => k.name === b.keys[i]!.name && (k.desc !== b.keys[i]!.desc) === turned), `${a.name} is the beginning of ${b.name}: ${a.sql} and ${b.sql}`);
+  }
+}
+
 /** A workspace in memory with a clock moved by hand. */
 export function open(blueprint?: Blueprint | Data, start = "2026-12-23T00:00:00.000Z") {
   const clock = { now: new Date(start) };
@@ -97,6 +109,7 @@ export function open(blueprint?: Blueprint | Data, start = "2026-12-23T00:00:00.
       } finally {
         assertTotals(plain, workspace.blueprint);
         assertSpelled(plain, workspace.blueprint);
+        if (op === "apply") assertIndexes(plain);
       }
     },
     member: (id: string, role: string, kind: "person" | "agent" = "person") => {
@@ -104,7 +117,15 @@ export function open(blueprint?: Blueprint | Data, start = "2026-12-23T00:00:00.
       else joined(workspace, id, role, id, kind);
       return as(role, id, kind);
     },
-    advance: (ms: number) => void (clock.now = new Date(clock.now.getTime() + ms)),
+    /** On Cloudflare the next wake is only looked up after something was written. So while time alone goes by, none may come up or come sooner. */
+    advance: (ms: number) => {
+      const before = workspace.nextWake();
+      clock.now = new Date(clock.now.getTime() + ms);
+      if (ms < 0) return;
+      const after = workspace.nextWake();
+      if (before === null) assert.equal(after, null, "something is due that no alarm was set for");
+      else if (before > clock.now.getTime()) assert.ok(after !== null && after >= before, `due at ${after}, and the alarm is set for ${before}`);
+    },
   };
 }
 

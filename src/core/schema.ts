@@ -206,9 +206,9 @@ function summaries(bp: Blueprint) {
   for (const [name, collection] of Object.entries(bp.collections))
     for (const [field, def] of Object.entries(collection.fields)) {
       if (def.type !== "rollup" || holdsSeveral(bp.collections[def.from]!.fields[def.via])) continue;
-      // One that is kept is still asked for by itself: how much of this, how much of each. And the next largest is looked for when one goes.
+      // A sum or a number that is kept needs no counting. Of the largest the next one is looked for when it goes.
       const kept = keptOf(bp).has(`${name}.${field}`);
-      if (kept && def.op === "count" && !def.where) continue;
+      if (kept && (def.op === "sum" || def.op === "count")) continue;
       const s = scope({ blueprint: bp, params: new Params(), now: new Date(0), row: { collection: name, alias: "r" } });
       const sql = compile(field, kept ? { ...s, totals: (at, total) => (at === name && total === field ? null : totalsOf(at)) } : s);
       const child = "t1";
@@ -287,59 +287,64 @@ export function createCollections(db: Db, bp: Blueprint) {
   createTables(db, bp);
   const trusted = marked(db);
   /** Every index there should be, under names SQLite tells apart. */
-  const wanted = new Map<string, { name: string; sql: string }>();
+  const wanted = new Map<string, { name: string; target: string; keys: string[]; sql: string }>();
   const rollups = summaries(bp);
-  const index = (name: string, target: string, columns: string) => {
-    const what = ` ON ${target}${columns && `(${columns})`}`;
+  const index = (name: string, target: string, keys: string[], only = "") => {
+    const what = ` ON ${target}(${keys.join(",")})${only && ` WHERE ${only}`}`;
     let own = name;
     for (let n = 2; wanted.has(own.toLowerCase()); n++) {
       if (wanted.get(own.toLowerCase())!.sql.endsWith(`"${what}`)) return;
       own = `${name}~${n}`;
     }
-    wanted.set(own.toLowerCase(), { name: own, sql: `CREATE INDEX "${own}"${what}` });
+    wanted.set(own.toLowerCase(), { name: own, target: target + only, keys, sql: `CREATE INDEX "${own}"${what}` });
   };
   /** Columns in the order find sorts by. It puts the id last, so that every order is certain. */
   const ordered = (name: string, keys: string[]) => {
     const names = keys.map((k) => k.replace(/^-/, ""));
-    return [...keys, ...(names.includes("id") ? [] : [`${keys.at(-1)?.startsWith("-") ? "-" : ""}id`])].map((k) => column(bp, name, "", k.replace(/^-/, "")) + (k.startsWith("-") ? " DESC" : "")).join(", ");
+    return [...keys, ...(names.includes("id") ? [] : [`${keys.at(-1)?.startsWith("-") ? "-" : ""}id`])].map((k) => column(bp, name, "", k.replace(/^-/, "")) + (k.startsWith("-") ? " DESC" : ""));
   };
   for (const [name, collection] of Object.entries(bp.collections)) {
     const target = table(name);
-    index(`i_${name}__recent`, target, "created_at DESC, id DESC");
+    index(`i_${name}__recent`, target, ["created_at DESC", "id DESC"]);
     const at = (field: string) => column(bp, name, "", field);
     const stored = (key: string) => !["rollup", "formula"].includes(collection.fields[key]?.type ?? (isSystemField(key) ? "text" : "formula"));
     // The usual order of a list, so that the first page does not read everything.
     const keys = (collection.sort ?? "-createdAt").split(",").map((k) => k.trim()).filter(Boolean);
-    const usual = keys.length && keys.every((k) => stored(k.replace(/^-/, ""))) ? ordered(name, keys) : "";
-    if (usual && collection.sort) index(`i_${name}__sort`, target, usual);
+    const usual = keys.length && keys.every((k) => stored(k.replace(/^-/, ""))) ? ordered(name, keys) : [];
+    if (usual.length && collection.sort) index(`i_${name}__sort`, target, usual);
     for (const [field, def] of Object.entries(collection.fields))
-      if (def.unique) index(`i_${name}_${field}`, target, at(field));
+      if (def.unique) index(`i_${name}_${field}`, target, [at(field)]);
       // Many records share one of these. In the usual order behind it, a page of them is found without sorting them all.
       else if ((def.type === "ref" || def.type === "select" || def.type === "member") && !def.multiple)
-        index(`i_${name}_${field}__by_${keys.join("_").replace(/\W/g, "d")}`, target, [at(field), usual].filter(Boolean).join(", "));
-    for (const field of collection.similar ?? []) index(`i_${name}__like_${field}`, target, keyIn("", field));
+        index(`i_${name}_${field}__by_${keys.join("_").replace(/\W/g, "d")}`, target, [at(field), ...usual]);
+    for (const field of collection.similar ?? []) index(`i_${name}__like_${field}`, target, [keyIn("", field)]);
     collection.index?.forEach((set) => index(`i_${name}_x_${set.join("_").replace(/\W/g, "d")}`, target, ordered(name, set)));
     collection.noOverlap?.forEach(({ by = [], from, to, max, amount }) => max === undefined
-      ? index(`i_${name}_o_${[...by, from].join("_")}`, target, [...by, from].map(at).join(","))
+      ? index(`i_${name}_o_${[...by, from].join("_")}`, target, [...by, from].map(at))
       // Any number of them may have begun long ago, but few end after a day to come.
-      : index(`i_${name}_m_${[...by, to, from, ...(amount ? [amount] : [])].join("_")}`, target, [...by, to, from, ...(amount ? [amount] : [])].map(at).join(",")));
-    collection.unique?.map((u) => (Array.isArray(u) ? u : u.fields)).forEach((set) => index(`i_${name}_u_${set.join("_")}`, target, set.map(at).join(",")));
+      : index(`i_${name}_m_${[...by, to, from, ...(amount ? [amount] : [])].join("_")}`, target, [...by, to, from, ...(amount ? [amount] : [])].map(at)));
+    collection.unique?.map((u) => (Array.isArray(u) ? u : u.fields)).forEach((set) => index(`i_${name}_u_${set.join("_")}`, target, set.map(at)));
   }
   for (const { collection, keys } of indexesFor(bp)) index(`i_${collection}_x_${keys.join("_").replace(/\W/g, "d")}`, table(collection), ordered(collection, keys));
   // By now every table is there.
   for (const { closed } of Object.values(bp.collections).flatMap((c) => c.noOverlap ?? []))
-    if (closed) index(`i_${closed.in}__until_${closed.to ?? closed.from}`, table(closed.in), closedUntil(bp, closed));
+    if (closed) index(`i_${closed.in}__until_${closed.to ?? closed.from}`, table(closed.in), [closedUntil(bp, closed)]);
   for (const { from, via, columns } of rollups) {
     const names = columns.map((c) => c.replace(/.*(?:\$\.|"f:)([\w~]+).*/, "$1"));
-    index(`i_${from}__${via}_for_${names.join("_")}`, table(from), [column(bp, from, "", via), "deleted_at", ...columns].join(","));
+    index(`i_${from}__${via}_for_${names.join("_")}`, table(from), [column(bp, from, "", via), "deleted_at", ...columns]);
   }
   // Few records ever change their name, so this stays small, and it holds nothing the journal does not.
-  for (const { collection, field } of namesOf(bp)) index(`i_journal__was_${collection}.${field}`, `journal(${was(field)}) WHERE ${renamed(collection, field)}`, "");
-  index(MARK, "meta(key) WHERE key = ''", "");
-  // One that reads otherwise is from an earlier version, or a field has a column now.
+  for (const { collection, field } of namesOf(bp)) index(`i_journal__was_${collection}.${field}`, "journal", [was(field)], renamed(collection, field));
+  index(MARK, "meta", ["key"], "key = ''");
+  // What another one begins with is there already, in either direction. Each index is written with every record.
+  const turned = (key: string) => (key.endsWith(" DESC") ? key.slice(0, -5) : `${key} DESC`);
+  for (const [own, { target, keys }] of wanted)
+    if ([...wanted].some(([other, w]) => other !== own && w.target === target && [keys, keys.map(turned)].some((way) => way.every((key, i) => key === w.keys[i])))) wanted.delete(own);
+  // One that reads otherwise is from an earlier version, or a field has a column now. A space after a comma is no reason to make one anew.
+  const plain = (sql: unknown) => String(sql).replaceAll(", ", ",");
   const right = new Set<string>();
   for (const { name, sql } of db.all("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND name LIKE 'i!_%' ESCAPE '!'"))
-    if (wanted.get(String(name).toLowerCase())?.sql === sql) right.add(String(name));
+    if (plain(wanted.get(String(name).toLowerCase())?.sql) === plain(sql)) right.add(String(name));
     else db.all(`DROP INDEX "${name}"`);
   for (const { name, sql } of wanted.values()) if (!right.has(name)) db.all(sql);
   createValues(db, bp);

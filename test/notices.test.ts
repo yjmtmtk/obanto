@@ -268,7 +268,7 @@ test("a request from outside the conversation rings those who may approve it, an
   // Time goes on while a request is being written, as it does outside of tests.
   const inner = t.workspace as unknown as { clock: () => Date };
   const real = inner.clock;
-  inner.clock = () => { const now = real(); t.advance(1); return now; };
+  inner.clock = () => { const now = real(); t.clock.now = new Date(now.getTime() + 1); return now; };
   const [mine, bobs, anns] = [await t.on(await t.register()), await t.on(await t.register("bob")), await t.on(await t.register("ann"))];
   await t.round();
   const add = (tenant: string) => t.do(owner, "create", { collection: "bills", data: { tenant, sent: tenant === "job" ? null : false } }).record.id;
