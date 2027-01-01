@@ -5,6 +5,7 @@ import { handle } from "./http.ts";
 import { sha256 } from "./ids.ts";
 import { useMarkdown } from "./markdown.ts";
 import md2html from "./md2html.wasm";
+import { isNear } from "./near.ts";
 import { PAGES, type Pages } from "./pages.ts";
 import { after, aim, alarmFor, type Kept, keep, moment, pieces, since } from "./rewind.ts";
 import { type Db, recall, remember, type SqlRow } from "./sql.ts";
@@ -18,6 +19,8 @@ const FEW_ROWS = 1000;
 interface Env {
   WORKSPACE: DurableObjectNamespace<ObantoWorkspace>;
   FILES?: R2Bucket;
+  /** Where the data shall be kept, one of PLACES in near.ts. Only the first opening goes by it. */
+  OBANTO_NEAR?: string;
   OBANTO_SETUP?: string;
   OBANTO_RECOVER?: string;
   /** Only there while `obanto rewind` runs. */
@@ -276,6 +279,7 @@ export default {
     // Keys and names go over the open net only encrypted. On a computer of one's own there is no other way.
     const url = new URL(request.url);
     if (url.protocol === "http:" && request.headers.has("CF-Ray")) return Response.redirect(`https:${request.url.slice(5)}`, 308);
-    return env.WORKSPACE.get(env.WORKSPACE.idFromName("workspace")).fetch(request);
+    const near = env.OBANTO_NEAR;
+    return env.WORKSPACE.get(env.WORKSPACE.idFromName("workspace"), isNear(near) ? { locationHint: near } : {}).fetch(request);
   },
 };

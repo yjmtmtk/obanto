@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type ErrorCode, fail } from "./errors.ts";
+import { isNear, type Near, nearOf, PLACES } from "./near.ts";
 import type { Data } from "./types.ts";
 import { compareVersions, VERSION } from "./version.ts";
 
@@ -18,6 +19,8 @@ interface Place {
   domain?: string;
   /** The address on workers.dev is off. */
   only?: boolean;
+  /** Where Cloudflare was asked to keep the data, when the workspace was made. */
+  near?: Near;
   setup?: string;
   keys?: { owner: string; banto: string; join: string };
   /** The data of this computer still has to go there. */
@@ -38,6 +41,9 @@ interface Options {
   name?: string;
   domain?: string;
   only?: boolean;
+  near?: string;
+  /** The time zone of the workspace, which tells where its people are. */
+  zone: string;
   /** Without an account, for an hour. */
   temporary?: boolean;
   /** Copies the workspace of this computer to the new one. Not called when it was already there. */
@@ -93,6 +99,9 @@ export async function deploy(folder: string, options: Options): Promise<Deployed
   if (!/^[a-z0-9]([a-z0-9-]{0,52}[a-z0-9])?$/.test(name)) fail("invalid", "name takes small letters, digits and -, up to 54");
   if (known && known.name !== name) fail("refused", `This workspace is already on Cloudflare as "${known.name}"`, `Leave out --name. For a second workspace, use another folder.`);
 
+  if (options.near !== undefined && !isNear(options.near)) fail("invalid", `near takes one of ${Object.keys(PLACES).join(", ")}`, Object.entries(PLACES).map(([place, where]) => `${place}: ${where}`).join("; "));
+  if (options.near !== undefined && known?.url && options.near !== known.near) fail("refused", "Cloudflare never moves the data of a workspace", "Make a new workspace there with --near, in another folder: obanto export here, obanto import there.");
+
   const domain = options.domain?.toLowerCase();
   if (options.only && !domain && !known?.domain) fail("invalid", "--only-domain needs an address of your own", "Give it one first with --domain, and have people register their devices there.");
   if (domain !== undefined && domain !== known?.domain) {
@@ -108,6 +117,12 @@ export async function deploy(folder: string, options: Options): Promise<Deployed
   }
 
   const place: Place = known ?? { name, files: false, setup: randomBytes(24).toString("base64url"), moving: options.full };
+  if (!place.url) {
+    // A computer in a data center often has no time zone either.
+    const near = (options.near as Near | undefined) ?? nearOf(options.zone) ?? nearOf(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    if (near) place.near = near;
+    say(near ? `The data will be kept in ${PLACES[near]}, and stays there (--near chooses another place)` : "No time zone tells where the people are, so the data will be kept near this computer, and stays there (--near chooses another place)");
+  }
   const keep = () => writeFileSync(note, `${JSON.stringify(place, null, 2)}\n`, { mode: 0o600 });
   if (!known) {
     if (!temporary) {
@@ -135,6 +150,7 @@ export async function deploy(folder: string, options: Options): Promise<Deployed
   const config = join(home, "wrangler.json");
   const secrets = join(home, "secrets.json");
   const report = join(home, "report.ndjson");
+  // Cloudflare may let a workspace in use run the engine before for minutes. It would look as if the new one did not work.
   writeFileSync(config, `${JSON.stringify({
     name,
     main: here.replace(/deploy\.(ts|js)$/, "cloudflare.$1"),
@@ -143,7 +159,8 @@ export async function deploy(folder: string, options: Options): Promise<Deployed
     workers_dev: !(options.only ?? place.only),
     ...(options.only ?? place.only ? { preview_urls: false } : {}),
     ...(domain ?? place.domain ? { routes: [{ pattern: domain ?? place.domain, custom_domain: true }] } : {}),
-    durable_objects: { bindings: [{ name: "WORKSPACE", class_name: "ObantoWorkspace" }] },
+    durable_objects: { bindings: [{ name: "WORKSPACE", class_name: "ObantoWorkspace" }], code_update_strategy: { mode: "immediate" } },
+    ...(place.near ? { vars: { OBANTO_NEAR: place.near } } : {}),
     migrations: [{ tag: "v1", new_sqlite_classes: ["ObantoWorkspace"] }],
     ...(place.files ? { r2_buckets: [{ binding: "FILES", bucket_name: `${name}-files` }] } : {}),
   }, null, 2)}\n`);
