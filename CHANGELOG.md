@@ -4,6 +4,12 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.60.0
+
+2027-01-01
+
+- **Whoever may approve is asked about what follows from something else they did.** An action with `ask` that `when` sets off, or a record with `ask` that it writes, used to go through without a word when the owner or an approver had changed something else. They had not seen it, so now they are asked like anybody. What they do by hand asks no more than before, and none of the actions with `ask` in our 89 sample businesses is set off this way.
+
 ## 0.59.2
 
 2027-01-01
