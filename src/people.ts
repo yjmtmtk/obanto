@@ -1,19 +1,18 @@
+import type { Core } from "./core.ts";
 import { agree } from "./assent.ts";
 import { appName, PUBLIC, rolesOf, SYSTEM_ACTOR } from "./actors.ts";
 import { connectedMs, invitedMs, SESSION, SESSION_MAX } from "./blueprint.ts";
 import type { Tx } from "./change.ts";
 import { fail, failTo } from "./errors.ts";
-import type { Events } from "./events.ts";
 import { column, table } from "./expr.ts";
 import { Hosts } from "./hosts.ts";
 import { newId, newSecret, sha256 } from "./ids.ts";
 import { alike } from "./json.ts";
-import type { Persons } from "./persons.ts";
 import { grantOf, runOf, VERBS } from "./rights.ts";
-import { type Db, recall, remember } from "./sql.ts";
+import { recall, remember } from "./sql.ts";
 import { comesBack, ended, holdsNow, inEffect, lasting, nextTurn, said, spansFor, spansOf, stored } from "./terms.ts";
 import { DAY, duration, HOUR } from "./time.ts";
-import type { Actor, Blueprint, Data, Kind, Role } from "./types.ts";
+import type { Actor, Data, Kind } from "./types.ts";
 
 const MEMBER_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 const INVITE_MAX = 20;
@@ -31,20 +30,7 @@ const RUNS = ["owner", "banto"];
 const having = (roles: string[]) => ({ role: roles[0]!, ...(roles.length > 1 ? { roles } : {}) });
 
 /** What this needs of the workspace. */
-export interface House {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  readonly zone: string;
-  time(): Date;
-  begin(actor: Actor, op: string, reason?: string | null, approver?: string | null): Tx;
-  commit(tx: Tx): void;
-  roles(actor: Actor): Role[];
-  runsWorkspace(actor: Actor): boolean;
-  readonly events: Events;
-  opName(op: string): string;
-  called(who: Actor, reader?: Actor | null): string;
-  readonly persons: Persons;
-}
+export type House = Pick<Core, "db" | "blueprint" | "zone" | "time" | "begin" | "commit" | "roles" | "runsWorkspace" | "events" | "opName" | "called" | "persons">;
 
 /** What a change of people adds to: the notes in the journal. */
 type Noted = Pick<Tx, "notes" | "asks" | "now" | "id" | "actor" | "approver" | "gives" | "given">;

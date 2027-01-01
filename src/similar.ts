@@ -1,10 +1,9 @@
+import type { Core } from "./core.ts";
 import type { Tx } from "./change.ts";
 import { table } from "./expr.ts";
 import { keyOf } from "./fold.ts";
-import type { Reads } from "./reads.ts";
 import { keyIn } from "./search.ts";
-import type { Db } from "./sql.ts";
-import type { Actor, Blueprint, Data } from "./types.ts";
+import type { Data } from "./types.ts";
 
 /**
  * Says when a record was written that looks like one that is there, for the collections that name the fields to go by in similar.
@@ -20,15 +19,7 @@ const SHOWN = 20;
 const EACH = 10;
 
 /** What this needs of the workspace. */
-export interface Lookout {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  readonly reads: Reads;
-  rowsFor(limited: Actor | null, collection: string, ids: string[]): { id: string; data: Data }[];
-  titlesOf(reader: Actor | null, list: { collection: string; data: Data; may?: Set<string> }[]): string[];
-  runsWorkspace(actor: Actor): boolean;
-  sight(actor: Actor, collection: string): unknown;
-}
+export type Lookout = Pick<Core, "db" | "blueprint" | "reads" | "rowsFor" | "titlesOf" | "runsWorkspace" | "sight">;
 /** A record that was written, one that looks like it, and the fields in which it does. */
 export interface Pair { collection: string; record: string; like: string; same: string[]; title: string }
 

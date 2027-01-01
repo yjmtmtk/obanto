@@ -1,10 +1,8 @@
+import type { Core } from "./core.ts";
 import { rolesOf } from "./actors.ts";
 import { fail, ObantoError } from "./errors.ts";
-import type { Events } from "./events.ts";
 import { pathsOf, table } from "./expr.ts";
-import type { Past } from "./past.ts";
-import type { Sight } from "./rights.ts";
-import { type Db, PAGE_MAX, type SqlRow } from "./sql.ts";
+import { PAGE_MAX, type SqlRow } from "./sql.ts";
 import { DAY, duration, isDate, localDate } from "./time.ts";
 import type { Actor, Blueprint, Data } from "./types.ts";
 
@@ -25,17 +23,7 @@ const BATCH = 5000;
 const DAYS = 30;
 
 /** What this needs of the workspace. */
-export interface Counter {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  readonly zone: string;
-  readonly events: Events;
-  readonly past: Past;
-  time(): Date;
-  collection(name: unknown): unknown;
-  runsWorkspace(actor: Actor): boolean;
-  sight(actor: Actor, collection: string): Sight | null;
-}
+export type Counter = Pick<Core, "db" | "blueprint" | "zone" | "events" | "past" | "time" | "collection" | "runsWorkspace" | "sight">;
 type Gave = Map<string, Set<string>>;
 interface Fresh { collection: string; ids: string[]; used: number; limit: number | null }
 type Over = Omit<Fresh, "ids"> & { more: number };

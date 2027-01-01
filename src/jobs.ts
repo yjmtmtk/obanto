@@ -1,16 +1,14 @@
-import { type Bound, type Cold } from "./cold.ts";
+import type { Core } from "./core.ts";
+import { type Bound } from "./cold.ts";
 import { SYSTEM_ACTOR } from "./actors.ts";
-import { KEEP_REQUESTS_MS, type WriteOptions } from "./change.ts";
-import type { Changes } from "./changes.ts";
-import type { Events } from "./events.ts";
+import { KEEP_REQUESTS_MS } from "./change.ts";
 import { ObantoError } from "./errors.ts";
-import { condition, type Scope, scope, table, type Var } from "./expr.ts";
+import { condition, scope, table, type Var } from "./expr.ts";
 import { alike, canonical } from "./json.ts";
-import type { Subject } from "./overlap.ts";
 import { nextRun, noticed, passed, RETRY_MS } from "./schedule.ts";
-import { type Db, Params, type SqlRow } from "./sql.ts";
+import { Params, type SqlRow } from "./sql.ts";
 import { duration, localTime } from "./time.ts";
-import type { Action, Actor, Blueprint, Data, Job, Trigger } from "./types.ts";
+import type { Blueprint, Data, Job } from "./types.ts";
 
 /** Records a job works on in one round. */
 export const JOB_BATCH = 200;
@@ -26,25 +24,7 @@ interface Tally {
 }
 
 /** What this needs of the workspace. */
-export interface Works {
-  readonly cold: Cold;
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  readonly zone: string;
-  readonly changes: Changes;
-  readonly events: Events;
-  time(): Date;
-  few: NonNullable<Scope["few"]>;
-  action(name: string): Action;
-  /** Runs SQL made from expressions. */
-  query(sql: string, params: Params): SqlRow[];
-  /** The record and the input an entry of the blueprint calls its action with. */
-  handed(trigger: Trigger, make: (params: Params) => Scope, row?: Subject): { input: Data };
-  run(actor: Actor, input: Data, options: WriteOptions): Data;
-  /** Leaves a note for the AI under this name, or takes it away. */
-  tell(about: string, text: string): void;
-  settled(about: string): void;
-}
+export type Works = Pick<Core, "cold" | "db" | "blueprint" | "zone" | "changes" | "events" | "time" | "few" | "action" | "query" | "handed" | "run" | "tell" | "settled">;
 
 /** What the workspace does by itself at its times. When those are is worked out in schedule.ts. */
 export class Jobs {

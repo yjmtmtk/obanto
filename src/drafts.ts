@@ -1,70 +1,21 @@
+import type { Core } from "./core.ts";
 import { PUBLIC, rolesOf } from "./actors.ts";
-import type { People } from "./people.ts";
-import { changesOf, distinct, type Glimpse, type Need, reasons, type Tx, type WriteOptions } from "./change.ts";
-import { type Basis, type Change, type Changes, type Step } from "./changes.ts";
+import { changesOf, distinct, type Need, reasons, type Tx, type WriteOptions } from "./change.ts";
+import { type Basis, type Change, type Step } from "./changes.ts";
 import { ObantoError, fail, failTo } from "./errors.ts";
 import { newId, same } from "./ids.ts";
-import { mentions, type Shelf } from "./shelf.ts";
-import { inTheWay, type Since } from "./since.ts";
+import { mentions } from "./shelf.ts";
+import { inTheWay } from "./since.ts";
 import { NOTE_MAX } from "./team.ts";
 import { DAY, normalizeDateTime } from "./time.ts";
-import type { Sight } from "./rights.ts";
-import type { Actor, Blueprint, Data, Row } from "./types.ts";
+import type { Actor, Data, Row } from "./types.ts";
 
 const STEPS_MAX = 200;
 const LOOK_DAYS = 7;
 const LOOK_DAYS_MAX = 30;
 
 /** What this needs of the workspace. */
-export interface Stage {
-  readonly blueprint: Blueprint;
-  readonly zone: string;
-  readonly shelf: Shelf;
-  readonly changes: Changes;
-  time(): Date;
-  sign(text: string): string;
-  member(id: string): Actor | null;
-  /** Someone who wrote earlier, with the role they have now. null when they are no longer a member. */
-  asNow(who: Actor): Actor | null;
-  readonly people: People;
-
-  // What they may do.
-  isOwner(actor: Actor): boolean;
-  runsWorkspace(actor: Actor): boolean;
-  sight(actor: Actor, collection: string): Sight | null;
-  /** Whether their role lets them approve something about these. */
-  approves(actor: Actor, subject: string[]): boolean;
-
-  // Trying and doing.
-  /** Runs something and takes everything it wrote back, as if it were another time. */
-  peek<T>(fn: () => T, at?: Date): T;
-  write(actor: Actor, op: string, input: Data, options: WriteOptions, fn: (tx: Tx) => Data | (() => Data), approver?: string | null): Data;
-  begin(actor: Actor, op: string, reason?: string | null, approver?: string | null): Tx;
-  /** Runs a change that may leave broken what was broken before. */
-  bearing<T>(run: (again: (tx: Tx) => Tx) => T): T;
-  /** One write to records, the way its operation does it. */
-  redo(tx: Tx, op: string, input: Data, made?: string): Data | (() => Data);
-  settle(tx: Tx): unknown;
-  /** Refuses unless what happens is what the person saw. */
-  assertSame(basis: Basis, tx: Tx): void;
-  /** Does a change that was put aside. */
-  perform(tx: Tx, c: Change): Data | (() => Data);
-
-  /** Leaves a note for the next one with this role who works here. */
-  leave(role: string, text: string): void;
-
-  // Showing.
-  readonly since: Since;
-  raw(collection: string, id: unknown): Row | null;
-  /** Who changed a record last, for a sentence. */
-  lastBy(collection: string, id: string): string;
-  /** One change for each record, from what it was to what it becomes. */
-  net(tx: Tx): Data[];
-  previewFor(actor: Actor, preview: Data[], ran?: Set<string>): Data[];
-  glimpse(actor: Actor, changes: Data[], brief?: boolean): (Glimpse | null)[];
-  namesIn(changes: Data[], reader: Actor): Record<string, string>;
-  wordsFor(changes: Data[]): Data;
-}
+export type Stage = Pick<Core, "blueprint" | "zone" | "shelf" | "changes" | "time" | "sign" | "member" | "asNow" | "people" | "isOwner" | "runsWorkspace" | "sight" | "approves" | "peek" | "write" | "begin" | "bearing" | "redo" | "settle" | "assertSame" | "perform" | "leave" | "since" | "raw" | "lastBy" | "net" | "previewFor" | "glimpse" | "namesIn" | "wordsFor">;
 
 /** What a preview link shows: a prepared set, a time, or both. */
 export interface Look {

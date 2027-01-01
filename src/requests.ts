@@ -1,24 +1,14 @@
-import type { Reads } from "./reads.ts";
+import type { Core } from "./core.ts";
 import { leading, playing, rolesOf, viaOf, SYSTEM_ACTOR } from "./actors.ts";
-import type { Imports } from "./batches.ts";
 import { ANY_ROLE, changesOf, distinct, type Entry, type Need, netOf, type Proof, reasons, type Tx } from "./change.ts";
-import { type Basis, type Change, type Changes, opOf, outcome, type Patch } from "./changes.ts";
-import type { Design } from "./design.ts";
+import { type Basis, type Change, opOf, outcome, type Patch } from "./changes.ts";
 import { type Change as Difference, loosensProof } from "./diff.ts";
-import type { Drafts } from "./drafts.ts";
-import type { Eraser } from "./eraser.ts";
 import { ObantoError, type ErrorCode, fail, failTo } from "./errors.ts";
 import { alike } from "./json.ts";
-import type { Past } from "./past.ts";
-import type { Persons } from "./persons.ts";
-import type { People } from "./people.ts";
-import type { Phones, Waiting } from "./phones.ts";
-import type { Events } from "./events.ts";
-import type { Post } from "./post.ts";
+import type { Waiting } from "./phones.ts";
 import { showSize } from "./shelf.ts";
-import type { Db } from "./sql.ts";
 import { localDate } from "./time.ts";
-import type { Actor, Blueprint, Data, Role, Row } from "./types.ts";
+import type { Actor, Blueprint, Data } from "./types.ts";
 
 /** Before the name of a role, where the id of a member could stand as well. */
 export const ROLE = "role:";
@@ -27,51 +17,7 @@ const FOR_GOOD = ["purge", "delete_file", "issue_key", "invite"];
 const OWNER_ONLY = new Set(["apply", "save_member", "invite", "issue_key", "revoke_key"]);
 
 /** What this needs of the workspace. */
-export interface Counter {
-  readonly db: Db;
-  readonly reads: Reads;
-  readonly blueprint: Blueprint;
-  readonly rev: number;
-  readonly zone: string;
-  readonly base: string;
-  readonly changes: Changes;
-  readonly drafts: Drafts;
-  readonly imports: Imports;
-  readonly past: Past;
-  readonly people: People;
-  readonly persons: Persons;
-  readonly eraser: Eraser;
-  readonly design: Design;
-  readonly phones: Phones;
-  readonly post: Post;
-  readonly events: Events;
-  time(): Date;
-  forget(): void;
-  asNow(who: Actor): Actor | null;
-
-  // What they may do.
-  roles(actor: Actor): Role[];
-  called(who: Actor, reader?: Actor): string;
-  isOwner(actor: Actor): boolean;
-  runsWorkspace(actor: Actor): boolean;
-
-  // Doing it.
-  bearing<T>(run: (again: (tx: Tx) => Tx) => T): T;
-  begin(actor: Actor, op: string, reason?: string | null, approver?: string | null): Tx;
-  redo(tx: Tx, op: string, input: Data, made?: string): Data | (() => Data);
-  /** Ends a write, with all it set off, and compares it with what a person saw. */
-  concluded(tx: Tx, reply: Data | (() => Data)): { result: Data };
-  commit(tx: Tx): void;
-  net(tx: Tx): Data[];
-
-  // Showing.
-  raw(collection: string, id: unknown): Row | null;
-  titlesOf(actor: Actor | null, list: { collection: string; data: Data }[]): string[];
-  previewFor(actor: Actor, preview: Data[], ran?: Set<string>): Data[];
-  namesIn(changes: Data[], reader?: Actor): Record<string, string>;
-  wordsFor(changes: Data[]): Record<string, { label: string; fields: Record<string, { label: string; type: string; labels?: Record<string, string> }> }>;
-  opName(op: string): string;
-}
+export type Counter = Pick<Core, "db" | "reads" | "blueprint" | "rev" | "zone" | "base" | "changes" | "drafts" | "imports" | "past" | "people" | "persons" | "eraser" | "design" | "phones" | "post" | "events" | "time" | "forget" | "asNow" | "roles" | "called" | "isOwner" | "runsWorkspace" | "bearing" | "begin" | "redo" | "concluded" | "commit" | "net" | "raw" | "titlesOf" | "previewFor" | "namesIn" | "wordsFor" | "opName">;
 
 /** What decides who may answer. */
 const about = (c: Change): Waiting => ({ actor: c.asker ?? c.actor, op: opOf(c), subject: c.subject, named: c.named });

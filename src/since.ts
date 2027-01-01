@@ -1,10 +1,11 @@
-import { type Entry, type Glimpse, type Tx } from "./change.ts";
+import type { Core } from "./core.ts";
+import { type Entry, type Tx } from "./change.ts";
 import { fail } from "./errors.ts";
 import { sha256 } from "./ids.ts";
 import { alike, canonical } from "./json.ts";
 import { apart } from "./links.ts";
-import type { Db, SqlRow, SqlValue } from "./sql.ts";
-import type { Actor, Blueprint, Data, Row } from "./types.ts";
+import type { SqlRow, SqlValue } from "./sql.ts";
+import type { Actor, Data, Row } from "./types.ts";
 
 /** How many records an answer names. */
 const SHOWN = 20;
@@ -36,16 +37,7 @@ export const inTheWay = (fields: string[], was: Data, is: Data, wanted: Data, ma
   fields.filter((n) => !alike(is[n], was[n]) && ((may && !may.has(n)) || !alike(is[n], wanted[n])));
 
 /** What this needs of the workspace. */
-export interface Witness {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  runsWorkspace(actor: Actor): boolean;
-  mayUndo(actor: Actor): boolean;
-  readable(actor: Actor, collection: string): Set<string>;
-  sees(actor: Actor, collection: string, id: string): Set<string>;
-  glimpse(actor: Actor, changes: Data[], brief?: boolean): (Glimpse | null)[];
-  undoneBy(tx: string): string | null;
-}
+export type Witness = Pick<Core, "db" | "blueprint" | "runsWorkspace" | "mayUndo" | "readable" | "sees" | "glimpse" | "undoneBy">;
 
 /** What others changed since: whether it stands in the way of a change, and who did what, for the one who hears of it. */
 export class Since {

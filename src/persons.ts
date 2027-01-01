@@ -1,16 +1,15 @@
+import type { Core } from "./core.ts";
 import { agree } from "./assent.ts";
 import { rolesOf } from "./actors.ts";
 import type { Entry, Tx } from "./change.ts";
 import { fail } from "./errors.ts";
-import { actorVar, namesSaid, type Node, parse, pathsOf, table, type Var } from "./expr.ts";
+import { actorVar, namesSaid, type Node, parse, pathsOf, table } from "./expr.ts";
 import type { Problem } from "./fields.ts";
 import { alike } from "./json.ts";
 import type { Rename } from "./merge.ts";
-import type { Subject } from "./overlap.ts";
-import type { Make } from "./post.ts";
 import { beyond } from "./rights.ts";
-import { type Db, namedBefore, recall, remember, type SqlValue } from "./sql.ts";
-import { type Actor, type Blueprint, type Data, type Grant, isComputed, isFound, type Role, type Row } from "./types.ts";
+import { type Db, namedBefore, recall, remember } from "./sql.ts";
+import { type Actor, type Blueprint, type Data, isComputed, isFound, type Role } from "./types.ts";
 
 /**
  * People who are records of the workspace and have keys and devices of their own. A role with `of` and `signIn` says which records they are, and until when:
@@ -23,24 +22,7 @@ import { type Actor, type Blueprint, type Data, type Grant, isComputed, isFound,
  */
 
 /** What this needs of the workspace. */
-export interface Town {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  time(): Date;
-  roles(actor: Actor): Role[];
-  runsWorkspace(actor: Actor): boolean;
-  invites(actor: Actor, collection: string): Grant[];
-  raw(collection: string, id: unknown): Row | null;
-  sees(actor: Actor, collection: string, id: string): Set<string>;
-  over(collection: string, now: Date, vars?: Record<string, Var>, alias?: string): Make;
-  evaluate(sources: (string | Node)[], make: Make, record?: Subject): SqlValue[];
-  /** Which of these conditions hold for each of these records, as they are or as they were. */
-  meets(collection: string, conditions: (string | Node)[], ids: string[], was?: Map<string, Data>): Map<string, boolean[]>;
-  called(who: Actor, reader?: Actor | null): string;
-  put(tx: Tx, collection: string, id: string, before: Row | null, after: Data | null): number;
-  /** The ids of those with a way in whom a condition holds for, 200 at most unless it says otherwise. */
-  fits(collection: string, where: string | Node | undefined, most?: number | null): string[];
-}
+export type Town = Pick<Core, "db" | "blueprint" | "time" | "roles" | "runsWorkspace" | "invites" | "raw" | "sees" | "over" | "evaluate" | "meets" | "called" | "put" | "fits">;
 
 type Giving = Pick<Tx, "notes" | "asks" | "actor" | "approver" | "gives" | "given"> & Partial<Pick<Tx, "input" | "due">>;
 type Named = [name: string, role: Role];

@@ -1,18 +1,14 @@
+import type { Core } from "./core.ts";
 import { SYSTEM_ACTOR } from "./actors.ts";
-import type { Tx } from "./change.ts";
-import type { Design } from "./design.ts";
-import type { Eraser } from "./eraser.ts";
 import { BATCH } from "./eraser.ts";
 import { fail } from "./errors.ts";
-import type { Jobs } from "./jobs.ts";
 import { closes } from "./locks.ts";
-import type { Reads } from "./reads.ts";
 import { renamesSince } from "./rewind.ts";
 import { createCollections } from "./schema.ts";
 import { buildSearch, rereadSearch, spellAgain } from "./search.ts";
-import { type Db, packed, recall, remember, type SqlRow } from "./sql.ts";
+import { packed, recall, remember, type SqlRow } from "./sql.ts";
 import { DAY } from "./time.ts";
-import type { Actor, Blueprint, Data } from "./types.ts";
+import type { Actor, Data } from "./types.ts";
 
 /**
  * What a workspace does that is a copy for a trial. It is filled by the real one and spoken to by nobody else (see trial.ts): the real one knows who somebody
@@ -28,21 +24,7 @@ export interface About {
 }
 
 /** What this needs of the workspace. */
-export interface Hull {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  readonly rev: number;
-  readonly jobs: Jobs;
-  readonly reads: Reads;
-  readonly eraser: Eraser;
-  readonly design: Design;
-  time(): Date;
-  /** Reads the blueprint again. */
-  forget(): void;
-  asNow(who: Actor): Actor | null;
-  begin(actor: Actor, op: string, reason?: string | null, approver?: string | null): Tx;
-  commit(tx: Tx): void;
-}
+export type Hull = Pick<Core, "db" | "blueprint" | "rev" | "jobs" | "reads" | "eraser" | "design" | "time" | "forget" | "asNow" | "begin" | "commit">;
 
 /** Rows of one table on their way, and the ids of those that are gone. */
 export interface Part {

@@ -1,11 +1,11 @@
+import type { Core } from "./core.ts";
 import { rolesOf } from "./actors.ts";
 import { fail } from "./errors.ts";
 import { namesSaid } from "./expr.ts";
 import type { Problem } from "./fields.ts";
 import { beyond } from "./rights.ts";
-import type { Db } from "./sql.ts";
 import { ended, spansOf } from "./terms.ts";
-import type { Actor, Blueprint, Data, Role } from "./types.ts";
+import type { Actor, Blueprint, Data } from "./types.ts";
 
 /**
  * Members who bring in others without the owner, called hosts here, and those they brought in, their guests.
@@ -31,13 +31,7 @@ export function beyondHosts(bp: Blueprint): Problem[] {
 }
 
 /** What this needs of the workspace. */
-export interface Hall {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  time(): Date;
-  roles(actor: Actor): Role[];
-  runsWorkspace(actor: Actor): boolean;
-}
+export type Hall = Pick<Core, "db" | "blueprint" | "time" | "roles" | "runsWorkspace">;
 
 export class Hosts {
   private readonly home: Hall;

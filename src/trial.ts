@@ -1,17 +1,15 @@
+import type { Core } from "./core.ts";
 import { SYSTEM_ACTOR } from "./actors.ts";
 import type { Tx, WriteOptions } from "./change.ts";
 import type { About, Erased, Guest, Part } from "./copy.ts";
-import type { Design } from "./design.ts";
 import { type ErrorCode, fail, ObantoError, type Say } from "./errors.ts";
 import { pathsOf, SYSTEM_COLUMNS, table } from "./expr.ts";
 import { newId, newSecret } from "./ids.ts";
 import { closes } from "./locks.ts";
 import { type Clash, merge, moves, type Rename } from "./merge.ts";
-import type { People } from "./people.ts";
-import type { Reads } from "./reads.ts";
 import { renamesSince } from "./rewind.ts";
 import { mentions } from "./shelf.ts";
-import { type Db, namedBefore, PAGE_MAX, recall, remember, type SqlRow } from "./sql.ts";
+import { namedBefore, PAGE_MAX, recall, remember, type SqlRow } from "./sql.ts";
 import { DAY } from "./time.ts";
 import type { Actor, Blueprint, Data, Field } from "./types.ts";
 
@@ -25,12 +23,7 @@ import type { Actor, Blueprint, Data, Field } from "./types.ts";
  */
 
 /** Where a copy lives. Whoever runs the workspace gives such a place for each name. What it is told and answers is JSON. */
-export interface Room {
-  hear(message: string): Promise<string>;
-  end(): Promise<void>;
-  /** Does what is due in the copy, where it does not wake by itself. */
-  work?(): Promise<void>;
-}
+export type Room = Pick<Core, "hear" | "end" | "work">;
 
 interface Running extends About {
   by: string;
@@ -55,26 +48,7 @@ interface Running extends About {
 }
 
 /** What this needs of the workspace. */
-export interface Stead {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  readonly rev: number;
-  /** What is noted of the trial that goes on. Asked with every operation, so it is read along with the blueprint. */
-  readonly trying: string | null;
-  readAgain(): void;
-  readonly base: string;
-  readonly design: Design;
-  readonly reads: Reads;
-  readonly people: People;
-  time(): Date;
-  wake(): void;
-  runsWorkspace(actor: Actor): boolean;
-  write(actor: Actor, op: string, input: Data, options: WriteOptions, fn: (tx: Tx) => Data, approver?: string | null): Data;
-  begin(actor: Actor, op: string, reason?: string | null, approver?: string | null): Tx;
-  commit(tx: Tx): void;
-  tell(about: string, text: string): void;
-  settled(about: string): void;
-}
+export type Stead = Pick<Core, "db" | "blueprint" | "rev" | "trying" | "readAgain" | "base" | "design" | "reads" | "people" | "time" | "wake" | "runsWorkspace" | "write" | "begin" | "commit" | "tell" | "settled">;
 
 const DAYS = 30;
 const DAYS_MAX = 90;

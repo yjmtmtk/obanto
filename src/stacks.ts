@@ -1,3 +1,4 @@
+import type { Core } from "./core.ts";
 import { change } from "./change.ts";
 import { ObantoError, fail } from "./errors.ts";
 import { newId, sha256 } from "./ids.ts";
@@ -7,7 +8,7 @@ import { namesOf } from "./schema.ts";
 import type { Shelf } from "./shelf.ts";
 import { type Blobs, type Content } from "./store.ts";
 import { DAY, duration, HOUR } from "./time.ts";
-import type { Blueprint, Data } from "./types.ts";
+import type { Data } from "./types.ts";
 import { ARCHIVED, MOVED } from "./version.ts";
 
 /**
@@ -158,14 +159,7 @@ const TURNS = 500;
 const placeOf = (about: About, stack: Stack) => JSON.stringify([stack.id, stack.hash, stack.erase.length, stack.renames.length, about.tx, about.collection, about.id, about.by]);
 
 /** What this needs of the workspace. */
-export interface Cellar {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  readonly shelf: Shelf;
-  readonly cold: Cold;
-  time(): Date;
-  wake(): void;
-}
+export type Cellar = Pick<Core, "db" | "blueprint" | "shelf" | "cold" | "time" | "wake">;
 
 /** A file about to be written: what it says and what the table will say of it. */
 export interface Load {

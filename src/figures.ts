@@ -1,10 +1,11 @@
+import type { Core } from "./core.ts";
 import { earlierVar } from "./blueprint.ts";
 import { differing, type Tx } from "./change.ts";
-import { compile, computeAll, condition, scope, staysOf, type Scope, table, type Var } from "./expr.ts";
+import { compile, computeAll, condition, scope, staysOf, table } from "./expr.ts";
 import { fail } from "./errors.ts";
 import { eventOf } from "./events.ts";
 import { concerned, type Moved, type Read, readings, touches } from "./links.ts";
-import { type Db, Params, type SqlRow } from "./sql.ts";
+import { Params } from "./sql.ts";
 import { type Blueprint, type Data, isExpression, type When } from "./types.ts";
 
 /**
@@ -59,12 +60,7 @@ function comparedIn(bp: Blueprint, collection: string, { if: only, id, input }: 
 export const hearing = (bp: Blueprint, collection: string): string[] => [...watchedIn(bp).from].flatMap(([name, from]) => (from.has(collection) ? [name] : []));
 
 /** What this needs of the workspace. */
-export interface Gauge {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  query(sql: string, params: Params): SqlRow[];
-  over(collection: string, now: Date, vars?: Record<string, Var>, alias?: string): (params: Params) => Scope;
-}
+export type Gauge = Pick<Core, "db" | "blueprint" | "query" | "over">;
 
 /** How many ids go into one statement. */
 const AT_ONCE = 20_000;

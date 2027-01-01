@@ -1,3 +1,4 @@
+import type { Core } from "./core.ts";
 import { sender, SYSTEM_ACTOR, voiceOf, whoOf, whoText } from "./actors.ts";
 import { keepMs } from "./blueprint.ts";
 import { fail, failTo } from "./errors.ts";
@@ -5,10 +6,10 @@ import { table } from "./expr.ts";
 import { same } from "./ids.ts";
 import { voice } from "./messages.ts";
 import { fileSize } from "./rights.ts";
-import { type Db, PAGE_MAX, recall, remember, type SqlRow } from "./sql.ts";
+import { PAGE_MAX, recall, remember, type SqlRow } from "./sql.ts";
 import { type Blobs, type Content, OWN } from "./store.ts";
 import { DAY } from "./time.ts";
-import type { Actor, Blueprint, Data, Role } from "./types.ts";
+import type { Actor, Data } from "./types.ts";
 
 const UNUSED_FILE_MS = 7 * DAY;
 /** Visitors send small files unless the role says otherwise, and what no record uses may not pile up. */
@@ -30,19 +31,7 @@ export const mentions = (value: unknown): string[] => {
 };
 
 /** What this needs of the workspace. */
-export interface Keeper {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  time(): Date;
-  member(id: string): Actor | null;
-  roles(actor: Actor): Role[];
-  runsWorkspace(actor: Actor): boolean;
-  visible(actor: Actor, collection: string, id: string): Data | null;
-  /** Whether they may see these prepared changes. */
-  sharesPrepared(actor: Actor, id: string): boolean;
-  countWrite(actor: Actor, op?: string, count?: number): void;
-  sign(text: string): string;
-}
+export type Keeper = Pick<Core, "db" | "blueprint" | "time" | "member" | "roles" | "runsWorkspace" | "visible" | "sharesPrepared" | "countWrite" | "sign">;
 
 /** The files on record: who may send and open them, what uses them, how long they stay and in which store they are. Their contents pass by in files.ts. */
 export class Shelf {

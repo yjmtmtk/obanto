@@ -1,71 +1,26 @@
+import type { Core } from "./core.ts";
 import { agree } from "./assent.ts";
 import { validate } from "./blueprint.ts";
 import { namesIn } from "./outside.ts";
 import type { Tx, WriteOptions } from "./change.ts";
-import type { Arrival } from "./arrival.ts";
-import type { Copy } from "./copy.ts";
-import type { Expiry } from "./expiry.ts";
 import { type Change, diff, loosensProof } from "./diff.ts";
 import { ObantoError, fail } from "./errors.ts";
 import { namesSaid, table } from "./expr.ts";
 import { beyondHosts } from "./hosts.ts";
-import { local, type Persons } from "./persons.ts";
+import { local } from "./persons.ts";
 import { type Problem, record as checkRecord } from "./fields.ts";
-import type { Jobs } from "./jobs.ts";
 import { alike, mergePatch } from "./json.ts";
-import type { Links } from "./links.ts";
-import type { Locks } from "./locks.ts";
-import type { People } from "./people.ts";
-import type { Phones } from "./phones.ts";
-import type { Post } from "./post.ts";
 import { askNotes, holdsBack, silentTells, spelledOut, type Uses, usesOf } from "./reach.ts";
 import { blindTo, cannotCreate, grantOf, readable, showTo, writtenOut } from "./rights.ts";
 import { createCollections } from "./schema.ts";
 import { renameSearch } from "./search.ts";
-import type { Shelf } from "./shelf.ts";
-import type { Db } from "./sql.ts";
-import type { Cold } from "./cold.ts";
-import type { Stacks } from "./stacks.ts";
 import { type Actor, type Blueprint, type Data, isComputed, isFound, isSystemField } from "./types.ts";
 
 /** How many records of a collection a new blueprint is held against. */
 const SURVEY_MAX = 5000;
 
 /** What this needs of the workspace. */
-export interface Basis {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  readonly rev: number;
-  readonly zone: string;
-  readonly base: string;
-  readonly shelf: Shelf;
-  readonly jobs: Jobs;
-  readonly links: Links;
-  readonly locks: Locks;
-  readonly stacks: Stacks;
-  readonly cold: Cold;
-  readonly expiry: Expiry;
-  readonly post: Post;
-  readonly phones: Phones;
-  readonly copy: Copy;
-  readonly arrival: Arrival;
-  readonly people: People;
-  member(id: string): Actor | null;
-  /** Every role that somebody has or will have. */
-  rolesGiven(): Set<string>;
-  /** The people a role or the id of a member stands for, as this blueprint has it. */
-  peopleNamed(bp: Blueprint, name: string): { id: string; phone: boolean }[];
-  /** Reads the blueprint again. */
-  forget(): void;
-  readonly persons: Persons;
-  isOwner(actor: Actor): boolean;
-  runsWorkspace(actor: Actor): boolean;
-  write(actor: Actor, op: string, input: Data, options: WriteOptions, fn: (tx: Tx) => Data, approver?: string | null): Data;
-  begin(actor: Actor, op: string, reason?: string | null, approver?: string | null): Tx;
-  peek<T>(fn: () => T, at?: Date): T;
-  /** Refuses a record that breaks a rule of its collection. */
-  judge(tx: Tx, collection: string, id: string, data: Data, written: boolean): void;
-}
+export type Basis = Pick<Core, "db" | "blueprint" | "rev" | "zone" | "base" | "shelf" | "jobs" | "links" | "locks" | "stacks" | "cold" | "expiry" | "post" | "phones" | "copy" | "arrival" | "people" | "member" | "rolesGiven" | "peopleNamed" | "forget" | "persons" | "isOwner" | "runsWorkspace" | "write" | "begin" | "peek" | "judge">;
 
 /** Changing the blueprint: what a new one changes, who has to agree, what no longer fits, and earlier ones. */
 export class Design {

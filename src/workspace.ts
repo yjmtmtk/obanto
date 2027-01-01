@@ -35,7 +35,7 @@ import { type Home, LINES_MAX, NOTICE_MAX, Phones } from "./phones.ts";
 import { Post, type Sender } from "./post.ts";
 import { beforehand, restsOnHidden, usesOf } from "./reach.ts";
 import { AGENT_LIMIT, asksFree, BUILTIN_ROLES, grantOf, invitesOf, parseLimit, runOf, type Sight, showsWhen, sightOf, tightest, writtenOut } from "./rights.ts";
-import { createCollections, createSystem, formerly, namesOf, KEYED, rowOf, stagesOf, SYSTEM_TABLES } from "./schema.ts";
+import { createCollections, createSystem, formerly, namesOf, rowOf, stagesOf, SYSTEM_TABLES, TABLES } from "./schema.ts";
 import { type Counter, Requests, ROLE } from "./requests.ts";
 import { type Lookout, Similar } from "./similar.ts";
 import { buildSearch, indexRecord, searching, searchWaits, plainOf, spell, spelled } from "./search.ts";
@@ -2776,16 +2776,30 @@ export class Workspace {
   /** true while more is due than one round takes: an index, jobs, messages, an import. Call work again soon. */
   busy = false;
 
+  /** Everything that can have work to do later, and when. copies says that a copy for a trial does it too. What is new is a line here. */
+  private readonly duties: ({ copies?: true } & ({ next: () => number | string | null | number[] } | { from: string }))[] = [
+    { copies: true, next: () => this.changes.nextDue() },
+    { copies: true, from: "min(coalesce(own_at, next_at)) at FROM jobs" },
+    { copies: true, from: "min(next_at) at FROM inbox WHERE next_at IS NOT NULL" },
+    { copies: true, from: "min(turns_at) at FROM members WHERE turns_at IS NOT NULL" },
+    { copies: true, next: () => this.expiry.nextWake() },
+    { copies: true, next: () => this.copy.over },
+    { from: "min(next_at) at FROM outbox WHERE state = 'waiting'" },
+    { next: () => (searchWaits(this.db) ? this.clock().getTime() : null) },
+    { next: () => this.shelf.nextWake() },
+    { next: () => this.stacks.nextWake() },
+    { next: () => this.cold.nextWake() },
+    { next: () => this.trial.nextWake() },
+  ];
+
   /** When a tick or a delivery is next needed. On Cloudflare the workspace wakes itself then. */
   nextWake(): number | null {
     if (this.arrival.on) return this.arrival.nextWake();
-    const row = this.db.all(
-      "SELECT min(at) at FROM (SELECT min(coalesce(own_at, next_at)) at FROM jobs UNION ALL SELECT min(next_at) FROM outbox WHERE state = 'waiting' UNION ALL SELECT min(next_at) FROM inbox WHERE next_at IS NOT NULL UNION ALL SELECT min(turns_at) FROM members WHERE turns_at IS NOT NULL)",
-    )[0];
-    const change = this.changes.nextDue();
-    const over = this.copy.over;
-    if (over !== null) return Math.min(over, ...[...(change ? [change] : []), ...this.db.all("SELECT min(coalesce(own_at, next_at)) at FROM jobs UNION ALL SELECT min(next_at) FROM inbox WHERE next_at IS NOT NULL UNION ALL SELECT min(turns_at) FROM members WHERE turns_at IS NOT NULL").flatMap((r) => (r.at ? [String(r.at)] : []))].map(Date.parse), ...[this.expiry.nextWake() ?? []].flat());
-    const times = [...(change ? [Date.parse(change)] : []), ...(searchWaits(this.db) ? [this.clock().getTime()] : []), ...(row?.at ? [Date.parse(String(row.at))] : []), ...this.shelf.nextWake(), ...[this.stacks.nextWake() ?? []].flat(), ...[this.cold.nextWake() ?? []].flat(), ...[this.expiry.nextWake() ?? []].flat(), ...[this.trial.nextWake() ?? []].flat()];
+    const copy = this.copy.over !== null;
+    const mine = this.duties.filter((d) => d.copies || !copy);
+    // One question for all that stands in tables.
+    const row = this.db.all(`SELECT min(at) at FROM (${mine.flatMap((d) => ("from" in d ? `SELECT ${d.from}` : [])).join(" UNION ALL ")})`)[0];
+    const times = [(row?.at as string | null) ?? [], ...mine.map((d) => ("next" in d ? d.next() ?? [] : []))].flat().map((at) => (typeof at === "string" ? Date.parse(at) : at));
     return times.length ? Math.min(...times) : null;
   }
 
@@ -2844,7 +2858,7 @@ export class Workspace {
     if (offset < PAGE_MAX && String(input.table).startsWith("c_")) this.events.exporting(actor, { collection: String(input.table).slice(2) }, { how: "dump", reason: (input.reason as string | undefined) ?? null });
     // The columns of fields are made from data, there as here.
     const columns = String(input.table).startsWith("c_") ? [...SYSTEM_COLUMNS, ...(closes(this.blueprint, String(input.table).slice(2)) ? ["kept"] : [])].join(", ") : "*";
-    const rows = this.db.all(`SELECT ${columns} FROM "${String(input.table)}" ORDER BY ${KEYED[String(input.table)] ?? "rowid"} LIMIT ${PAGE_MAX} OFFSET ${offset}`);
+    const rows = this.db.all(`SELECT ${columns} FROM "${String(input.table)}" ORDER BY ${TABLES[String(input.table)]?.order ?? "rowid"} LIMIT ${PAGE_MAX} OFFSET ${offset}`);
     if (String(input.table).startsWith("c_")) this.reads.gave(String(input.table).slice(2), rows.map((r) => r.id));
     return { table: input.table, rows, next: rows.length === PAGE_MAX ? offset + PAGE_MAX : null };
   }

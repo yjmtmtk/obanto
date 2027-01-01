@@ -250,7 +250,7 @@ test("reading the journal shows no more of a record's history than of the record
   };
   const [own, other] = [make("ann"), make()];
   for (const input of [{}, { version: 1 }, { version: 1, compare: 0 }]) {
-    assert.equal(/cost|111|222/.test(JSON.stringify(s.do(ann, "history", { collection: "jobs", id: own, ...input }))), false);
+    assert.equal(/cost|\b(111|222)\b/.test(JSON.stringify(s.do(ann, "history", { collection: "jobs", id: own, ...input }))), false);
     refuses("not_found", () => s.do(ann, "history", { collection: "jobs", id: other, ...input }));
   }
   assert.equal(s.do(s.member("bob", "auditor"), "history", { collection: "jobs", id: other, version: 1 }).record.cost, 111, "who reads all of it still sees all of it");

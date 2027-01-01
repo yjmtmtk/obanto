@@ -10,159 +10,165 @@ import { createTables } from "./tables.ts";
 import { createTotals } from "./totals.ts";
 import { type Blueprint, type Data, isSystemField, type Row } from "./types.ts";
 
-const SYSTEM = `
-CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS blueprints (
+/**
+ * What is said of a table of the workspace's own.
+ *
+ * - words: whether it keeps words of records besides the records themselves. A number says that it does, and that purge clears it, in this order. Otherwise why nothing of a record gets there.
+ * - moves: whether it goes along when the workspace moves. "last" are those with which the new place would no longer be the empty one it is (arrival.ts). Otherwise why it stays.
+ * - back: what becomes of it when the whole database goes back to an earlier moment (rewind.ts).
+ * - order: the columns that put its rows in order, where it has no rowid.
+ */
+interface Table { words: number | string; moves: "last" | "along" | { stays: string }; back: string; order?: string; sql: string }
+/** Access goes by these. An old copy of them would let in who was shut out, and shut out who came since. */
+const AS_IT_IS = "stays as it is now";
+/**
+ * Every table of the workspace's own. A new one is an entry here and nothing else. Until 0.35.0 there were also shortcuts and shortcut_versions. Where they
+ * are, they stay as they were, so that going back finds them. Nothing reads them now.
+ */
+export const TABLES: Record<string, Table> = {
+  meta: { words: "settings", moves: "last", back: "goes back, but for SETTINGS", sql: `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)` },
+  blueprints: { words: "the blueprint", moves: "last", back: "goes back, as a revision of its own", sql: `CREATE TABLE IF NOT EXISTS blueprints (
   rev INTEGER PRIMARY KEY, at TEXT NOT NULL, by TEXT NOT NULL, reason TEXT, body TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS members (
+)` },
+  members: { words: "people", moves: "last", back: AS_IT_IS, sql: `CREATE TABLE IF NOT EXISTS members (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, kind TEXT NOT NULL,
   disabled INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, lang TEXT, roles TEXT, terms TEXT, turns_at TEXT, invited_by TEXT
-);
-CREATE TABLE IF NOT EXISTS keys (
+)` },
+  keys: { words: "keys", moves: "last", back: AS_IT_IS, sql: `CREATE TABLE IF NOT EXISTS keys (
   id TEXT PRIMARY KEY, member TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, label TEXT, scope TEXT NOT NULL,
   created_at TEXT NOT NULL, expires_at TEXT, revoked_at TEXT, used_by TEXT, again_at TEXT, made_by TEXT
-);
-CREATE TABLE IF NOT EXISTS passkeys (
+)` },
+  passkeys: { words: "devices", moves: "last", back: AS_IT_IS, sql: `CREATE TABLE IF NOT EXISTS passkeys (
   id TEXT PRIMARY KEY, member TEXT NOT NULL, public_key TEXT NOT NULL, site TEXT NOT NULL, label TEXT, created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS journal (
+)` },
+  journal: { words: 3, moves: "along", back: "goes back, but its numbers go on", sql: `CREATE TABLE IF NOT EXISTS journal (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, tx TEXT NOT NULL, at TEXT NOT NULL, actor TEXT NOT NULL,
   approver TEXT, op TEXT NOT NULL, collection TEXT, record TEXT, version INTEGER,
   before TEXT, after TEXT, reason TEXT, agent INTEGER, proof TEXT, via TEXT, work TEXT, undoes TEXT, said TEXT
 );
-CREATE TABLE IF NOT EXISTS opened (
+CREATE INDEX IF NOT EXISTS journal_tx ON journal(tx);
+CREATE INDEX IF NOT EXISTS journal_record ON journal(collection, record, seq)` },
+  opened: { words: 5, moves: "along", back: "goes back with the journal", sql: `CREATE TABLE IF NOT EXISTS opened (
   tx TEXT NOT NULL, collection TEXT NOT NULL, record TEXT NOT NULL, data TEXT NOT NULL, kept TEXT NOT NULL,
   PRIMARY KEY (tx, collection, record)
-);
-CREATE TABLE IF NOT EXISTS stacks (
+)` },
+  stacks: { words: "ids and times. The files it lists hold words, and are cleared together with former", moves: "along", back: "goes back, but files written since wait to be cleared, and rewritten ones stay so", sql: `CREATE TABLE IF NOT EXISTS stacks (
   id TEXT PRIMARY KEY, file TEXT NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL, since TEXT NOT NULL, until TEXT NOT NULL, count INTEGER NOT NULL,
   hash TEXT NOT NULL, back TEXT, renames TEXT NOT NULL DEFAULT '[]', erase TEXT NOT NULL DEFAULT '[]',
   collections TEXT NOT NULL, actors TEXT NOT NULL, undoes TEXT NOT NULL, marks TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS stacks_last ON stacks(last);
-CREATE INDEX IF NOT EXISTS stacks_erase ON stacks(id) WHERE erase != '[]';
-CREATE TABLE IF NOT EXISTS cold (
+CREATE INDEX IF NOT EXISTS stacks_erase ON stacks(id) WHERE erase != '[]'` },
+  cold: { words: "ids, times and the smallest and largest values. A record that is erased was brought back before, and its file is written anew", moves: "along", back: "like stacks", sql: `CREATE TABLE IF NOT EXISTS cold (
   id TEXT PRIMARY KEY, file TEXT NOT NULL, collection TEXT NOT NULL, at TEXT NOT NULL, count INTEGER NOT NULL, hash TEXT NOT NULL, ranges TEXT NOT NULL,
   renames TEXT NOT NULL DEFAULT '[]', out TEXT NOT NULL DEFAULT '[]', erase TEXT NOT NULL DEFAULT '[]', back TEXT, marks TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS cold_collection ON cold(back, collection);
-CREATE INDEX IF NOT EXISTS cold_erase ON cold(id) WHERE erase != '[]';
-CREATE TABLE IF NOT EXISTS carried (total TEXT NOT NULL, id TEXT NOT NULL, part INTEGER NOT NULL, value NOT NULL, PRIMARY KEY (total, id, part));
-CREATE TABLE IF NOT EXISTS former (
+CREATE INDEX IF NOT EXISTS cold_erase ON cold(id) WHERE erase != '[]'` },
+  carried: { words: "ids and numbers", moves: "along", back: "goes back with the records", sql: `CREATE TABLE IF NOT EXISTS carried (total TEXT NOT NULL, id TEXT NOT NULL, part INTEGER NOT NULL, value NOT NULL, PRIMARY KEY (total, id, part))` },
+  former: { words: 4, moves: "along", back: "goes back with the journal", sql: `CREATE TABLE IF NOT EXISTS former (
   seq INTEGER NOT NULL, collection TEXT NOT NULL, record TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL, left INTEGER NOT NULL, at TEXT NOT NULL, before TEXT NOT NULL,
   PRIMARY KEY (seq, field)
 );
 CREATE INDEX IF NOT EXISTS former_value ON former(collection, field, value, seq);
-CREATE INDEX IF NOT EXISTS former_record ON former(collection, record);
-CREATE TABLE IF NOT EXISTS marks (seq INTEGER PRIMARY KEY, at TEXT NOT NULL, mark TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS journal_tx ON journal(tx);
-CREATE INDEX IF NOT EXISTS journal_record ON journal(collection, record, seq);
-CREATE TABLE IF NOT EXISTS changes (
+CREATE INDEX IF NOT EXISTS former_record ON former(collection, record)` },
+  marks: { words: "places in the history that Cloudflare keeps", moves: { stays: "they name places in the history of this one database" }, back: "goes back", sql: `CREATE TABLE IF NOT EXISTS marks (seq INTEGER PRIMARY KEY, at TEXT NOT NULL, mark TEXT NOT NULL)` },
+  changes: { words: 1, moves: "along", back: "goes back; what waited is withdrawn, what was planned for since is prepared again, and an import goes on", sql: `CREATE TABLE IF NOT EXISTS changes (
   n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, former TEXT, tx TEXT NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL,
   at TEXT NOT NULL, updated_at TEXT NOT NULL, actor TEXT NOT NULL, name TEXT, steps TEXT NOT NULL,
   round INTEGER NOT NULL DEFAULT 0, asker TEXT, asked_at TEXT, reason TEXT, subject TEXT, why TEXT, named TEXT, shown TEXT, basis TEXT,
   decided_by TEXT, decided_at TEXT, proof TEXT, note TEXT, ended TEXT,
   due TEXT, work TEXT, other TEXT, result TEXT, error TEXT, say TEXT, finished_at TEXT
-);
-CREATE TABLE IF NOT EXISTS requests (
+)` },
+  requests: { words: 6, moves: { stays: "a call that is sent again goes to the same address, where its answer is" }, back: "goes back with what it is about", sql: `CREATE TABLE IF NOT EXISTS requests (
   actor TEXT NOT NULL, id TEXT NOT NULL, hash TEXT NOT NULL, response TEXT NOT NULL, at TEXT NOT NULL,
   PRIMARY KEY (actor, id)
-);
-CREATE TABLE IF NOT EXISTS files (
+)` },
+  files: { words: 10, moves: "along", back: "goes back, but for what the store has or no longer has", sql: `CREATE TABLE IF NOT EXISTS files (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL,
   by TEXT NOT NULL, at TEXT NOT NULL, gone INTEGER NOT NULL DEFAULT 0, used INTEGER, store TEXT,
   free_at TEXT, due_at TEXT, gone_at TEXT
-);
-CREATE TABLE IF NOT EXISTS uploads (
+)` },
+  uploads: { words: "files on their way, before any record has them", moves: { stays: "the store goes on with them for the key they were begun with" }, back: "goes back; the store refuses what is no longer there", sql: `CREATE TABLE IF NOT EXISTS uploads (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, by TEXT NOT NULL, at TEXT NOT NULL,
   part_size INTEGER NOT NULL, token TEXT NOT NULL, store TEXT NOT NULL, kind TEXT NOT NULL, mark TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS upload_parts (upload TEXT NOT NULL, n INTEGER NOT NULL, tag TEXT NOT NULL, PRIMARY KEY (upload, n));
-CREATE TABLE IF NOT EXISTS links (
+)` },
+  upload_parts: { words: "the same", moves: { stays: "like uploads" }, back: "the same", sql: `CREATE TABLE IF NOT EXISTS upload_parts (upload TEXT NOT NULL, n INTEGER NOT NULL, tag TEXT NOT NULL, PRIMARY KEY (upload, n))` },
+  links: { words: "ids, removed with the record", moves: "along", back: "goes back", sql: `CREATE TABLE IF NOT EXISTS links (
   collection TEXT NOT NULL, record TEXT NOT NULL, field TEXT NOT NULL, file TEXT NOT NULL,
   PRIMARY KEY (collection, record, field, file)
 );
-CREATE INDEX IF NOT EXISTS links_file ON links(file);
-CREATE TABLE IF NOT EXISTS file_uses (
+CREATE INDEX IF NOT EXISTS links_file ON links(file)` },
+  file_uses: { words: "ids, removed with the record", moves: "along", back: "goes back", sql: `CREATE TABLE IF NOT EXISTS file_uses (
   file TEXT NOT NULL, collection TEXT NOT NULL, record TEXT NOT NULL, PRIMARY KEY (file, collection, record)
 );
-CREATE INDEX IF NOT EXISTS file_uses_record ON file_uses(collection, record);
-CREATE TABLE IF NOT EXISTS outbox (
+CREATE INDEX IF NOT EXISTS file_uses_record ON file_uses(collection, record)` },
+  outbox: { words: 2, moves: { stays: "what waits is sent from here. Sent from both, it would arrive twice" }, back: "goes back; what waited is not sent", sql: `CREATE TABLE IF NOT EXISTS outbox (
   id TEXT PRIMARY KEY, at TEXT NOT NULL, hook TEXT NOT NULL, url TEXT NOT NULL, body TEXT NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0, next_at TEXT NOT NULL, state TEXT NOT NULL, error TEXT, record TEXT
 );
-CREATE INDEX IF NOT EXISTS outbox_due ON outbox(state, next_at);
-CREATE TABLE IF NOT EXISTS jobs (
+CREATE INDEX IF NOT EXISTS outbox_due ON outbox(state, next_at)` },
+  jobs: { words: "times, and messages of rules", moves: { stays: "planned anew from the blueprint" }, back: "planned anew", sql: `CREATE TABLE IF NOT EXISTS jobs (
   name TEXT PRIMARY KEY, next_at TEXT NOT NULL, error TEXT, due TEXT, after TEXT, last_at TEXT, schedule TEXT, own_at TEXT, tally TEXT
-);
-CREATE TABLE IF NOT EXISTS inbox (
+)` },
+  inbox: { words: 9, moves: { stays: "what came in is dealt with where it came in. A notice that a service sends again to the new address is a new one there" }, back: "goes back; what waited is not dealt with again", sql: `CREATE TABLE IF NOT EXISTS inbox (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, at TEXT NOT NULL, body TEXT, state TEXT NOT NULL, error TEXT,
   attempts INTEGER NOT NULL DEFAULT 0, next_at TEXT
 );
 CREATE INDEX IF NOT EXISTS inbox_due ON inbox(next_at) WHERE next_at IS NOT NULL;
-CREATE INDEX IF NOT EXISTS inbox_at ON inbox(at);
-CREATE TABLE IF NOT EXISTS proofs (id TEXT PRIMARY KEY, notice TEXT NOT NULL, at TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS proofs_at ON proofs(at);
-CREATE TABLE IF NOT EXISTS notices (
+CREATE INDEX IF NOT EXISTS inbox_at ON inbox(at)` },
+  proofs: { words: "signatures and ids", moves: { stays: "like inbox" }, back: AS_IT_IS, sql: `CREATE TABLE IF NOT EXISTS proofs (id TEXT PRIMARY KEY, notice TEXT NOT NULL, at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS proofs_at ON proofs(at)` },
+  notices: { words: 8, moves: "along", back: "the same", sql: `CREATE TABLE IF NOT EXISTS notices (
   id TEXT PRIMARY KEY, at TEXT NOT NULL, member TEXT NOT NULL, title TEXT, text TEXT, hidden INTEGER NOT NULL DEFAULT 0,
   once TEXT, records TEXT, state TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS notices_once ON notices(member, once) WHERE once IS NOT NULL;
 CREATE INDEX IF NOT EXISTS notices_member ON notices(member, at);
-CREATE INDEX IF NOT EXISTS notices_kept ON notices(at) WHERE title IS NOT NULL;
-CREATE TABLE IF NOT EXISTS devices (
+CREATE INDEX IF NOT EXISTS notices_kept ON notices(at) WHERE title IS NOT NULL` },
+  devices: { words: "phones", moves: { stays: "a phone takes notices from one address only, and is asked again at the new one" }, back: AS_IT_IS, sql: `CREATE TABLE IF NOT EXISTS devices (
   id TEXT PRIMARY KEY, member TEXT NOT NULL, passkey TEXT NOT NULL, label TEXT NOT NULL, at TEXT NOT NULL,
   endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS devices_member ON devices(member);
-CREATE TABLE IF NOT EXISTS offsets (zone TEXT NOT NULL, since TEXT NOT NULL, local TEXT NOT NULL, minutes INTEGER NOT NULL, PRIMARY KEY (zone, since)) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS offsets_local ON offsets(zone, local, minutes);
-CREATE TABLE IF NOT EXISTS rates (key TEXT PRIMARY KEY, since INTEGER NOT NULL, count INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS reads (
+CREATE INDEX IF NOT EXISTS devices_member ON devices(member)` },
+  offsets: { words: "clocks", moves: { stays: "worked out anew" }, back: "the same at any time", sql: `CREATE TABLE IF NOT EXISTS offsets (zone TEXT NOT NULL, since TEXT NOT NULL, local TEXT NOT NULL, minutes INTEGER NOT NULL, PRIMARY KEY (zone, since)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS offsets_local ON offsets(zone, local, minutes)` },
+  rates: { words: "counts", moves: { stays: "they count for a day at most" }, back: "goes back", sql: `CREATE TABLE IF NOT EXISTS rates (key TEXT PRIMARY KEY, since INTEGER NOT NULL, count INTEGER NOT NULL)` },
+  reads: { words: "ids and times. Who read a record that is gone stays known", moves: "along", back: "goes back", order: "collection, record, member, day", sql: `CREATE TABLE IF NOT EXISTS reads (
   collection TEXT NOT NULL, record TEXT NOT NULL, member TEXT NOT NULL, day TEXT NOT NULL, at TEXT NOT NULL, agent INTEGER NOT NULL, via TEXT,
   PRIMARY KEY (collection, record, member, day)
 ) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS reads_day ON reads(collection, day, member);
-CREATE TABLE IF NOT EXISTS read_days (
+CREATE INDEX IF NOT EXISTS reads_day ON reads(collection, day, member)` },
+  read_days: { words: "counts", moves: "along", back: "the same", order: "collection, day, member, agent", sql: `CREATE TABLE IF NOT EXISTS read_days (
   collection TEXT NOT NULL, day TEXT NOT NULL, member TEXT NOT NULL, agent INTEGER NOT NULL, records INTEGER NOT NULL DEFAULT 0, stopped INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (collection, day, member, agent)
-) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS erasures (
+) WITHOUT ROWID` },
+  erasures: { words: "ids and times", moves: "along", back: "goes back, and what was erased since is erased again", order: "collection, record", sql: `CREATE TABLE IF NOT EXISTS erasures (
   collection TEXT NOT NULL, record TEXT NOT NULL, since TEXT NOT NULL, done INTEGER, PRIMARY KEY (collection, record)
 ) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS erasures_waiting ON erasures(collection, since) WHERE done IS NULL;
-CREATE TABLE IF NOT EXISTS sessions (connection TEXT PRIMARY KEY, member TEXT NOT NULL, proven_at TEXT NOT NULL, answered_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS notes (
+CREATE INDEX IF NOT EXISTS erasures_waiting ON erasures(collection, since) WHERE done IS NULL` },
+  sessions: { words: "times", moves: { stays: "everyone shows their device once at the new address" }, back: "emptied, so everyone shows their device again", sql: `CREATE TABLE IF NOT EXISTS sessions (connection TEXT PRIMARY KEY, member TEXT NOT NULL, proven_at TEXT NOT NULL, answered_at TEXT NOT NULL)` },
+  notes: { words: 7, moves: "along", back: "goes back", sql: `CREATE TABLE IF NOT EXISTS notes (
   id TEXT PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, role TEXT NOT NULL, via TEXT, text TEXT,
   collection TEXT, record TEXT, done_at TEXT, holder TEXT, holder_name TEXT, held_until TEXT
 );
 CREATE INDEX IF NOT EXISTS notes_open ON notes(held_until) WHERE done_at IS NULL;
-CREATE INDEX IF NOT EXISTS notes_record ON notes(collection, record);
-CREATE TABLE IF NOT EXISTS touched (n INTEGER PRIMARY KEY AUTOINCREMENT, collection TEXT NOT NULL, id TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS arriving (n INTEGER PRIMARY KEY, part INTEGER NOT NULL, name TEXT NOT NULL, row TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS seen (work TEXT PRIMARY KEY, connection TEXT NOT NULL, seq INTEGER NOT NULL, at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS oauth (id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL, expires_at TEXT NOT NULL);
-`;
-
-/** The tables that keep words of records besides the records themselves. purge clears each of them, in this order. */
-export const COPIES = ["changes", "outbox", "journal", "former", "opened", "requests", "notes", "notices", "inbox", "files"] as const;
-/** The others, and why nothing of a record gets there. A new table belongs in one of the two lists; a test asks for it. */
-export const NO_COPIES: Record<string, string> = {
-  stacks: "ids and times. The files it lists hold words, and are cleared together with former",
-  cold: "ids, times and the smallest and largest values. A record that is erased was brought back before, and its file is written anew", carried: "ids and numbers",
-  marks: "places in the history that Cloudflare keeps", meta: "settings", blueprints: "the blueprint", members: "people", keys: "keys", passkeys: "devices", devices: "phones", sessions: "times", oauth: "sign-ins", rates: "counts", reads: "ids and times. Who read a record that is gone stays known", read_days: "counts", erasures: "ids and times", proofs: "signatures and ids",
-  uploads: "files on their way, before any record has them", upload_parts: "the same", links: "ids, removed with the record", file_uses: "ids, removed with the record", jobs: "times, and messages of rules", offsets: "clocks", seen: "how far someone read", touched: "ids, while a copy for a trial is made", arriving: "settings, people and the blueprint, only while a workspace moves in",
+CREATE INDEX IF NOT EXISTS notes_record ON notes(collection, record)` },
+  touched: { words: "ids, while a copy for a trial is made", moves: { stays: "only while a copy for a trial is made" }, back: "emptied, and a copy for a trial that was being made begins anew", sql: `CREATE TABLE IF NOT EXISTS touched (n INTEGER PRIMARY KEY AUTOINCREMENT, collection TEXT NOT NULL, id TEXT NOT NULL)` },
+  arriving: { words: "settings, people and the blueprint, only while a workspace moves in", moves: { stays: "only while a workspace moves in" }, back: "goes back; what never came to its end is cleared away", sql: `CREATE TABLE IF NOT EXISTS arriving (n INTEGER PRIMARY KEY, part INTEGER NOT NULL, name TEXT NOT NULL, row TEXT NOT NULL)` },
+  seen: { words: "how far someone read", moves: { stays: "whoever works there reads from the beginning of what moved" }, back: "goes back", sql: `CREATE TABLE IF NOT EXISTS seen (work TEXT PRIMARY KEY, connection TEXT NOT NULL, seq INTEGER NOT NULL, at TEXT NOT NULL)` },
+  oauth: { words: "sign-ins", moves: { stays: "a sign-in belongs to the address where it began" }, back: AS_IT_IS, sql: `CREATE TABLE IF NOT EXISTS oauth (id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL, expires_at TEXT NOT NULL)` },
 };
-
-/** Until 0.35.0 there were also shortcuts and shortcut_versions. Where they are, they stay as they were, so that going back finds them. Nothing reads them now. */
-export const SYSTEM_TABLES = ["meta", "blueprints", "members", "keys", "passkeys", "journal", "stacks", "cold", "carried", "former", "opened", "changes", "files", "links", "file_uses", "notes", "notices", "reads", "read_days", "erasures"] as const;
-/** Those of them that have no rowid, and the columns that put their rows in order. */
-export const KEYED: Record<string, string> = { reads: "collection, record, member, day", read_days: "collection, day, member, agent", erasures: "collection, record" };
+const named = (fits: (t: Table) => boolean): string[] => Object.keys(TABLES).filter((name) => fits(TABLES[name]!));
+export const COPIES = named((t) => typeof t.words === "number").sort((a, b) => Number(TABLES[a]!.words) - Number(TABLES[b]!.words));
+/** What goes along, and what of it waits until the end. */
+export const SYSTEM_TABLES = named((t) => typeof t.moves === "string");
+export const LAST = named((t) => t.moves === "last");
+export const ACCESS = named((t) => t.back === AS_IT_IS);
 
 export function createSystem(db: Db) {
   db.tx(() => {
-    for (const statement of SYSTEM.split(";\n")) if (statement.trim()) db.all(statement);
+    for (const { sql } of Object.values(TABLES)) for (const statement of sql.split(";\n")) db.all(statement);
     for (const [name, column, type] of [["files", "used", "INTEGER"], ["files", "store", "TEXT"], ["files", "free_at", "TEXT"], ["files", "due_at", "TEXT"], ["files", "gone_at", "TEXT"], ["journal", "agent", "INTEGER"], ["journal", "proof", "TEXT"], ["journal", "via", "TEXT"], ["journal", "work", "TEXT"], ["members", "lang", "TEXT"], ["members", "roles", "TEXT"], ["members", "terms", "TEXT"], ["members", "turns_at", "TEXT"], ["members", "invited_by", "TEXT"], ["keys", "used_by", "TEXT"], ["keys", "again_at", "TEXT"], ["keys", "made_by", "TEXT"], ["jobs", "due", "TEXT"], ["jobs", "after", "TEXT"], ["jobs", "last_at", "TEXT"], ["jobs", "schedule", "TEXT"], ["jobs", "own_at", "TEXT"], ["jobs", "tally", "TEXT"], ["outbox", "record", "TEXT"], ["notices", "tx", "TEXT"], ["journal", "undoes", "TEXT"], ["journal", "said", "TEXT"]] as const)
       if (!db.all("SELECT 1 FROM pragma_table_info(?) WHERE name = ?", name, column).length) db.all(`ALTER TABLE ${name} ADD COLUMN ${column} ${type}`);
     // An earlier version knows only role. Where it gave somebody another one, that is the only one they have.

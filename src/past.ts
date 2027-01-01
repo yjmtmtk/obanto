@@ -1,79 +1,22 @@
+import type { Core } from "./core.ts";
 import { agree } from "./assent.ts";
-import type { Reads } from "./reads.ts";
 import { OUT } from "./events.ts";
-import type { Imports } from "./batches.ts";
 import { within } from "./actors.ts";
 import { ANY_ROLE, change, changesOf, differing, type Glimpse, LAST_IN_TX, type Tx, type WriteOptions } from "./change.ts";
-import type { Changes } from "./changes.ts";
-import type { Drafts } from "./drafts.ts";
 import { ObantoError, fail } from "./errors.ts";
-import { actorVar, type Scope, table, type Var } from "./expr.ts";
-import type { Lookup } from "./fields.ts";
+import { actorVar, table } from "./expr.ts";
 import { alike } from "./json.ts";
-import type { Locks } from "./locks.ts";
 import { lines } from "./lines.ts";
-import type { Subject } from "./overlap.ts";
-import { apart, type Links } from "./links.ts";
-import { inTheWay, type Later, short, type Since } from "./since.ts";
-import type { Stacks } from "./stacks.ts";
-import { type Db, PAGE_MAX, type Params, type SqlRow, type SqlValue } from "./sql.ts";
-import type { Sight } from "./rights.ts";
-import { type Actor, type Blueprint, type Collection, type Data, type Grant, isComputed, isFound, isOpen, type Role, type Row, type Verb } from "./types.ts";
+import { apart } from "./links.ts";
+import { inTheWay, type Later, short } from "./since.ts";
+import { PAGE_MAX, type SqlRow, type SqlValue } from "./sql.ts";
+import { type Actor, type Data, isComputed, isFound, isOpen, type Row } from "./types.ts";
 
 /** How many records of one change a list shows. */
 const SHOWN = 20;
 
 /** What this needs of the workspace. */
-export interface Archive {
-  readonly db: Db;
-  readonly reads: Reads;
-  readonly blueprint: Blueprint;
-  /** The revision of the blueprint. */
-  readonly rev: number;
-  readonly changes: Changes;
-  readonly drafts: Drafts;
-  readonly imports: Imports;
-  readonly links: Links;
-  readonly locks: Locks;
-  readonly since: Since;
-  readonly stacks: Stacks;
-  time(): Date;
-
-  // What they may do.
-  isOwner(actor: Actor): boolean;
-  runsWorkspace(actor: Actor): boolean;
-  roles(actor: Actor): Role[];
-  grants(actor: Actor, collection: string, verb: Verb): Grant[];
-  runGrants(actor: Actor, action: string): Grant[];
-  fitting(grants: Grant[], make: (params: Params) => Scope, record?: Subject): Grant[];
-  sight(actor: Actor, collection: string): Sight | null;
-  need(actor: Actor, collection: string, verb: Verb): Grant[];
-  sees(actor: Actor, collection: string, id: string): Set<string>;
-  writable(actor: Actor, collection: string, grants: Grant[], data: Data): Grant[];
-  /** Who alone may approve, or null for the owner, when it would be the one who asks. */
-  unless(asker: Actor, by: SqlValue | string[] | undefined): string | string[] | null;
-
-  // Reading.
-  collection(name: string): Collection;
-  raw(collection: string, id: unknown): Row | null;
-  visible(actor: Actor, collection: string, id: string): Data | null;
-  over(collection: string, now: Date, vars?: Record<string, Var>, alias?: string): (params: Params) => Scope;
-  holds(condition: string, make: (params: Params) => Scope, record?: Subject): boolean;
-  glimpse(actor: Actor, changes: Data[], stored?: boolean, counts?: (i: number) => boolean): (Glimpse | null)[];
-  namesIn(changes: Data[], reader: Actor): Record<string, string>;
-
-  // Writing.
-  apply(actor: Actor, input: Data, options: WriteOptions): Data;
-  write(actor: Actor, op: string, input: Data, options: WriteOptions, fn: (tx: Tx) => Data | (() => Data), approver?: string | null): Data;
-  put(tx: Tx, collection: string, id: string, before: Row | null, after: Data | null): unknown;
-  lookup(actor: Actor | null): Lookup;
-  /** The record someone wants to change, or a refusal. */
-  target(tx: Tx, collection: string, id: string, version: unknown, grants: Grant[]): { row: Row; grants: Grant[] };
-  store(tx: Tx, collection: string, before: Row, changes: Data, look: Lookup): unknown;
-  enforce(tx: Tx, collection: string, id: string, verb: Verb, grants: Grant[]): void;
-  /** What they see of a record once it is written. */
-  after(actor: Actor, collection: string, id: string): Data;
-}
+export type Archive = Pick<Core, "db" | "reads" | "blueprint" | "rev" | "changes" | "drafts" | "imports" | "links" | "locks" | "since" | "stacks" | "time" | "isOwner" | "runsWorkspace" | "roles" | "grants" | "runGrants" | "fitting" | "sight" | "need" | "sees" | "writable" | "unless" | "collection" | "raw" | "visible" | "over" | "holds" | "glimpse" | "namesIn" | "apply" | "write" | "put" | "lookup" | "target" | "store" | "enforce" | "after">;
 
 /** What it takes to put a record back to what it was before one change. */
 export interface Back {

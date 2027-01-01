@@ -2,6 +2,7 @@ import { notAgain } from "./changes.ts";
 import { fail } from "./errors.ts";
 import type { Rename } from "./merge.ts";
 import { type Standing, standing } from "./persons.ts";
+import { ACCESS } from "./schema.ts";
 import { stacksAfter } from "./stacks.ts";
 import { type Db, namedBefore, type SqlRow } from "./sql.ts";
 import { DAY } from "./time.ts";
@@ -43,17 +44,6 @@ export interface Kept {
   stores: Record<string, string[]>;
 }
 
-/** Access goes by these. An old copy of them would let in who was shut out, and shut out who came since. */
-export const ACCESS = ["members", "keys", "passkeys", "devices", "oauth", "proofs"];
-/** Every other table, and what becomes of it. A new table belongs in one of the two; a test asks for it. */
-export const GOES_BACK: Record<string, string> = {
-  cold: "like stacks", carried: "goes back with the records",
-  stacks: "goes back, but files written since wait to be cleared, and rewritten ones stay so", former: "goes back with the journal", marks: "goes back", opened: "goes back with the journal", journal: "goes back, but its numbers go on", blueprints: "goes back, as a revision of its own", meta: "goes back, but for SETTINGS",
-  files: "goes back, but for what the store has or no longer has", uploads: "goes back; the store refuses what is no longer there", upload_parts: "the same", links: "goes back", file_uses: "goes back",
-  changes: "goes back; what waited is withdrawn, what was planned for since is prepared again, and an import goes on", outbox: "goes back; what waited is not sent", notices: "the same", inbox: "goes back; what waited is not dealt with again",
-  jobs: "planned anew", sessions: "emptied, so everyone shows their device again",
-  requests: "goes back with what it is about", notes: "goes back", seen: "goes back", rates: "goes back", reads: "goes back", read_days: "the same", erasures: "goes back, and what was erased since is erased again", offsets: "the same at any time", arriving: "goes back; what never came to its end is cleared away", touched: "emptied, and a copy for a trial that was being made begins anew",
-};
 /** trial and trials_over: a trial goes on, and one that ended has to be cleared away. */
 const SETTINGS = ["recovered", "push_key", "sign_key", "hook_secret", "base", "files_store", "trial", "trials_over"];
 

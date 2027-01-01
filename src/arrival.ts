@@ -1,12 +1,11 @@
+import type { Core } from "./core.ts";
 import { wellNamed } from "./blueprint.ts";
 import { fail } from "./errors.ts";
-import type { Imports } from "./batches.ts";
-import type { Jobs } from "./jobs.ts";
 import { takeOver } from "./moved.ts";
 import { writtenOut } from "./rights.ts";
-import { createCollections, SYSTEM_TABLES } from "./schema.ts";
+import { createCollections, LAST, SYSTEM_TABLES } from "./schema.ts";
 import { rereadSearch } from "./search.ts";
-import { type Db, recall, remember, type SqlRow } from "./sql.ts";
+import { recall, remember, type SqlRow } from "./sql.ts";
 import { createTables } from "./tables.ts";
 import { DAY } from "./time.ts";
 import type { Blueprint, Data } from "./types.ts";
@@ -29,19 +28,10 @@ interface Under {
 }
 
 /** What this needs of the workspace. */
-export interface Ledge {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  readonly rev: number;
-  readonly jobs: Jobs;
-  readonly imports: Imports;
-  time(): Date;
-  /** Reads the blueprint again. */
-  forget(): void;
-}
+export type Ledge = Pick<Core, "db" | "blueprint" | "rev" | "jobs" | "imports" | "time" | "forget">;
 
 /** With any of these the workspace would no longer be the empty one it is. asks and prepared are from before 0.21.0. */
-const WAITING: readonly string[] = ["meta", "blueprints", "members", "keys", "passkeys", "asks", "prepared"];
+const WAITING: readonly string[] = [...LAST, "asks", "prepared"];
 const STRAIGHT: readonly string[] = SYSTEM_TABLES.filter((name) => !WAITING.includes(name));
 /** What nobody went on with goes after this long. It is a copy of a whole workspace. */
 const LEFT_MS = DAY;

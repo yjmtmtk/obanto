@@ -1,10 +1,11 @@
+import type { Core } from "./core.ts";
 import { voiceOf } from "./actors.ts";
 import { add, changesOf, differing, type Entry, type Places, type Tx } from "./change.ts";
 import { fail } from "./errors.ts";
 import { belongs, column, compile, computeAll, condition, scope, staysOf, table, type Way } from "./expr.ts";
 import { alike } from "./json.ts";
 import { apart, back } from "./links.ts";
-import { commonStart, type Db, hasOne, namesOne, Params, type SqlRow, stripped } from "./sql.ts";
+import { commonStart, hasOne, namesOne, Params, stripped } from "./sql.ts";
 import { type Actor, type Blueprint, type Data, isComputed, isFound } from "./types.ts";
 
 /**
@@ -118,16 +119,7 @@ export function closing(bp: Blueprint, collection: string, alias: string, params
 }
 
 /** What this needs of the workspace. */
-export interface Vault {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  query(sql: string, params: Params): SqlRow[];
-  visible(actor: Actor, collection: string, id: string): Data | null;
-  quotes(actor: Actor, place: string): boolean;
-  repoint(tx: Tx, collection: string, field: string, moves: { id: string; to: string | null }[]): void;
-  /** Hears of closed records that open, before they do. */
-  loosen(tx: Tx, collection: string, ids: string[]): void;
-}
+export type Vault = Pick<Core, "db" | "blueprint" | "query" | "visible" | "quotes" | "repoint" | "loosen">;
 
 /** How many ids go into one statement. */
 const AT_ONCE = 20_000;

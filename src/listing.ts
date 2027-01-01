@@ -1,24 +1,14 @@
-import type { Imports } from "./batches.ts";
-import { type Change, type Changes, OPEN, opOf, outcome, type State, STATES } from "./changes.ts";
+import type { Core } from "./core.ts";
+import { type Change, OPEN, opOf, outcome, type State, STATES } from "./changes.ts";
 import type { WriteOptions } from "./change.ts";
-import type { Drafts } from "./drafts.ts";
 import { fail } from "./errors.ts";
-import type { Past } from "./past.ts";
-import type { Requests } from "./requests.ts";
 import { PAGE_MAX } from "./sql.ts";
 import type { Actor, Data } from "./types.ts";
 
 const PAGE = 50;
 
 /** What this needs of the workspace. */
-export interface Window {
-  readonly changes: Changes;
-  readonly requests: Requests;
-  readonly drafts: Drafts;
-  readonly imports: Imports;
-  readonly past: Past;
-  namesIn(changes: Data[], reader?: Actor): Record<string, string>;
-}
+export type Window = Pick<Core, "changes" | "requests" | "drafts" | "imports" | "past" | "namesIn">;
 
 /** All changes in one place: what is open, and what was done. Each part of one is seen by whoever may see that part, and one of which they see none is not there. */
 export class Listing {

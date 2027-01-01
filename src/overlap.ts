@@ -1,21 +1,15 @@
+import type { Core } from "./core.ts";
 import { refuse } from "./errors.ts";
-import { closedUntil, column, compile, condition, pathsOf, type Scope, table, type Var } from "./expr.ts";
+import { closedUntil, column, compile, condition, pathsOf, table } from "./expr.ts";
 import { alike } from "./json.ts";
 import { plainOf } from "./search.ts";
 import { busiest, type Gap, gaps, type Span, timeOf } from "./spans.ts";
 import { Params, sqlScalar, type SqlRow, type SqlValue } from "./sql.ts";
 import { DAY, localTime, normalizeDateTime } from "./time.ts";
-import { type Blueprint, type Data, isComputed, type NoOverlap } from "./types.ts";
+import { type Data, isComputed, type NoOverlap } from "./types.ts";
 
 /** What this needs of the workspace: to read, and nothing else. */
-export interface Reader {
-  readonly blueprint: Blueprint;
-  readonly zone: string;
-  query(sql: string, params: Params): SqlRow[];
-  evaluate(sources: string[], make: (params: Params) => Scope, record: Subject): SqlValue[];
-  holds(condition: string, make: (params: Params) => Scope, record: Subject): boolean;
-  over(collection: string, now: Date, vars?: Record<string, Var>, alias?: string): (params: Params) => Scope;
-}
+export type Reader = Pick<Core, "blueprint" | "zone" | "query" | "evaluate" | "holds" | "over">;
 /** A record that is stored, with was as it stood before this change, or the data of one not saved yet. */
 export type Subject = { collection: string; id: string; was?: Data | null } | { data: Data; at: string; by: string };
 /** The change a record is judged in. */

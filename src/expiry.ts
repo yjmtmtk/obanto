@@ -1,13 +1,13 @@
+import type { Core } from "./core.ts";
 import { SYSTEM_ACTOR } from "./actors.ts";
-import type { Tx } from "./change.ts";
-import type { Bound, Cold } from "./cold.ts";
-import { BATCH, type Eraser } from "./eraser.ts";
+import type { Bound } from "./cold.ts";
+import { BATCH } from "./eraser.ts";
 import { ObantoError } from "./errors.ts";
 import { column, condition, scope, table, valuesOf } from "./expr.ts";
 import { alike } from "./json.ts";
-import { type Db, hasOther, PAGE_MAX, Params, recall, remember, type SqlRow } from "./sql.ts";
+import { hasOther, PAGE_MAX, Params, recall, remember } from "./sql.ts";
 import { DAY, duration, localTime } from "./time.ts";
-import type { Actor, Blueprint, Data, Erase } from "./types.ts";
+import type { Blueprint, Data, Erase } from "./types.ts";
 
 /**
  * What goes for good by itself: records whose time is up, as erase of their collection says, all of them or only some fields. A person agrees to the rule
@@ -46,19 +46,7 @@ export function erasesMore(before: Blueprint, after: Blueprint, collection: stri
 }
 
 /** What this needs of the workspace. */
-export interface Ledger {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  readonly zone: string;
-  readonly cold: Cold;
-  readonly eraser: Eraser;
-  time(): Date;
-  query(sql: string, params: Params): SqlRow[];
-  begin(actor: Actor, op: string, reason?: string | null, approver?: string | null): Tx;
-  commit(tx: Tx): void;
-  tell(about: string, text: string): void;
-  settled(about: string): void;
-}
+export type Ledger = Pick<Core, "db" | "blueprint" | "zone" | "cold" | "eraser" | "time" | "query" | "begin" | "commit" | "tell" | "settled">;
 
 /** How far a pass has come. */
 interface State {

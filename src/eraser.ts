@@ -1,23 +1,16 @@
+import type { Core } from "./core.ts";
 import { agree } from "./assent.ts";
 import { SYSTEM_ACTOR, sender } from "./actors.ts";
-import type { Persons } from "./persons.ts";
 import { add, type Places, type Tx, type WriteOptions } from "./change.ts";
-import type { Changes } from "./changes.ts";
-import type { Drafts } from "./drafts.ts";
 import { fail } from "./errors.ts";
 import { table } from "./expr.ts";
-import type { Jobs } from "./jobs.ts";
-import type { Locks } from "./locks.ts";
 import { alike } from "./json.ts";
 import { type Kept, putBack } from "./rewind.ts";
 import { COPIES } from "./schema.ts";
 import { spellAgain, spelled } from "./search.ts";
-import { mentions, type Shelf } from "./shelf.ts";
-import type { Cold } from "./cold.ts";
-import type { Stacks } from "./stacks.ts";
-import type { Trial } from "./trial.ts";
-import { commonStart, type Db, hasOne, namesOne, remember, stripped } from "./sql.ts";
-import type { Actor, Blueprint, Collection, Data, Row } from "./types.ts";
+import { mentions } from "./shelf.ts";
+import { commonStart, hasOne, namesOne, remember, stripped } from "./sql.ts";
+import type { Actor, Data } from "./types.ts";
 
 /** How many records one purge erases. A person looks through them before approving. */
 const PURGE_MAX = 100;
@@ -25,31 +18,7 @@ const PURGE_MAX = 100;
 export const BATCH = 200;
 
 /** What this needs of the workspace. */
-export interface Ground {
-  readonly db: Db;
-  readonly persons: Persons;
-  readonly blueprint: Blueprint;
-  readonly rev: number;
-  readonly shelf: Shelf;
-  readonly changes: Changes;
-  readonly drafts: Drafts;
-  readonly jobs: Jobs;
-  readonly locks: Locks;
-  readonly stacks: Stacks;
-  readonly cold: Cold;
-  readonly trial: Trial;
-  time(): Date;
-  /** Reads the blueprint again. */
-  forget(): void;
-  isOwner(actor: Actor): boolean;
-  runsWorkspace(actor: Actor): boolean;
-  collection(name: string): Collection;
-  raw(collection: string, id: unknown): Row | null;
-  write(actor: Actor, op: string, input: Data, options: WriteOptions, fn: (tx: Tx) => Data, approver?: string | null): Data;
-  begin(actor: Actor, op: string, reason?: string | null, approver?: string | null): Tx;
-  put(tx: Tx, collection: string, id: string, before: Row | null, data: Data | null): unknown;
-  commit(tx: Tx): void;
-}
+export type Ground = Pick<Core, "db" | "persons" | "blueprint" | "rev" | "shelf" | "changes" | "drafts" | "jobs" | "locks" | "stacks" | "cold" | "trial" | "time" | "forget" | "isOwner" | "runsWorkspace" | "collection" | "raw" | "write" | "begin" | "put" | "commit">;
 
 /** What is gone for good: records and files erased with all their copies, also when an older copy of the database brings them back. */
 export class Eraser {
@@ -193,7 +162,7 @@ export class Eraser {
     const made = db.all(`SELECT DISTINCT tx FROM journal WHERE collection = ?2 AND ${mine()}`, list, collection).map((r) => String(r.tx));
     let asked: string[] = [];
     // One for each table that schema.ts says holds words of records. A test looks into all tables for what is left.
-    const clear: Record<(typeof COPIES)[number], () => void> = {
+    const clear: Record<string, () => void> = {
       journal: () => {
         if (fields) db.all(`UPDATE journal SET before = ${stripped("before", fields, "?3")}, after = ${stripped("after", fields, "?3")}, reason = NULL WHERE collection = ?2 AND ${mine()} AND (${hasOne("before", "?3")} OR ${hasOne("after", "?3")} OR reason IS NOT NULL)`, list, collection, JSON.stringify(fields));
         else db.all(`UPDATE journal SET before = NULL, after = NULL, reason = NULL WHERE collection = ?2 AND ${mine()}`, list, collection);
@@ -225,7 +194,7 @@ export class Eraser {
         for (const file of files) this.home.shelf.weigh(file, at);
       },
     };
-    for (const name of COPIES) clear[name]();
+    for (const name of COPIES) clear[name]!();
     // Last, because what is closed together with it was found through it.
     const c = bp.collections[collection];
     if (fields) db.all(`UPDATE ${table(collection)} SET data = ${stripped("data", fields, "?2")} WHERE ${mine("id")} AND ${hasOne("data", "?2")}`, list, JSON.stringify(fields));

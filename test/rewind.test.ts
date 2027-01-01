@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { openDb } from "../src/node.ts";
 import { call } from "../src/ops.ts";
-import { ACCESS, aim, alarmFor, GOES_BACK, keep, type Kept, moment, pieces, since } from "../src/rewind.ts";
+import { aim, alarmFor, keep, type Kept, moment, pieces, since } from "../src/rewind.ts";
+import { TABLES } from "../src/schema.ts";
 import { Workspace } from "../src/workspace.ts";
 import type { Data } from "../src/types.ts";
 import { banto, open, owner, refuses } from "./helpers.ts";
@@ -42,9 +43,10 @@ function travel() {
   };
 }
 
-test("every table is either kept as it is now, or it is decided what becomes of it", () => {
-  const made = [...readFileSync(new URL("../src/schema.ts", import.meta.url), "utf8").matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]!);
-  assert.deepEqual([...new Set(made)].sort(), [...ACCESS, ...Object.keys(GOES_BACK)].sort());
+test("every table of the workspace's own has an entry that makes it, and nothing else does", () => {
+  const made = open().db.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").map((r) => String(r.name)).filter((name) => !name.startsWith("c_") && !name.includes(":"));
+  assert.deepEqual(made.filter((name) => !/^search/.test(name)).sort(), Object.keys(TABLES).sort());
+  for (const [name, { sql }] of Object.entries(TABLES)) for (const statement of sql.split(";\n")) assert.match(statement, new RegExp(`^CREATE (TABLE IF NOT EXISTS ${name} |(UNIQUE )?INDEX IF NOT EXISTS ${name}_\\w+ ON ${name}\\()`));
 });
 
 test("after going back, records are as they were, and what may not come alive again does not", () => {

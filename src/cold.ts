@@ -1,10 +1,10 @@
+import type { Core } from "./core.ts";
 import { fail } from "./errors.ts";
 import { columnsOf, condition, keptOf, scope, staysOf, SYSTEM_COLUMNS, table } from "./expr.ts";
 import { newId, sha256 } from "./ids.ts";
 import { spell, spelled } from "./search.ts";
-import type { Shelf } from "./shelf.ts";
-import { type Db, namedBefore, packed, Params, recall, remember, strip, type SqlRow, type SqlValue } from "./sql.ts";
-import { filter, mark, mayHold, type Stacks, unpack } from "./stacks.ts";
+import { namedBefore, packed, Params, recall, remember, strip, type SqlRow, type SqlValue } from "./sql.ts";
+import { filter, mark, mayHold, unpack } from "./stacks.ts";
 import { DAY, duration } from "./time.ts";
 import { carry } from "./totals.ts";
 import { MOVED } from "./version.ts";
@@ -151,19 +151,7 @@ function sumUp(bp: Blueprint, collection: string, lines: (readonly [Line, Data])
 }
 
 /** What this needs of the workspace. */
-export interface Store {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  readonly shelf: Shelf;
-  readonly stacks: Stacks;
-  /** The collections with records in the archive. */
-  readonly archived: ReadonlySet<string>;
-  /** Reads that and the blueprint again. */
-  forget(): void;
-  time(): Date;
-  wake(): void;
-  query(sql: string, params: Params): SqlRow[];
-}
+export type Store = Pick<Core, "db" | "blueprint" | "shelf" | "stacks" | "archived" | "forget" | "time" | "wake" | "query">;
 
 export class Cold {
   private readonly home: Store;

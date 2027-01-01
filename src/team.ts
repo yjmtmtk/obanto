@@ -1,17 +1,13 @@
-import type { Reads } from "./reads.ts";
+import type { Core } from "./core.ts";
 import { rolesOf, workOf } from "./actors.ts";
-import type { Importing } from "./batches.ts";
-import { change, type Glimpse, type Tx, type WriteOptions } from "./change.ts";
+import { change, type Tx, type WriteOptions } from "./change.ts";
 import { IMPORTED } from "./changes.ts";
 import { fail } from "./errors.ts";
 import { newId } from "./ids.ts";
-import { type Db, PAGE_MAX, type SqlRow } from "./sql.ts";
+import { PAGE_MAX, type SqlRow } from "./sql.ts";
 import { DAY, duration, HOUR } from "./time.ts";
 import { writtenIn } from "./links.ts";
-import type { Past } from "./past.ts";
-import type { Phones } from "./phones.ts";
-import type { Sight } from "./rights.ts";
-import type { Actor, Blueprint, Data, Grant, Role, Row, Verb } from "./types.ts";
+import type { Actor, Data } from "./types.ts";
 
 /** How far back the first look of a connection goes. */
 const FIRST_LOOK_MS = 3 * DAY;
@@ -31,28 +27,7 @@ export const NOTE_MAX = 600;
 const HOLD_MAX_MS = 8 * HOUR;
 
 /** What this needs of the workspace. */
-export interface Room {
-  readonly db: Db;
-  readonly reads: Reads;
-  readonly blueprint: Blueprint;
-  readonly past: Past;
-  time(): Date;
-  runsWorkspace(actor: Actor): boolean;
-  roles(actor: Actor): Role[];
-  grants(actor: Actor, collection: string, verb: Verb): Grant[];
-  sight(actor: Actor, collection: string): Sight | null;
-  need(actor: Actor, collection: string, verb: Verb): Grant[];
-  raw(collection: string, id: unknown): Row | null;
-  visible(actor: Actor, collection: string, id: string): Data | null;
-  titlesOf(reader: Actor | null, list: { collection: string; data: Data }[]): string[];
-  glimpse(actor: Actor, changes: Data[], brief?: boolean): (Glimpse | null)[];
-  write(actor: Actor, op: string, input: Data, options: WriteOptions, fn: (tx: Tx) => Data, approver?: string | null): Data;
-  prepared(actor: Actor): Data[];
-  importsSince(from: string, work: string): Importing[];
-  decidedSince(from: string, connection: string): Data[];
-  waitingFor(actor: Actor, connection: string): Data[];
-  readonly phones: Phones;
-}
+export type Room = Pick<Core, "db" | "reads" | "blueprint" | "past" | "time" | "runsWorkspace" | "roles" | "grants" | "sight" | "need" | "raw" | "visible" | "titlesOf" | "glimpse" | "write" | "prepared" | "importsSince" | "decidedSince" | "waitingFor" | "phones">;
 
 /** Several who work here at once, each in a conversation of their own: what the others did meanwhile, the notes they leave, and who has taken what. */
 export class Team {

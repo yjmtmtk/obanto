@@ -1,12 +1,11 @@
-import { joined, noTwins, type Pair, toldTwins, type Twins, twinsOf } from "./similar.ts";
-import type { People } from "./people.ts";
-import type { Cold } from "./cold.ts";
+import type { Core } from "./core.ts";
+import { joined, noTwins, toldTwins, type Twins, twinsOf } from "./similar.ts";
 import { workOf } from "./actors.ts";
 import { add, changesOf, distinct, type Entry, LAST_IN_TX, type Need, type Proof, reasons, type Tx, Undone, type WriteOptions } from "./change.ts";
-import { type Change, type Changes, type Patch, type State } from "./changes.ts";
+import { type Change, type Patch, type State } from "./changes.ts";
 import { cellText, plain } from "./csv.ts";
 import { ObantoError, fail } from "./errors.ts";
-import { actorVar, column, compile, needsOf, type Scope, table, type Var } from "./expr.ts";
+import { actorVar, column, compile, needsOf, table } from "./expr.ts";
 import type { Lookup } from "./fields.ts";
 import { newId, sha256 } from "./ids.ts";
 import { hearing } from "./figures.ts";
@@ -15,9 +14,9 @@ import { alike, canonical } from "./json.ts";
 import { closes } from "./locks.ts";
 import type { Back } from "./past.ts";
 import { rowOf } from "./schema.ts";
-import type { Later, Since } from "./since.ts";
-import { type Db, PAGE_MAX, type Params, type SqlRow, type SqlValue } from "./sql.ts";
-import { type Actor, type Blueprint, type Collection, type Data, type Field, type Grant, isComputed, isFound, type Row, type Verb } from "./types.ts";
+import type { Later } from "./since.ts";
+import { PAGE_MAX, type SqlRow, type SqlValue } from "./sql.ts";
+import { type Actor, type Data, type Field, isComputed, isFound, type Row, type Verb } from "./types.ts";
 
 /** One CSV import, or one undo of it, and how far it is. */
 export interface Importing {
@@ -57,70 +56,8 @@ const WAYS_TOLD = 20;
 /** The first records that could not go back, and why. */
 const whyLeft = (left: Misfit[]) => left.slice(0, 100).map(({ record, problem }) => ({ record, problem }));
 
-
 /** What this needs of the workspace: to write records the way any change does, and to look first. */
-export interface Books {
-  readonly cold: Cold;
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  readonly rev: number;
-  readonly zone: string;
-  time(): Date;
-  /** Goes on with the work soon, even if whoever began it hangs up. */
-  wake(): void;
-  /** Reads the blueprint again, after a transaction was taken back. */
-  forget(): void;
-  file(actor: Actor, id: string): { name: string };
-  readonly changes: Changes;
-  /** Whom a change waits for, and why. */
-  waitsFor(c: Change): Data;
-  /** Someone who wrote earlier, with the role they have now. null when they are no longer a member. */
-  asNow(who: Actor): Actor | null;
-  readonly people: People;
-
-  // What they may do.
-  isOwner(actor: Actor): boolean;
-  runsWorkspace(actor: Actor): boolean;
-  grants(actor: Actor, collection: string, verb: Verb): Grant[];
-  fitting(grants: Grant[], make: (params: Params) => Scope, record?: { collection: string; id: string }): Grant[];
-  need(actor: Actor, collection: string, verb: Verb): Grant[];
-  readable(actor: Actor, collection: string): Set<string>;
-  writable(actor: Actor, collection: string, grants: Grant[], data: Data): Grant[];
-  exempt(actor: Actor, subject: string, approver: string | undefined): boolean;
-  countWrite(actor: Actor, op?: string, count?: number): void;
-
-  // Reading.
-  collection(name: string): Collection;
-  /** Whether anything was ever written. */
-  used(): boolean;
-  raw(collection: string, id: unknown): Row | null;
-  select(actor: Actor, collection: string, clause: (params: Params, scope: Scope) => { where: string }): ({ id: string } & Data)[];
-  over(collection: string, now: Date, vars?: Record<string, Var>, alias?: string): (params: Params) => Scope;
-  holds(condition: string, make: (params: Params) => Scope, record: { collection: string; id: string }): boolean;
-  changesIn(tx: string, below: number | undefined, limit: number, among?: string): SqlRow[];
-
-  // Writing.
-  write(actor: Actor, op: string, input: Data, options: WriteOptions, fn: (tx: Tx) => Data, approver?: string | null): Data;
-  begin(actor: Actor, op: string, reason?: string | null, approver?: string | null): Tx;
-  lookup(actor: Actor): Lookup;
-  /** What was given for these fields, as they take it, or a refusal. */
-  valid(actor: Actor, fields: Record<string, Field>, input: Data): Data;
-  cleaned(collection: string, changes: Data, look: Lookup): Data;
-  createOne(tx: Tx, collection: string, data: Data, look: Lookup): string;
-  put(tx: Tx, collection: string, id: string, before: Row | null, after: Data | null): number;
-  enforce(tx: Tx, collection: string, id: string, verb: Verb, grants: Grant[]): void;
-  /** Puts a record back to what it was before one change in the journal. */
-  weigh(tx: Tx, changes: SqlRow[]): Back[];
-  putBack(tx: Tx, back: Back, lost: Data[]): "done" | "way" | "stays" | "there";
-  readonly since: Since;
-  settle(tx: Tx): unknown;
-  /** What a change wrote that looks like something that was there. */
-  similarTo(tx: Tx): Pair[];
-  commit(tx: Tx): void;
-  previewOf(tx: Tx): Data[];
-  /** Runs fn and takes everything back. */
-  peek<T>(fn: () => T, at?: Date): T;
-}
+export type Books = Pick<Core, "cold" | "db" | "blueprint" | "rev" | "zone" | "time" | "wake" | "forget" | "file" | "changes" | "waitsFor" | "asNow" | "people" | "isOwner" | "runsWorkspace" | "grants" | "fitting" | "need" | "readable" | "writable" | "exempt" | "countWrite" | "collection" | "used" | "raw" | "select" | "over" | "holds" | "changesIn" | "write" | "begin" | "lookup" | "valid" | "cleaned" | "createOne" | "put" | "enforce" | "weigh" | "putBack" | "since" | "settle" | "similarTo" | "commit" | "previewOf" | "peek">;
 
 /** What becomes of an import and the undo of one, a batch at a time: queued, tried, asked about, written, taken back. The file itself is read in imports.ts. */
 export class Imports {

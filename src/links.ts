@@ -1,3 +1,4 @@
+import type { Core } from "./core.ts";
 import { add, changesOf, differing, type Entry, isChange, type Places, type Tx } from "./change.ts";
 import { fail } from "./errors.ts";
 import { belongs, column, columnsOf, compile, condition, type Hop, holdsSeveral, type Node, parse, pathsOf, type Scope, scope, table, type Trail, type Way } from "./expr.ts";
@@ -5,7 +6,7 @@ import { fromSql } from "./fields.ts";
 import { closes, closing } from "./locks.ts";
 import { alike } from "./json.ts";
 import { plainOf } from "./search.ts";
-import { type Db, Params, type SqlRow } from "./sql.ts";
+import { type Db, Params } from "./sql.ts";
 import { type Blueprint, type Data, type Field, isComputed, isFound, isSystemField } from "./types.ts";
 
 /**
@@ -216,15 +217,7 @@ export const writtenIn = (bp: Blueprint, tx: Tx): Entry[] =>
   });
 
 /** What this needs of the workspace. */
-export interface Ties {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  query(sql: string, params: Params): SqlRow[];
-  /** Makes a record with the rights of the blueprint. */
-  make(tx: Tx, collection: string, data: Data): string;
-  /** Points records to others, as new versions of them. */
-  repoint(tx: Tx, collection: string, field: string, moves: { id: string; to: string | null }[]): void;
-}
+export type Ties = Pick<Core, "db" | "blueprint" | "query" | "make" | "repoint">;
 
 /** From records at the end of a way, back along it to those it began at. */
 export function back(db: Db, bp: Blueprint, hops: Hop[], from: string[]): string[] {

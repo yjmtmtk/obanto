@@ -1,11 +1,11 @@
+import type { Core } from "./core.ts";
 import { loopback } from "./address.ts";
-import type { Copy } from "./copy.ts";
-import { type Changes, opOf } from "./changes.ts";
+import { opOf } from "./changes.ts";
 import { newId, newSecret, sha256 } from "./ids.ts";
 import { type Messages, voice } from "./messages.ts";
 import type { Message } from "./post.ts";
 import type { Device } from "./push.ts";
-import { type Db, recall, remember } from "./sql.ts";
+import { recall, remember } from "./sql.ts";
 import { DAY, HOUR } from "./time.ts";
 import type { Actor, Data } from "./types.ts";
 
@@ -22,27 +22,7 @@ const ASKS = "+asks:";
 export type Waiting = { actor: Actor; op: string; subject: string[]; named: (string | string[] | null)[] | null };
 
 /** What this needs of the workspace. */
-export interface Home {
-  readonly copy: Copy;
-  readonly db: Db;
-  readonly name: string;
-  readonly changes: Changes;
-  /** Its address, for links. */
-  readonly base: string;
-  time(): Date;
-  member(id: string): Actor | null;
-  placeOf(id: string): string | null;
-  /** The language of a member. */
-  speaks(member: string): string;
-  /** What people call whoever asked. */
-  called(who: Actor): string;
-  mayDecide(person: Actor, ask: Waiting): boolean;
-  opName(op: string): string;
-  /** Leaves a note for the AI under this name, or takes it away. */
-  tell(about: string, text: string): void;
-  settled(about: string): void;
-  settleMessage(id: string, attempts: number, error: string | null): void;
-}
+export type Home = Pick<Core, "copy" | "db" | "name" | "changes" | "base" | "time" | "member" | "placeOf" | "speaks" | "called" | "mayDecide" | "opName" | "tell" | "settled" | "settleMessage">;
 
 /** The phones of people, and the notices on their way there. A notice is written in the transaction that causes it, so without the change there is none. */
 export class Phones {

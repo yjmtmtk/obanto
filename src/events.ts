@@ -1,9 +1,8 @@
+import type { Core } from "./core.ts";
 import { actorVar, scope, type Scope, type Var } from "./expr.ts";
-import type { Make } from "./post.ts";
-import type { Subject } from "./overlap.ts";
-import type { Db, Params } from "./sql.ts";
+import type { Params } from "./sql.ts";
 import { duration } from "./time.ts";
-import type { Actor, Blueprint, Data, Field, Trigger, When } from "./types.ts";
+import type { Actor, Data, Field, When } from "./types.ts";
 
 /**
  * What can set off an action beside a change to a record. Each event is one line of KINDS, and what an expression may ask about it is in happened.
@@ -63,20 +62,7 @@ export const OUT = kinds.out.events;
 const OWN = "when:";
 
 /** What this needs of the workspace. */
-export interface Scene {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  time(): Date;
-  asNow(who: Actor): Actor | null;
-  count(actor: Actor, collection: string, where?: string): number;
-  holds(condition: string, make: Make, record?: Subject): boolean;
-  /** The record and the input an entry of the blueprint calls its action with. */
-  handed(trigger: Trigger & { id?: string }, make: Make, row?: Subject): { id?: string; input: Data };
-  /** Runs these actions in one change, without asking anybody. */
-  aside(actor: Actor, op: string, reason: string | null, calls: (now: Date) => Call[]): void;
-  /** What there is to say of a request, asked for the round-th time, while it waits or once it was answered. */
-  toldOf(change: string, round: number, waiting: boolean): Data | null;
-}
+export type Scene = Pick<Core, "db" | "blueprint" | "time" | "asNow" | "count" | "holds" | "handed" | "aside" | "toldOf">;
 export interface Call { action: string; id?: string; input: Data }
 interface Going { event: string; happened: Data; row?: { collection: string; id: string } }
 interface Kept { event: string; happened: Data }

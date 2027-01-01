@@ -1,50 +1,24 @@
+import type { Core } from "./core.ts";
 import { SYSTEM_ACTOR } from "./actors.ts";
 import { ASK } from "./blueprint.ts";
-import type { Copy } from "./copy.ts";
-import type { Tx, WriteOptions } from "./change.ts";
+import type { Tx } from "./change.ts";
 import { Events, kindOfWhen } from "./events.ts";
 import { ObantoError, fail } from "./errors.ts";
 import { actorVar, type Scope, scope, sentVar, type Var } from "./expr.ts";
 import { newId, sha256 } from "./ids.ts";
 import { type Mark, wayOf } from "./inbox.ts";
 import { canonical } from "./json.ts";
-import type { Subject } from "./overlap.ts";
-import type { Phones } from "./phones.ts";
 import { RETRY_MS } from "./schedule.ts";
-import { type Db, PAGE_MAX, type Params, type SqlValue } from "./sql.ts";
+import { PAGE_MAX, type Params } from "./sql.ts";
 import { DAY, HOUR } from "./time.ts";
-import { type Actor, type Blueprint, type Data, isExpression, type Job, type Trigger } from "./types.ts";
+import { type Actor, type Data, isExpression } from "./types.ts";
 
 /** Messages sent at the same time. */
 const MESSAGE_BATCH = 20;
 
 export type Make = (params: Params) => Scope;
 /** What this needs of the workspace. */
-export interface Sender {
-  readonly db: Db;
-  readonly blueprint: Blueprint;
-  readonly base: string;
-  readonly phones: Phones;
-  readonly events: Events;
-  readonly copy: Copy;
-  time(): Date;
-  runsWorkspace(actor: Actor): boolean;
-  sign(text: string): string;
-  evaluate(sources: string[], make: Make, record?: Subject): SqlValue[];
-  holds(condition: string, make: Make, record?: Subject): boolean;
-  /** The record and the input an entry of the blueprint calls its action with. */
-  handed(trigger: Trigger & { id?: string }, make: Make, row?: Subject): { id?: string; input: Data };
-  run(actor: Actor, input: Data, options: WriteOptions): Data;
-  rowsFor(limited: Actor | null, collection: string, ids: string[]): { id: string; data: Data }[];
-  titlesOf(reader: Actor | null, list: { collection: string; data: Data }[]): string[];
-  /** Leaves a note for the AI under this name, or takes it away. */
-  tell(about: string, text: string): void;
-  settled(about: string): void;
-  /** Starts a job that did not work again. false when there is nothing to start. */
-  retryJob(name: string, job: Job): boolean;
-  /** There is more to send than one round takes. */
-  more(): void;
-}
+export type Sender = Pick<Core, "db" | "blueprint" | "base" | "phones" | "events" | "copy" | "time" | "runsWorkspace" | "sign" | "evaluate" | "holds" | "handed" | "run" | "rowsFor" | "titlesOf" | "tell" | "settled" | "retryJob" | "more">;
 
 /** What is on its way to another service, or to a phone. */
 export interface Message {

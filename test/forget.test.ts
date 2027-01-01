@@ -4,7 +4,7 @@ import { call, callAndWait } from "../src/ops.ts";
 import { COLUMNS, pack, textOf } from "../src/stacks.ts";
 import type { Blobs } from "../src/store.ts";
 import type { Data } from "../src/types.ts";
-import { COPIES, NO_COPIES } from "../src/schema.ts";
+import { COPIES, TABLES } from "../src/schema.ts";
 import { as, banto, inUse, open, owner } from "./helpers.ts";
 
 /**
@@ -107,7 +107,7 @@ test("a purge leaves the words of a record nowhere", async () => {
   s.do(owner, "delete", { collection: "people", ids, reason: `${WORD} asked us to` });
   const { stillInFiles } = s.do(owner, "purge", { records: ids.map((id) => ({ collection: "people", id })) });
   const tables = Object.keys(texts).filter((name) => !name.startsWith("c_") && !name.includes(":"));
-  assert.deepEqual(tables.filter((name) => !(COPIES as readonly string[]).includes(name) && !Object.hasOwn(NO_COPIES, name)), [], "say in schema.ts whether these keep words of records");
+  assert.deepEqual(tables.filter((name) => !Object.hasOwn(TABLES, name)), [], "a table without an entry in TABLES");
   assert.deepEqual(COPIES.filter((name) => !before.includes(name)), [], "the record left no word here, so nothing was tested");
   const left = holding().map((name) => s.db.all(`SELECT * FROM "${name}"`).filter((r) => new RegExp(WORD, "i").test(JSON.stringify(r))).map((r) => `${name}: ${JSON.stringify(Object.fromEntries(Object.entries(r).filter(([, v]) => new RegExp(WORD, "i").test(String(v)))))}`));
   assert.deepEqual(left.flat(), []);

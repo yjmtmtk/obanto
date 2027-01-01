@@ -1,24 +1,10 @@
+import type { Core } from "./core.ts";
 import { appName } from "./actors.ts";
 import { fail } from "./errors.ts";
-import type { Var } from "./expr.ts";
-import type { Make } from "./post.ts";
-import type { Subject } from "./overlap.ts";
-import type { SqlValue } from "./sql.ts";
-import type { Actor, Blueprint, Data, Role, Row } from "./types.ts";
+import type { Actor, Blueprint, Role } from "./types.ts";
 
 /** What this needs of the workspace. */
-export interface Counterpart {
-  readonly blueprint: Blueprint;
-  time(): Date;
-  roles(actor: Actor): Role[];
-  visible(actor: Actor, collection: string, id: string): Data | null;
-  raw(collection: string, id: unknown): Row | null;
-  /** Where somebody is a record who signs in. */
-  placeOf(id: string): string | null;
-  over(collection: string, now: Date, vars?: Record<string, Var>, alias?: string): Make;
-  evaluate(sources: string[], make: Make, record?: Subject): SqlValue[];
-  titlesOf(reader: Actor | null, list: { collection: string; data: Data }[]): string[];
-}
+export type Counterpart = Pick<Core, "blueprint" | "time" | "roles" | "visible" | "raw" | "placeOf" | "over" | "evaluate" | "titlesOf">;
 
 /**
  * People from outside who are records of the workspace, such as the customers of a shop. They stand beside the members: rights, limits and the journal go by
