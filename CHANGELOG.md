@@ -4,6 +4,15 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.57.0
+
+2027-01-01
+
+- **What runs by itself hears of a total, whatever moved it.** "When a seat gets free, offer it to whoever waits" is one entry of `when` now. Before, it took one each for a booking that was cancelled, deleted, made smaller or moved, and for a larger bus, and one was easily forgotten. Write `left > before.left`: comparing a total or a formula with `before` says that you want to hear of it. Entries you have go on as they were. See [when: a record changes](docs/blueprint.md#when-a-record-changes).
+- **One entry hears every export.** `*.export` and `*.open` are about all collections, also those you add later, so a log of what goes out cannot leave one out.
+- **Show only the last digits.** `last(card, 4)` in a formula, for roles that are not to see the whole number.
+- **The same name, written another way, in your rules too.** `fold(name) == fold(input.name)` reads 渡邊 and 渡辺, half and full width as a search does.
+
 ## 0.56.0
 
 2027-01-01
