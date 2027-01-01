@@ -81,6 +81,24 @@ test("an action may not take what every operation takes, and one from before kee
   w.do(owner, "hand", { id: t, gives: "books" }); assert.equal(w.do(owner, "get", { collection: "staff", id: t }).record.wish, "books");
 });
 
+test("whoever may approve is asked about what follows from something else they did", () => {
+  const bp = wishes();
+  bp.actions.pay = { on: "claims", ask: true, steps: [{ set: { ok: true } }] };
+  bp.when = { pays: { on: "claims.update", if: "sum != before.sum", run: "pay" } };
+  const c = company(bp), { w } = c, k = c.id(c.mk(owner, "claims", { who: c.h1, sum: 1 })), ok = () => w.do(owner, "get", { collection: "claims", id: k }).record.ok ?? null;
+  const asked = w.do(owner, "update", { collection: "claims", id: k, data: { sum: 2 } }); assert.equal(ok(), null); assert.ok(c.ask(asked));
+  decide(c, asked.change); assert.equal(ok(), true);
+  const other = c.id(c.mk(owner, "claims", { who: c.h1, sum: 1 })); assert.equal(w.do(owner, "pay", { id: other }).record.ok, true, "by hand they know it");
+});
+test("a record with a confirmation that something else writes", () => {
+  const bp = wishes(); bp.collections.stock = { fields: { n: { type: "number" } }, ask: { update: "n < 0" } }; bp.collections.sales = { fields: { item: { type: "ref", to: "stock" }, q: { type: "number" } } };
+  bp.actions.take = { on: "sales", steps: [{ update: "stock", where: "id == target.item", set: { n: "=n - target.q" } }] }; bp.when = { sold: { on: "sales.create", run: "take" } };
+  const c = company(bp), { w } = c, item = c.id(c.mk(owner, "stock", { n: 3 })), n = () => w.do(owner, "get", { collection: "stock", id: item }).record.n;
+  assert.ok(c.mk(owner, "sales", { item, q: 2 }).record); assert.equal(n(), 1);
+  const asked = c.mk(owner, "sales", { item, q: 2 }); assert.ok(c.ask(asked)); assert.equal(n(), 1);
+  assert.ok(w.do(owner, "update", { collection: "stock", id: item, data: { n: -1 } }).record, "by hand they know it");
+});
+
 // ---- Without knowing the way ----
 
 const COUNT = Number(process.env.ASSENT ?? 40);

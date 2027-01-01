@@ -101,6 +101,10 @@ export interface Tx {
   ran: { names: Set<string>; done: Set<string>; made: Map<string, Data> };
   /** Totals and formulas that an entry of when compares with before, as they were, for each collection and record this can move them of (figures.ts). */
   figures: Map<string, Map<string, Data>>;
+  /** Something the blueprint sets off is running, which nobody did by hand. */
+  byItself?: boolean;
+  /** What it wrote, as in "jobs/job_1". Whoever may approve is asked about this too: they did something else, and have not seen it. */
+  followed: Set<string>;
   /** Nothing is set off: an undo takes back what was, and an import brings in what already exists. */
   quiet?: boolean;
   /** Hooks hear nothing of it. */

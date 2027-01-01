@@ -1328,7 +1328,7 @@ export class Workspace {
 
   private begin(actor: Actor, op: string, reason: string | null = null, approver: string | null = null): Tx {
     const now = this.clock();
-    return { id: newId("tx", now.getTime()), now, actor, op, reason, approver, entries: new Map(), was: new Map(), fresh: new Set(), loose: [], linked: new Map(), made: new Map(), unjudged: new Set(), opened: new Map(), stayed: new Map(), since: [], broken: [], still: new Map(), figures: new Map(), ran: { names: new Set(), done: new Set(), made: new Map() }, asks: [], subjects: new Set(), events: [], notes: [], shown: [], told: [], last: [] };
+    return { id: newId("tx", now.getTime()), now, actor, op, reason, approver, entries: new Map(), was: new Map(), fresh: new Set(), loose: [], linked: new Map(), made: new Map(), unjudged: new Set(), opened: new Map(), stayed: new Map(), since: [], broken: [], still: new Map(), figures: new Map(), ran: { names: new Set(), done: new Set(), made: new Map() }, followed: new Set(), asks: [], subjects: new Set(), events: [], notes: [], shown: [], told: [], last: [] };
   }
 
   private countWrite(actor: Actor, op = "", count = 1) {
@@ -1605,6 +1605,7 @@ export class Workspace {
     const key = `${collection}/${id}`;
     const known = tx.entries.get(key);
     const at = tx.now.toISOString();
+    if (tx.byItself) tx.followed.add(key);
     tx.subjects.add(collection);
     const uses = after ? this.shelf.usedIn(collection, after) : [];
     const use = () => {
@@ -2012,8 +2013,9 @@ export class Workspace {
         const now = this.clock();
         const list = calls(now);
         if (!list.length) return;
-        const tx = again(this.begin(actor, op, reason));
+        const tx = again({ ...this.begin(actor, op, reason), byItself: true });
         for (const { action, id, input } of list) this.perform(tx, action, [{}], id, undefined, input);
+        tx.byItself = false;
         this.concluded(tx, {});
         if (tx.asks.length) fail("refused", `This would first need a person to approve: ${reasons(tx.asks).join(", ")}`);
         this.commit(tx);
@@ -2086,8 +2088,8 @@ export class Workspace {
     for (const [i, rule] of (action.require ?? []).entries())
       if (!this.holds(rule.check, make(), record)) refuse(rule.message, this.quotes(tx.actor, `actions.${name}.require[${i}].check`) ? `Condition: ${rule.check}` : undefined);
     this.maybeAsk(tx, grants.map((g) => g.ask), action.approver, action.label ?? name, make(), record);
-    // A confirmation on the action itself applies to banto too. Someone who may approve it is not asked again.
-    if (action.ask && !this.requests.exempt(tx.actor, name, action.approver))
+    // A confirmation on the action itself applies to banto too. Someone who may approve it and runs it themself is not asked again.
+    if (action.ask && (tx.byItself || !this.requests.exempt(tx.actor, name, action.approver)))
       this.maybeAsk(tx, [action.ask], action.approver, action.label ?? name, make(), record);
 
     const made: Record<string, Data> = {};
@@ -2280,7 +2282,9 @@ export class Workspace {
     const { id, input } = this.handed(when, make, row);
     const on = this.action(when.run).on;
     // The blueprint decides what follows, so whoever made the change needs no right to it.
+    tx.byItself = true;
     this.perform(tx, when.run, [{}], !on ? undefined : when.id ? id : row.id, undefined, input);
+    tx.byItself = false;
   }
 
   /** The record and the input that something running by itself gives to its action. */
@@ -2509,7 +2513,7 @@ export class Workspace {
       if (!def?.ask) continue;
       const verb = !before ? "create" : !after ? "delete" : "update";
       const ask = def.ask[verb];
-      if (!ask || (!def.approver && asked.has(`${collection}.${verb}`)) || this.requests.exempt(tx.actor, collection, def.approver)) continue;
+      if (!ask || (!def.approver && asked.has(`${collection}.${verb}`)) || (!tx.followed.has(`${collection}/${record}`) && this.requests.exempt(tx.actor, collection, def.approver))) continue;
       const count = tx.asks.length;
       this.maybeAsk(tx, [ask], def.approver, `${verb} in ${collection}`, this.over(collection, tx.now, { actor: actorVar(tx.actor), before: beforeVar(def, before) }), { collection, id: record, was: before });
       if (tx.asks.length > count) asked.add(`${collection}.${verb}`);
