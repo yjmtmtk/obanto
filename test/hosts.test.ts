@@ -112,7 +112,7 @@ test("no host can pass for somebody who is in, or get a device for them", () => 
   const asked = t.do(ann, "invite", { member: "kim", name: "Kim", role: "helper", device: true });
   assert.equal(t.say(asked.change).result.invite, "device");
   assert.equal(t.do(owner, "members").members.find((m: Data) => m.id === "kim").invitedBy, "ann");
-  assert.equal(t.do(t.ai("cleo"), "invite", {}).state, "waiting", "everybody else asks as before");
+  assert.equal(t.do(t.ai("cleo"), "invite", { device: true }).state, "waiting", "everybody else asks as before");
 });
 
 test("nobody gets to decide their own request through somebody they brought in", () => {

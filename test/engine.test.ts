@@ -854,7 +854,7 @@ test("people: someone new is added and invited with one approval; an existing on
   assert.equal(t.do(banto, "members").members.length, 3, "a refused invitation adds nobody");
   t.do(owner, "save_member", { id: "sato", disabled: true });
   refuses("refused", () => t.do(owner, "invite", { member: "sato" }));
-  t.advance(3 * DAY + 1);
+  t.advance(7 * DAY + 1);
   t.do(owner, "save_member", { id: "sato", disabled: false });
   refuses("unauthorized", () => t.workspace.people.authenticate(result.key));
 });

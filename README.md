@@ -82,11 +82,11 @@ For a workspace on the internet, from any folder:
 obanto login your-workspace.example
 ```
 
-It gives a link and a code. The person opens the link on any device, best the phone they registered, checks the code and confirms it is them, the way they unlock the device. No key is shown or copied. `obanto login your-workspace.example --wait` returns as soon as they have answered. The command line then acts as an AI: it can do what the role allows, a person still decides what needs deciding, and it ends after 90 days or with `obanto logout`. The key is in `~/.config/obanto/`, readable only by you. Programs without a person use `OBANTO_URL` and `OBANTO_KEY`.
+It gives a link and a code. The person opens the link on any device, best the phone they registered, checks the code and confirms it is them, the way they unlock the device. No key is shown or copied. `obanto login your-workspace.example --wait` returns as soon as they have answered. The command line then acts as an AI: it can do what the role allows, a person still decides what needs deciding, and it goes on while it is used: 90 days without use end it, or `obanto logout`. The key is in `~/.config/obanto/`, readable only by you. Programs without a person use `OBANTO_URL` and `OBANTO_KEY`.
 
 ## Connect an AI from afar
 
-A workspace on the internet also works with AIs such as claude.ai and ChatGPT. Ask the AI to connect you and give it `https://your-workspace.example/llms.txt`, which says how. Or put `https://your-workspace.example/mcp` in yourself as the URL of a connector and a page asks for permission. On a registered device, unlocking it is enough. The AI gets a key that only works for MCP and expires in 90 days. Even with the owner's permission, it acts as banto (番頭, a clerk), the role of the AI that runs the workspace.
+A workspace on the internet also works with AIs such as claude.ai and ChatGPT. Ask the AI to connect you and give it `https://your-workspace.example/llms.txt`, which says how. Or put `https://your-workspace.example/mcp` in yourself as the URL of a connector and a page asks for permission. On a registered device, unlocking it is enough. The AI gets a key that only works for MCP and ends after 90 days without use. Even with the owner's permission, it acts as banto (番頭, a clerk), the role of the AI that runs the workspace.
 
 Then just say what you want to keep track of. The AI reads how to write a blueprint by itself.
 

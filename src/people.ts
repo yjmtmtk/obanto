@@ -10,11 +10,17 @@ import { alike } from "./json.ts";
 import { grantOf, runOf, VERBS } from "./rights.ts";
 import { type Db, recall, remember } from "./sql.ts";
 import { comesBack, ended, holdsNow, inEffect, lasting, nextTurn, said, spansFor, spansOf, stored } from "./terms.ts";
-import { DAY, duration } from "./time.ts";
+import { DAY, duration, HOUR } from "./time.ts";
 import type { Actor, Blueprint, Data, Kind, Role } from "./types.ts";
 
 const MEMBER_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 const INVITE_MAX = 20;
+/** How long an invitation works, and every link that registers a device. */
+export const INVITE_DAYS = 7;
+/** How long the code works that somebody's AI makes for their next one. They are sitting there, so it is short: whoever else gets hold of it has little time. */
+const NEXT_MS = HOUR;
+/** A connection ends when nobody has used it for this long. */
+export const UNUSED_DAYS = 90;
 /** What the owner is called until somebody says their name. */
 export const UNNAMED = "Owner";
 /** How long a sign-in to an app lasts unless it says otherwise. */
@@ -142,14 +148,14 @@ export class People {
         id: m.id, name: m.name, ...this.nowAndThen(m), ...(m.disabled ? { disabled: true } : {}), connected: this.hosts.entered(String(m.id)),
       })) };
     }
-    const keys = this.db.all(`SELECT id, member, label, scope, created_at, expires_at, revoked_at FROM keys
-      UNION ALL SELECT id, member, label, 'device', created_at, NULL, NULL FROM passkeys ORDER BY created_at`);
+    const keys = this.db.all(`SELECT id, member, label, scope, created_at, expires_at, revoked_at, used_by, again_at FROM keys
+      UNION ALL SELECT id, member, label, 'device', created_at, NULL, NULL, NULL, NULL FROM passkeys ORDER BY created_at`);
     return {
       members: this.db.all("SELECT * FROM members ORDER BY created_at, id").map((m) => ({
         id: m.id, name: m.name, ...this.nowAndThen(m), kind: m.kind, ...(m.disabled ? { disabled: true } : {}), ...(m.invited_by ? { invitedBy: m.invited_by } : {}),
         keys: keys.filter((k) => k.member === m.id).map((k) => ({
           id: k.id, label: k.label, scope: k.scope, createdAt: k.created_at,
-          ...(k.expires_at ? { expiresAt: k.expires_at } : {}), ...(k.revoked_at ? { revokedAt: k.revoked_at } : {}),
+          ...(k.expires_at ? { expiresAt: k.expires_at } : {}), ...(k.revoked_at ? { revokedAt: k.revoked_at } : {}), ...(k.used_by ? { usedBy: k.used_by } : {}), ...(k.again_at ? { triedAgainAt: k.again_at } : {}),
         })),
       })),
     };
@@ -238,12 +244,15 @@ export class People {
     const { terms } = said(spansOf(this.db.all("SELECT * FROM members WHERE id = ?", id)[0]!), this.home.zone);
     // A code connects one AI and nothing else, so an AI may hold it. A link makes somebody's device, so it goes from person to person.
     const device = input.device === true || all.includes("owner") || !this.member(id) || this.hasDevice(id);
+    // For themself: another AI of theirs, which gets no more than the one that asks.
+    const own = id === tx.actor.id && !device;
     if (ask || (host && device)) this.ask(tx, "invite");
     // A code that was made before and not used yet must not stay with whoever passes them on.
-    else if (host) this.db.all("UPDATE keys SET revoked_at = ? WHERE member = ? AND scope = 'connect' AND revoked_at IS NULL", this.at, id);
-    const key = this.newKey(member.id, "invitation", device ? "join" : "connect", 3);
+    else if (host || own) this.db.all("UPDATE keys SET revoked_at = ? WHERE member = ? AND scope = 'connect' AND revoked_at IS NULL", this.at, id);
+    const key = this.newKey(member.id, "invitation", device ? "join" : "connect", own ? NEXT_MS / DAY : INVITE_DAYS);
     tx.notes.push({ invited: key.id, ...(device ? { device } : {}), member: member.id, name: member.name, role: [...new Set(all)].map(label).join(", "), ...(terms ? { terms: [...new Set(all)].flatMap((role) => [terms[role] ?? {}].flat().map((term) => ({ role: label(role), ...term }))) } : {}), ...(there ? {} : { added: true }) });
-    return { ...key, member: member.id, name: member.name, invite: device ? "device" : "ai", ...(there ? {} : { added: true }), ...about() };
+    return { ...key, member: member.id, name: member.name, invite: device ? "device" : "ai", ...(there ? {} : { added: true }),
+      ...(own ? { message: "Show this code to your person: it connects one more AI of theirs, once, within an hour. They give it to that AI with the address in url, which says how. Never send it to anyone else." } : about()) };
   }
 
   private put(tx: Noted | null, input: Data, by: string | null = null) {
@@ -310,7 +319,7 @@ export class People {
   /** Keys and registered devices are both stopped here. */
   revoke(tx: Noted, input: Data): Data {
     const id = String(input.id);
-    const row = this.db.all("UPDATE keys SET revoked_at = coalesce(revoked_at, ?) WHERE id = ? RETURNING member", this.home.time().toISOString(), id)[0]
+    const row = this.db.all("UPDATE keys SET revoked_at = coalesce(revoked_at, ?) WHERE id = ? RETURNING member, scope, created_at", this.home.time().toISOString(), id)[0];
     const device = row ? undefined : this.db.all("DELETE FROM passkeys WHERE id = ? RETURNING member, created_at", id)[0];
     if (device) {
       this.db.all("DELETE FROM devices WHERE passkey = ?", id);
@@ -322,8 +331,9 @@ export class People {
     // Nobody kept which device opened a conversation, so all of this person start again with a device.
     this.db.all("DELETE FROM sessions WHERE connection = ?1 OR member = ?2", id, device ? member : null);
     tx.notes.push({ revokedKey: id, member });
-    const left = device ? this.db.all("SELECT id, label FROM keys WHERE member = ? AND scope IN ('mcp', 'cli') AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?) AND created_at >= ? ORDER BY created_at DESC LIMIT 50", member, tx.now.toISOString(), device.created_at!) : [];
-    return { revoked: id, ...(left.length ? { connections: left, message: "The AI connections in connections were made since this device was registered, and keep working. If the device was lost or taken, stop the ones that were on it with revoke_key." } : {}) };
+    const since = device?.created_at ?? row?.created_at;
+    const left = device || ["mcp", "cli"].includes(String(row?.scope)) ? this.db.all("SELECT id, label FROM keys WHERE member = ? AND scope IN ('mcp', 'cli') AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?) AND created_at >= ? ORDER BY created_at DESC LIMIT 50", member, tx.now.toISOString(), since!) : [];
+    return { revoked: id, ...(left.length ? { connections: left, message: device ? "The AI connections in connections were made since this device was registered, and keep working. If the device was lost or taken, stop the ones that were on it with revoke_key." : "The AI connections in connections were made for the same person since this one, perhaps with a code it made, and keep working. If this one was not in the hands of its person, stop those too with revoke_key." } : {}) };
   }
 
   /** Registered devices (passkeys). site is where it was registered; it does not work once the workspace has moved. */
@@ -364,6 +374,39 @@ export class People {
     return row ? this.member(String(row.member)) : null;
   }
 
+  /** Gives an AI the key of its own, for the person who said yes or for the code of an invitation. null when the code was used, has ended, or is none. */
+  connect(who: { member: string } | { code: string }, label: string, scope: "mcp" | "cli"): { id: string; key: string; member: string } | null {
+    return this.db.tx(() => {
+      const member = "code" in who ? this.spend(who.code)?.id : who.member;
+      if (!member) return null;
+      const key = this.newKey(member, label, scope, UNUSED_DAYS);
+      if ("code" in who) this.db.all("UPDATE keys SET used_by = ? WHERE hash = ?", key.id, who.code);
+      return { ...key, member };
+    });
+  }
+
+  /**
+   * Whether this is the code of an invitation that somebody used already. They may have used it themselves, or somebody else was first, and nobody but
+   * them can tell. The first time it is written in the journal, so that the owner can find it.
+   */
+  usedBefore(hash: string): boolean {
+    const row = this.db.all("SELECT id, member, used_by, again_at FROM keys WHERE hash = ? AND scope = 'connect' AND used_by IS NOT NULL", hash)[0];
+    if (row && !row.again_at)
+      this.db.tx(() => {
+        this.db.all("UPDATE keys SET again_at = ? WHERE id = ?", this.at, row.id!);
+        const tx = this.home.begin(SYSTEM_ACTOR, "code_again");
+        tx.notes.push({ codeAgain: row.used_by, member: row.member });
+        this.home.commit(tx);
+      });
+    return !!row;
+  }
+
+  /** Whether somebody may let in one more AI of their own unasked. With a device they need no code, and what an owner can do is never passed on by an AI. */
+  mayAddOwn(actor: Actor): boolean {
+    const own = this.member(actor.id);
+    return own?.kind === "person" && !rolesOf(own).includes("owner") && !this.hasDevice(own.id);
+  }
+
   passkeysOf(member: string, site: string): number {
     return Number(this.db.all("SELECT count(*) n FROM passkeys WHERE member = ? AND site = ?", member, site)[0]!.n);
   }
@@ -388,12 +431,16 @@ export class People {
 
   /** The key decides who it is. What a request says about itself does not count. */
   authenticate(secret: string): { actor: Actor; scope: string } {
-    const row = this.db.all("SELECT id, member, scope, label FROM keys WHERE hash = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)", sha256(secret), this.home.time().toISOString())[0];
+    const row = this.db.all("SELECT id, member, scope, label, expires_at FROM keys WHERE hash = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)", sha256(secret), this.home.time().toISOString())[0];
     // An invitation opens nothing but the registration of a device, and that before the first day too.
     const actor = row ? (row.scope === "join" ? this.expected(String(row.member))?.who : this.member(String(row.member))) : null;
     const app = String(row?.scope).startsWith("app:") ? String(row!.scope).slice(4) : null;
     // An app that was taken out of the blueprint, or from this role, is out at once.
     if (!row || !actor || (app !== null && !this.mayEnter(actor, app))) return failTo("badKey", "unauthorized", "This key does not work", "Check that it is right and has not expired.");
+    // A connection goes on while it is used. Once a day is enough to know that.
+    const now = this.home.time().getTime();
+    if (["mcp", "cli"].includes(String(row.scope)) && row.expires_at && Date.parse(String(row.expires_at)) < now + (UNUSED_DAYS - 1) * DAY)
+      this.db.all("UPDATE keys SET expires_at = ? WHERE id = ?", new Date(now + UNUSED_DAYS * DAY).toISOString(), row.id!);
     if (app !== null) return { actor: { ...actor, connection: String(row.id), app: appName(this.home.blueprint.apps![app]!.label ?? app) }, scope: String(row.scope) };
     return { actor: { ...actor, connection: String(row.id), ...(row.label ? { app: appName(String(row.label).replace(/ ?[(（]MCP[)）]$/, "")) } : {}) }, scope: String(row.scope) };
   }
@@ -421,7 +468,7 @@ export class People {
       if (this.db.all("SELECT 1 FROM members LIMIT 1").length) fail("refused", "This workspace is already open");
       this.put(null, { id: "owner", name: owner, role: "owner", kind: "person" });
       this.put(null, { id: "banto", name: "Banto", role: "banto", kind: "agent" });
-      return { owner: this.newKey("owner", "first key", "all", null).key, banto: this.newKey("banto", "first key", "all", null).key, invite: this.newKey("owner", "first invitation", "join", 3).key };
+      return { owner: this.newKey("owner", "first key", "all", null).key, banto: this.newKey("banto", "first key", "all", null).key, invite: this.newKey("owner", "first invitation", "join", INVITE_DAYS).key };
     });
   }
 

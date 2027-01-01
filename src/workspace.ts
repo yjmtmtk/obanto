@@ -2579,9 +2579,11 @@ export class Workspace {
     return this.entrust(actor, "save_member", input, options, (tx) => this.people.save(tx, input));
   }
 
-  /** Invites a person: a code that connects one AI, or a link that registers one device. Anybody may ask for their own, and the owner decides, so that no AI makes its person a device. */
+  /** Invites a person: a code that connects one AI, or a link that registers one device. Anybody gets a code for one more AI of their own. Of a device the owner decides, so that no AI makes its person one. */
   invite(actor: Actor, input: Data, options: WriteOptions) {
     const { requestId: _, ...rest } = options;
+    const sent = Object.keys(input).filter((name) => input[name] !== undefined && !(name === "member" && input.member === actor.id) && !(name === "device" && !input.device));
+    if (!sent.length && this.people.mayAddOwn(actor)) return this.write(actor, "invite", { member: actor.id }, rest, (tx) => this.people.invite(tx, { member: actor.id }));
     if (["owner", "banto"].includes(actor.role)) return this.entrust(actor, "invite", input, rest, (tx) => this.people.invite(tx, input));
     const { member = actor.id, device, ...more } = input;
     if (this.people.hosts.is(actor) && (member !== actor.id || more.people !== undefined)) return this.write(actor, "invite", input, rest, (tx) => this.people.invite(tx, input));

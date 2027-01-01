@@ -117,7 +117,10 @@ export class Design {
       return fail("invalid", "blueprint is all of it, and this has no name, so it looks like a part", "Send what changes in patch. On the command line: --patch @file.json");
     const rename = (input.rename as Record<string, string> | undefined) ?? {};
     const base = this.renamed(this.home.blueprint, rename);
-    return validate(this.withoutGone((input.blueprint ?? mergePatch(base, patch)) as Blueprint, rename), this.home.blueprint);
+    const whole = input.blueprint as Blueprint | undefined;
+    // Left out, the clock stays as it is: nobody means every time to move by hours. Whoever wants UTC writes it.
+    const sent = whole && typeof whole === "object" && whole.timezone === undefined && base.timezone ? { ...whole, timezone: base.timezone } : whole;
+    return validate(this.withoutGone((sent ?? mergePatch(base, patch)) as Blueprint, rename), this.home.blueprint);
   }
 
   /** What was removed goes out of what the roles read, too. What was never there is a mistake, and stays for validate() to name. */

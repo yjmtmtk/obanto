@@ -19,9 +19,10 @@ export function forAi(name: string, origin: string): string {
 
 ## What your person has
 
-- **An invitation code**, obnt_… . It connects one AI, once, within 3 days. Connecting is all it does. Use it for nothing but the ways below, and do not repeat it in your answers.
+- **An invitation code**, obnt_… . It connects one AI, once, within 7 days. Connecting is all it does. Use it for nothing but the ways below, and do not repeat it in your answers.
 - **Or a registered device.** Then they need no code: the page that opens asks the device, with Face ID, a fingerprint or a PIN. They can connect as many AIs as they like that way, in any browser.
 - **Or a link ${origin}/join#… .** It registers a device and is for the person alone. Never open it for them or use what stands after the #. Ask whether they have opened it on their phone and registered. If not, they do that first.
+- **Or another AI of theirs that is connected here.** Asked for a code for one more AI, it makes one at once, which works for an hour.
 - None of these, or it has ended: whoever invited them makes a new one.
 
 ## Connect, in the way that fits you

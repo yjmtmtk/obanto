@@ -14,6 +14,7 @@ import type { Actor, Data } from "./types.ts";
 import { moment, view } from "./view.ts";
 import { greeting } from "./welcome.ts";
 import type { Workspace } from "./workspace.ts";
+import { INVITE_DAYS } from "./people.ts";
 
 /**
  * Where a person decides. There is no admin screen: only one confirmation at a time, and registering a device.
@@ -257,7 +258,7 @@ export async function handlePerson(workspace: Workspace, request: Request, url: 
     // The device that was just registered makes the link for the second one.
     if (input.another === true) {
       const person = proven(workspace, url, "another", input.passkey);
-      return { url: `${url.origin}/join#${workspace.people.newKey(person.id, "second device", "join", 3).key}` };
+      return { url: `${url.origin}/join#${workspace.people.newKey(person.id, "second device", "join", INVITE_DAYS).key}` };
     }
     const secret = String(input.key ?? "");
     const lost = recover && recover.length >= 16 && sha256(secret) === sha256(recover);
