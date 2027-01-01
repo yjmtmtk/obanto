@@ -27,7 +27,7 @@ interface Kind {
 export const KINDS = {
   out: {
     events: ["export", "open"], within: true, record: ["open"],
-    fields: { how: text!, from: text!, where: text!, search: text!, columns: text!, rows: number!, file: text!, name: text!, field: text!, app: text!, reason: text!, link: yes! },
+    fields: { how: text!, from: text!, where: text!, search: text!, columns: text!, rows: number!, file: text!, name: text!, field: text!, app: text!, reason: text!, link: yes!, record: text! },
   },
   ask: {
     events: ["ask.decline", "ask.wait"],
@@ -40,13 +40,17 @@ export const KINDS = {
 type KindName = keyof typeof KINDS;
 const kinds: Record<KindName, Kind> = KINDS;
 
+/** Stands for every collection, those that come later too, as in *.export. */
+export const EVERY = "*";
 /** What an event of the blueprint is: its kind and, for one about a collection, which. null for a change to a record, and for what does not exist. */
 export function eventOf(event: string): { kind: KindName; collection?: string; record: boolean } | null {
   const [head, verb, more] = event.split(".");
   for (const [name, kind] of Object.entries(kinds) as [KindName, Kind][])
-    if (kind.within ? kind.events.includes(verb!) && more === undefined : kind.events.includes(event)) return { kind: name, ...(kind.within ? { collection: head! } : {}), record: !!kind.record?.includes(verb!) };
+    if (kind.within ? kind.events.includes(verb!) && more === undefined : kind.events.includes(event)) return { kind: name, ...(kind.within ? { collection: head! } : {}), record: head !== EVERY && !!kind.record?.includes(verb!) };
   return null;
 }
+/** Whether an entry of when is about this event. */
+const isAbout = (when: When, event: string) => [when.on].flat().some((on) => on === event || (on.startsWith(`${EVERY}.`) && !!eventOf(event)?.collection && on.slice(EVERY.length) === event.slice(event.indexOf("."))));
 /** Of what kind the events of an entry of when are. A valid one has events of one kind. */
 export const kindOfWhen = (when: When): KindName | null => eventOf(String([when.on].flat()[0]))?.kind ?? null;
 /** Whether it takes down what goes out. */
@@ -85,7 +89,7 @@ export class Events {
   /** The kind whose action runs now. What it does sets off nothing of the same kind, or a failure that is told of by failing would never end. */
   private during: KindName | null = null;
 
-  private listening = (event: string) => Object.entries(this.home.blueprint.when ?? {}).filter(([, w]) => [w.on].flat().includes(event));
+  private listening = (event: string) => Object.entries(this.home.blueprint.when ?? {}).filter(([, w]) => isAbout(w, event));
   hears = (event: string) => this.listening(event).length > 0;
 
   // ---- What has happened ----
@@ -111,7 +115,7 @@ export class Events {
   dueFor(name: string, kept: unknown): Call | null {
     const { event, happened: given } = kept as Kept;
     const when = this.home.blueprint.when?.[name];
-    if (!when || ![when.on].flat().includes(event)) return null;
+    if (!when || !isAbout(when, event)) return null;
     const { kind } = eventOf(event)!;
     const happened = kind === "ask" ? this.home.toldOf(String(given.change), Number(given.round), event === "ask.wait") : given;
     if (!happened) return null;
@@ -171,20 +175,26 @@ export class Events {
     const heard = Object.keys(this.home.blueprint.collections).filter((c) => this.hears(`${c}.open`));
     if (!heard.length) return;
     // Of several records with the same file one is enough: it is one file that goes out.
-    const places = at ? [at].filter((p) => heard.includes(p.collection)) : heard.flatMap((collection) =>
-      this.home.db.all("SELECT record, field FROM links WHERE file = ? AND collection = ? AND field NOT LIKE '~%' LIMIT 1", file.id, collection).map((l) => ({ collection, record: String(l.record), field: String(l.field) })));
+    const places = at ? [at].filter((p) => heard.includes(p.collection))
+      : this.home.db.all("SELECT collection, min(record) AS record, field FROM links WHERE file = ? AND collection IN (SELECT value FROM json_each(?)) AND field NOT LIKE '~%' GROUP BY collection ORDER BY collection", file.id, JSON.stringify(heard))
+        .map((l) => ({ collection: String(l.collection), record: String(l.record), field: String(l.field) }));
     if (!places.length) return;
     this.before(link ? (this.home.asNow(actor) ?? actor) : actor, null, places.map(({ collection, record, field }) => ({
-      event: `${collection}.open`, row: { collection, id: record }, happened: { how: "file", from: collection, file: file.id, name: file.name, field, app: actor.app, link },
+      event: `${collection}.open`, row: { collection, id: record }, happened: { how: "file", from: collection, file: file.id, name: file.name, field, record, app: actor.app, link },
     })));
   }
 
   private before(actor: Actor, reason: string | null, all: Going[]) {
+    // One that is about every collection hears once of what goes out once.
+    const done = new Set<string>();
     this.home.aside(actor, all[0]!.event.split(".")[1]!, reason, (now) => all.flatMap(({ event, happened, row }) => {
-      const make = this.over(happened, "out", now, row ? { row: { collection: row.collection, alias: "r" } } : {}, { actor: actorVar(actor) });
-      return this.listening(event).flatMap(([, when]) => {
-        if (when.if && !this.home.holds(when.if, make, row)) return [];
-        const { id, input } = this.home.handed(when, make, row);
+      return this.listening(event).flatMap(([name, when]) => {
+        if (done.has(name)) return [];
+        const own = [when.on].flat().every((e) => eventOf(e)!.record) ? row : undefined;
+        const make = this.over(happened, "out", now, own ? { row: { collection: own.collection, alias: "r" } } : {}, { actor: actorVar(actor) });
+        if (when.if && !this.home.holds(when.if, make, own)) return [];
+        done.add(name);
+        const { id, input } = this.home.handed(when, make, own);
         const target = when.id ? id : row?.id;
         return [{ action: when.run, ...(this.home.blueprint.actions![when.run]!.on && target ? { id: target } : {}), input }];
       });

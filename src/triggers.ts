@@ -1,4 +1,4 @@
-import { eventOf, KINDS } from "./events.ts";
+import { EVERY, eventOf, KINDS } from "./events.ts";
 import { scheduleProblems } from "./schedule.ts";
 import { type Check, NAME, targeted } from "./shape.ts";
 import { DAY, duration, MINUTE } from "./time.ts";
@@ -30,17 +30,17 @@ export function when(check: Check) {
     for (const event of [on].flat()) {
       const [collection, verb, more] = String(event).split(".");
       const other = eventOf(String(event));
-      if (other ? other.collection !== undefined && !bp.collections[other.collection] : !bp.collections[collection!] || !["create", "update", "delete"].includes(verb!) || more) {
-        bad(`${at}.on`, `there is no event "${event}" (such as bookings.create, bookings.export, ${Object.values(KINDS).flatMap((k) => ("within" in k ? [] : k.events)).join(", ")})`);
+      if (other ? other.collection !== undefined && other.collection !== EVERY && !bp.collections[other.collection] : !bp.collections[collection!] || !["create", "update", "delete"].includes(verb!) || more) {
+        bad(`${at}.on`, `there is no event "${event}" (such as bookings.create, bookings.export, *.export for every collection, ${Object.values(KINDS).flatMap((k) => ("within" in k ? [] : k.events)).join(", ")})`);
         continue;
       }
       sorts.add(other?.kind ?? "change");
       if (!other || other.collection) places.push(collection!);
       if (verb === "delete" && !other && id === undefined && action?.on) bad(`${at}.id`, "is required: a record that was just deleted cannot be worked on");
-      if (other && !other.record && id === undefined && action?.on) bad(`${at}.id`, `is required: ${event} is not about one record of ${action.on}`);
+      if (other && !other.record && other.collection !== EVERY && id === undefined && action?.on) bad(`${at}.id`, `is required: ${event} is not about one record of ${action.on}`);
       if (other?.kind === "reading") {
-        const reads = bp.collections[collection!]!.reads;
-        if (typeof reads !== "object" || (reads.limit === undefined && reads.tell === undefined)) bad(`${at}.on`, `never happens: collections.${collection} needs reads with tell or limit`);
+        const all = other.collection === EVERY ? Object.values(bp.collections) : [bp.collections[collection!]!];
+        if (!all.some(({ reads }) => typeof reads === "object" && (reads.limit !== undefined || reads.tell !== undefined))) bad(`${at}.on`, `never happens: ${other.collection === EVERY ? "a collection" : `collections.${collection}`} needs reads with tell or limit`);
       }
       if (action?.ask && other?.kind === "out") bad(`${at}.run`, `asks a person, and nobody can wait for that while something is being ${verb === "open" ? "opened" : "exported"}. Refuse it with require, or run an action without ask`);
       if (action?.ask && other?.kind === "ask") bad(`${at}.run`, "asks a person itself, and that could go on without end. Run an action without ask");

@@ -96,6 +96,8 @@ export interface Tx {
   last: (() => void)[];
   /** What the changes set off (when), by name, for which records it already ran, and how new records were when it first looked. */
   ran: { names: Set<string>; done: Set<string>; made: Map<string, Data> };
+  /** Totals and formulas that an entry of when compares with before, as they were, for each collection and record this can move them of (figures.ts). */
+  figures: Map<string, Map<string, Data>>;
   /** Nothing is set off: an undo takes back what was, and an import brings in what already exists. */
   quiet?: boolean;
   /** Hooks hear nothing of it. */

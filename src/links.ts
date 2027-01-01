@@ -1,9 +1,10 @@
 import { add, changesOf, differing, type Entry, isChange, type Places, type Tx } from "./change.ts";
 import { fail } from "./errors.ts";
-import { belongs, column, columnsOf, compile, condition, type Hop, holdsSeveral, type Node, parse, pathsOf, type Scope, scope, table, type Way } from "./expr.ts";
+import { belongs, column, columnsOf, compile, condition, type Hop, holdsSeveral, type Node, parse, pathsOf, type Scope, scope, table, type Trail, type Way } from "./expr.ts";
 import { fromSql } from "./fields.ts";
 import { closes, closing } from "./locks.ts";
 import { alike } from "./json.ts";
+import { plainOf } from "./search.ts";
 import { type Db, Params, type SqlRow } from "./sql.ts";
 import { type Blueprint, type Data, type Field, isComputed, isFound, isSystemField } from "./types.ts";
 
@@ -25,8 +26,8 @@ const MOVED_MAX = 50_000;
 type FoundRef = Field & { type: "ref"; match: string };
 /** One part of a match: the field has to be what source gives. */
 interface Same { field: string; source: Node }
-/** What a match reads in one kind of place. */
-interface Read { way: Way; collection: string; fields: Set<string> }
+/** What an expression reads in one kind of place. */
+export interface Read { way: Way; collection: string; fields: Set<string> }
 export interface Link { collection: string; field: string; def: FoundRef; same: Same[]; /** Whether match says nothing else. */ only: boolean; reads: Read[] }
 
 const nameOf = (l: Pick<Link, "collection" | "field">) => `${l.collection}.${l.field}`;
@@ -69,16 +70,25 @@ function orderIn(bp: Blueprint, { to, sort }: FoundRef): string[] {
   });
 }
 
-function linkOf(bp: Blueprint, collection: string, field: string, def: FoundRef, more: Partial<Scope> = {}): Link {
+/** Where an expression reads what, put together while it is compiled with this trail. */
+export function readings(): { trail: Trail; reads: Map<string, Read> } {
   const reads = new Map<string, Read>();
-  const trail = {
-    ways: new Map<string, Way>(),
-    hear: (way: Way, at: string, name: string) => {
-      const key = JSON.stringify([way, at]);
-      if (!reads.has(key)) reads.set(key, { way, collection: at, fields: new Set() });
-      reads.get(key)!.fields.add(name);
-    },
+  const hear = (way: Way, collection: string, field: string) => {
+    const key = JSON.stringify([way, collection]);
+    if (!reads.has(key)) reads.set(key, { way, collection, fields: new Set() });
+    reads.get(key)!.fields.add(field);
   };
+  return { trail: { ways: new Map(), hear }, reads };
+}
+
+/** A record as it was and as it is. null where there was none, or is none any more. */
+export interface Moved { id: string; before: Data | null; after: Data | null }
+/** Whether an outcome that reads this can be another one after the change. */
+export const touches = (read: Read, { before, after }: Moved) =>
+  !before || !after || [...read.fields].some((f) => (isSystemField(f) ? !/^(id|created)/.test(f) : isChange({ before: { v: before[f] }, after: { v: after[f] } })));
+
+function linkOf(bp: Blueprint, collection: string, field: string, def: FoundRef, more: Partial<Scope> = {}): Link {
+  const { trail, reads } = readings();
   const s = scope({ blueprint: bp, params: new Params(), now: new Date(0), ...linkScope({ collection, def }), trail, ...more });
   condition(def.match, s);
   for (const key of orderIn(bp, def)) compile(key.replace(/^-/, ""), s);
@@ -231,6 +241,19 @@ export function back(db: Db, bp: Blueprint, hops: Hop[], from: string[]): string
   return ids;
 }
 
+/** From records that changed, back along the way an expression took to them, to those it was about. */
+export function concerned(db: Db, bp: Blueprint, { way }: Read, changed: Moved[]): string[] {
+  const hops = [...way.hops];
+  let ids = changed.map((c) => c.id);
+  const last = hops.at(-1);
+  // What a total no longer counts, or counts now, shows only in the change itself.
+  if (last && "of" in last) {
+    hops.pop();
+    ids = changed.flatMap(({ before, after }) => [before, after].flatMap((d) => [d?.[last.via] ?? []].flat() as string[]));
+  }
+  return back(db, bp, hops, ids);
+}
+
 /** Where a link is and where it belongs. A closed record keeps its own, and so does one that is about to be closed with where it is. */
 interface Hit { id: string; was: string | null; now: string | null; closed: number; closing: number }
 /** Records of the collection that has the link. bare stands for one that is not stored yet. */
@@ -266,7 +289,7 @@ export class Links {
   /** The records whose link can go elsewhere after this, and where it goes. */
   private look(tx: Tx, link: Link, written: Tx["loose"]) {
     const name = nameOf(link);
-    const changed = new Map<string, { id: string; before: Data | null; after: Data | null }[]>();
+    const changed = new Map<string, Moved[]>();
     const own = new Set<string>();
     const seen = new Set<string>();
     for (const { key, before, by } of written) {
@@ -283,8 +306,8 @@ export class Links {
     if (!changed.size && !own.size) return;
     const others = new Set<string>();
     for (const read of link.reads) {
-      const some = (changed.get(read.collection) ?? []).filter(({ before, after }) => !before || !after || [...read.fields].some((f) => (isSystemField(f) ? !/^(id|created)/.test(f) : isChange({ before: { v: before[f] }, after: { v: after[f] } }))));
-      if (some.length) for (const id of this.concerned(read, some)) (read.way.base === "r" ? own : others).add(id);
+      const some = (changed.get(read.collection) ?? []).filter((c) => touches(read, c));
+      if (some.length) for (const id of concerned(this.home.db, this.home.blueprint, read, some)) (read.way.base === "r" ? own : others).add(id);
     }
     const all = new Set([...own, ...this.near(link, [...others])]);
     // Deleting what would be made again is refused, because something refers to it. One that no longer fits is left to whom it fits.
@@ -316,20 +339,6 @@ export class Links {
     }
     const moves = hits.filter((h) => h.now !== h.was).map((h) => ({ id: h.id, to: h.now }));
     if (moves.length) this.home.repoint(tx, link.collection, link.field, moves);
-  }
-
-  /** From records that changed, back along the way an expression took to them, to those it was about. */
-  private concerned({ way }: Read, changed: { id: string; before: Data | null; after: Data | null }[]): string[] {
-    const { blueprint: bp } = this.home;
-    const hops = [...way.hops];
-    let ids = changed.map((c) => c.id);
-    const last = hops.at(-1);
-    // What a total no longer counts, or counts now, shows only in the change itself.
-    if (last && "of" in last) {
-      hops.pop();
-      ids = changed.flatMap(({ before, after }) => [before, after].flatMap((d) => [d?.[last.via] ?? []].flat() as string[]));
-    }
-    return back(this.home.db, bp, hops, ids);
   }
 
   /** The records that are linked to one of these, or that one of these fits now. */
@@ -385,7 +394,8 @@ export class Links {
   /** The record that one not stored yet will be linked to, for a default that reads something from there. */
   preset(tx: Tx, collection: string, field: string, seen: { data: Data; at: string; by: string }): string | null {
     const link = linksOf(this.home.blueprint).find((l) => l.collection === collection && l.field === field)!;
-    const source: Source = { bare: true, rows: (params) => `(SELECT NULL AS id, 1 AS version, ${params.add(seen.at)} AS created_at, ${params.add(seen.by)} AS created_by, ${params.add(seen.at)} AS updated_at, ${params.add(seen.by)} AS updated_by, NULL AS deleted_at, ${params.add(JSON.stringify(seen.data))} AS data) r` };
+    const plain = plainOf(this.home.blueprint.collections[collection], seen.data);
+    const source: Source = { bare: true, rows: (params) => `(SELECT NULL AS id, 1 AS version, ${params.add(seen.at)} AS created_at, ${params.add(seen.by)} AS created_by, ${params.add(seen.at)} AS updated_at, ${params.add(seen.by)} AS updated_by, NULL AS deleted_at, ${params.add(JSON.stringify(seen.data))} AS data, ${params.add(plain)} AS plain) r` };
     const now = this.where(link, source)[0]!.now;
     return now ?? (link.def.make && this.make(tx, link, source).length ? this.where(link, source)[0]!.now : null);
   }

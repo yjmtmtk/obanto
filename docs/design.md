@@ -271,6 +271,14 @@ Everyday operations ask the database a fixed number of times, however many recor
 
 Searching for words uses an index of character pairs, because Japanese has no spaces and many of its words have two characters. The index only narrows down the candidates. It holds the words as they are evened out (see [The same thing, written another way](#the-same-thing-written-another-way)). The query itself still checks the words in the fields the reader may see, so an index that is behind can never show what it should not. When one is added to a workspace with many records, it is filled in small batches in the background, and search works without it until then.
 
+### Entries that hear of a total
+
+"Offer the free seat to whoever waits" is one thought, and it used to take one entry for every way a seat gets free: a booking cancelled, deleted, made smaller, moved, a larger bus. One of them was always forgotten, and nobody noticed until a seat stayed empty. An entry of `when` that compares a computed field with `before` now hears of it, whatever moved it.
+
+- **What it hangs on is known from compiling it,** as with references that find their record, through totals of totals, references and links. Before a record is written, Obanto goes back along those ways and notes the figures it can move as they are. At the end it works all of them out again in one question and looks only at those that came out otherwise. A test makes up changes and compares with every figure of every record before and after.
+- **Nothing is heard that nobody compares.** Writing `before.left` is the switch, so entries from before do what they did, and a workspace without such an entry does no work for it. With one, a booking among 100,000 takes about 0.15 ms more. A price that moves 2,000 listening records takes about 90 ms. More than 50,000 at once are refused.
+- **Time passing is no change.** A figure that looks at the clock is heard when a record moves it, and a job is there for the rest.
+
 ### References that find their record
 
 The price of the day and the bill of the month follow from other fields. Before there was `match`, about half of all `when` in the companies we made up only kept such a reference right, and a case is easily forgotten: a price entered late, a corrected customer, a record taken back. The blueprint now says what fits, and Obanto keeps it so.
@@ -322,7 +330,7 @@ HTTP    MCP    CLI
           │     welcome.ts  the way in for people and their AIs
           │     shelf.ts    files on record
           │     jobs.ts     scheduled work                   post.ts      messages and the inbox
-          │     events.ts   what else sets off an action
+          │     events.ts   what else sets off an action     figures.ts   totals compared with before
           │     batches.ts  imports, batch by batch          phones.ts    notices on the phone
           │     overlap.ts  taking the same time             links.ts     references that find their record
           │     locks.ts    what is closed                   since.ts     what others changed meanwhile

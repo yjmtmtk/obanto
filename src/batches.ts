@@ -9,6 +9,7 @@ import { ObantoError, fail } from "./errors.ts";
 import { actorVar, column, compile, needsOf, type Scope, table, type Var } from "./expr.ts";
 import type { Lookup } from "./fields.ts";
 import { newId, sha256 } from "./ids.ts";
+import { hearing } from "./figures.ts";
 import { assertShape, BATCH, type Counts, type ImportRow, type Memory, type Problem as Misfit, type Target } from "./imports.ts";
 import { alike, canonical } from "./json.ts";
 import { closes } from "./locks.ts";
@@ -698,7 +699,8 @@ export class Imports {
     if (state === "running") return { ...base, ...doing, rows: total };
     if (state === "declined" || state === "withdrawn") return { ...base, message: "Nothing changed." };
     // An import sets nothing off unless told to. Whoever counts on it, such as for a bill with every order, has to hear that.
-    const silent = input.hooks ? [] : Object.entries(this.home.blueprint.when ?? {}).filter(([, { on }]) => [on].flat().some((event) => (event === `${collection}.create` && counts.created) || (event === `${collection}.update` && counts.updated))).map(([name]) => name);
+    const figures = hearing(this.home.blueprint, collection);
+    const silent = input.hooks ? [] : Object.entries(this.home.blueprint.when ?? {}).filter(([name, { on }]) => [on].flat().some((event) => (event === `${collection}.create` && counts.created) || (event === `${collection}.update` && counts.updated)) || (counts.created || counts.updated) && figures.includes(name)).map(([name]) => name);
     const seen = {
       ...(silent.length ? { notRun: silent, aboutNotRun: `These entries of when do not run for what is imported. If they should, ${phase === "done" ? "take the import back and send it again" : "send it again"} with hooks: true, which also sends the messages of hooks.` } : {}),
       created: counts.created, updated: counts.updated, ...(counts.same ? { unchanged: counts.same } : {}), ...(counts.misfits ? { misfits: counts.misfits } : {}),

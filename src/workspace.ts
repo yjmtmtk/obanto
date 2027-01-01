@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { leading, rolesOf, viaOf, voiceOf, workOf } from "./actors.ts";
 import { Arrival, type Ledge } from "./arrival.ts";
 import { type Books, Imports } from "./batches.ts";
-import { beforeVar, DAY_FIELDS, EMPTY, listOf, sorted } from "./blueprint.ts";
+import { beforeVar, DAY_FIELDS, earlierVar, EMPTY, listOf, sorted } from "./blueprint.ts";
 import { add, type Entry, changesOf, differing, type Glimpse, isChange, KEEP_REQUESTS_MS, type Need, type Places, reasons, type Tx, Undone, type WriteOptions } from "./change.ts";
 import { Changes } from "./changes.ts";
 import { Copy, type Hull } from "./copy.ts";
@@ -21,6 +21,7 @@ import { JOB_BATCH, Jobs, type Works } from "./jobs.ts";
 import { type Call, Events, type Scene } from "./events.ts";
 import { alike, canonical, listIn } from "./json.ts";
 import { Listing, type Window } from "./listing.ts";
+import { Figures, type Gauge } from "./figures.ts";
 import { Links, type Ties, writtenIn } from "./links.ts";
 import { closes, Locks, type Vault } from "./locks.ts";
 import { type Extra, toHtml } from "./markdown.ts";
@@ -35,7 +36,7 @@ import { AGENT_LIMIT, asksFree, BUILTIN_ROLES, grantOf, parseLimit, runOf, type 
 import { createCollections, createSystem, formerly, namesOf, KEYED, rowOf, stagesOf, SYSTEM_TABLES } from "./schema.ts";
 import { type Counter, Requests, ROLE } from "./requests.ts";
 import { type Lookout, Similar } from "./similar.ts";
-import { buildSearch, indexRecord, searching, searchWaits, spell, spelled } from "./search.ts";
+import { buildSearch, indexRecord, searching, searchWaits, plainOf, spell, spelled } from "./search.ts";
 import { type Keeper, Shelf } from "./shelf.ts";
 import { type Cellar, Stacks } from "./stacks.ts";
 import { type Bound, Cold, type Page, type Store } from "./cold.ts";
@@ -62,6 +63,7 @@ import {
   isSystemField,
   SYSTEM_FIELDS,
   type Trigger,
+  type When,
   type Unique,
   type Verb,
 } from "./types.ts";
@@ -273,6 +275,7 @@ export class Workspace {
 
     query: (...given) => on.query(...given),
     evaluate: (...given) => on.evaluate(...given),
+    loosen: (tx, collection, ids) => on.setsOff(tx) && on.figures.loosen(tx, collection, ids),
     holds: (...given) => on.holds(...given),
     over: (...given) => on.over(...given),
     few: (...given) => on.few(...given),
@@ -348,7 +351,7 @@ export class Workspace {
     get copy() { return on.copy; },
     get trial() { return on.trial; },
     get arrival() { return on.arrival; },
-  }) satisfies Reader & Witness & Home & House & Keeper & Sender & Works & Books & Room & Stage & Ground & Archive & Basis & Ties & Vault & Counter & Window & Cellar & Store & Scene & Desk & Ledger & Lookout & Hull & Stead & Ledge & Counterpart)(this);
+  }) satisfies Reader & Witness & Home & House & Keeper & Sender & Works & Books & Room & Stage & Ground & Archive & Basis & Ties & Gauge & Vault & Counter & Window & Cellar & Store & Scene & Desk & Ledger & Lookout & Hull & Stead & Ledge & Counterpart)(this);
 
   readonly changes = new Changes(this.own);
   readonly requests = new Requests(this.own);
@@ -356,6 +359,7 @@ export class Workspace {
   readonly listing = new Listing(this.own);
   readonly links = new Links(this.own);
   readonly locks = new Locks(this.own);
+  readonly figures = new Figures(this.own);
   readonly people = new People(this.own);
   readonly customers = new Customers(this.own);
   readonly shelf = new Shelf(this.own);
@@ -701,10 +705,13 @@ export class Workspace {
     if (!sources.length) return [];
     const params = new Params();
     const stored = record && "id" in record && !record.was;
-    const { values, needs, from } = computeAll(sources, { ...make(params), ...(stored ? {} : { bare: "r" }) });
+    const own = make(params);
+    const { values, needs, from } = computeAll(sources, { ...own, ...(stored ? {} : { bare: "r" }) });
+    // One that is not in the table as it is asked about has nothing beside it yet.
+    const plain = record && !stored ? `${params.add(needs.includes("r.plain") ? plainOf(this.blueprint.collections[own.row?.collection ?? ""], ("id" in record ? record.was : record.data) ?? {}) : null)} AS plain` : "";
     const rows = !record ? "(SELECT 1)" : "id" in record
-      ? `(SELECT ${record.was ? `id, version, created_at, created_by, updated_at, updated_by, deleted_at, ${params.add(JSON.stringify(record.was))} AS data` : needs} FROM ${table(record.collection)} r WHERE id = ${params.add(record.id)} LIMIT 1)`
-      : `(SELECT NULL AS id, 1 AS version, ${params.add(record.at)} AS created_at, ${params.add(record.by)} AS created_by, ${params.add(record.at)} AS updated_at, ${params.add(record.by)} AS updated_by, NULL AS deleted_at, ${params.add(JSON.stringify(record.data))} AS data LIMIT 1)`;
+      ? `(SELECT ${record.was ? `id, version, created_at, created_by, updated_at, updated_by, deleted_at, ${params.add(JSON.stringify(record.was))} AS data, ${plain}` : needs} FROM ${table(record.collection)} r WHERE id = ${params.add(record.id)} LIMIT 1)`
+      : `(SELECT NULL AS id, 1 AS version, ${params.add(record.at)} AS created_at, ${params.add(record.by)} AS created_by, ${params.add(record.at)} AS updated_at, ${params.add(record.by)} AS updated_by, NULL AS deleted_at, ${params.add(JSON.stringify(record.data))} AS data, ${plain} LIMIT 1)`;
     const row = this.query(`SELECT ${values.map((value, i) => `${value} AS v${i}`).join(", ")} FROM ${from(rows)} r`, params)[0];
     return sources.map((_, i) => row?.[`v${i}`] ?? null);
   }
@@ -1287,7 +1294,7 @@ export class Workspace {
 
   private begin(actor: Actor, op: string, reason: string | null = null, approver: string | null = null): Tx {
     const now = this.clock();
-    return { id: newId("tx", now.getTime()), now, actor, op, reason, approver, entries: new Map(), was: new Map(), fresh: new Set(), loose: [], linked: new Map(), made: new Map(), unjudged: new Set(), opened: new Map(), stayed: new Map(), since: [], broken: [], still: new Map(), ran: { names: new Set(), done: new Set(), made: new Map() }, asks: [], subjects: new Set(), events: [], notes: [], shown: [], told: [], last: [] };
+    return { id: newId("tx", now.getTime()), now, actor, op, reason, approver, entries: new Map(), was: new Map(), fresh: new Set(), loose: [], linked: new Map(), made: new Map(), unjudged: new Set(), opened: new Map(), stayed: new Map(), since: [], broken: [], still: new Map(), figures: new Map(), ran: { names: new Set(), done: new Set(), made: new Map() }, asks: [], subjects: new Set(), events: [], notes: [], shown: [], told: [], last: [] };
   }
 
   private countWrite(actor: Actor, op = "", count = 1) {
@@ -1446,7 +1453,7 @@ export class Workspace {
         const now = this.clock();
         const [at, by] = [now.toISOString(), actor.id];
         const from = fresh
-          ? `(SELECT json_extract(j.value,'$.id') AS id, 1 AS version, ${params.add(at)} AS created_at, ${params.add(by)} AS created_by, ${params.add(at)} AS updated_at, ${params.add(by)} AS updated_by, NULL AS deleted_at, json_extract(j.value,'$.data') AS data FROM ${params.each(those.map((i) => ({ id: changes[i]!.record, data: changes[i]!.after ?? {} })))} j) r WHERE 1`
+          ? `(SELECT json_extract(j.value,'$.id') AS id, 1 AS version, ${params.add(at)} AS created_at, ${params.add(by)} AS created_by, ${params.add(at)} AS updated_at, ${params.add(by)} AS updated_by, NULL AS deleted_at, json_extract(j.value,'$.data') AS data, j.value->>'$.plain' AS plain FROM ${params.each(those.map((i) => ({ id: changes[i]!.record, data: changes[i]!.after ?? {}, plain: plainOf(this.blueprint.collections[collection], (changes[i]!.after ?? {}) as Data) })))} j) r WHERE 1`
           : `${table(collection)} r WHERE r.deleted_at IS NULL AND r.id IN (SELECT value FROM ${params.each(those.map((i) => changes[i]!.record))})`;
         const policy = this.policy(actor, collection, "r", params, now, undefined, undefined, fresh);
         const shows = this.showsIn(actor, params, now, fresh);
@@ -1574,6 +1581,7 @@ export class Workspace {
     }
     // Whatever is written is in the database, so that everything after this finds it.
     if (before) this.cold.back(collection, [id]);
+    if (this.setsOff(tx)) this.figures.heed(tx, collection, [{ id, before: live, after }]);
     const version = known?.version ?? (before?.version ?? 0) + 1;
     if (before && !tx.was.has(key)) tx.was.set(key, before);
     const def = this.blueprint.collections[collection];
@@ -1600,6 +1608,10 @@ export class Workspace {
     const missing = moves.filter(({ id }) => !tx.entries.has(`${collection}/${id}`)).map(({ id }) => id);
     const rows = new Map(!missing.length ? [] : this.db.all(`SELECT ${needsOf([])} FROM ${table(collection)} r WHERE r.id IN (SELECT value FROM json_each(?))`, JSON.stringify(missing)).map((r) => [String(r.id), rowOf(r)]));
     tx.subjects.add(collection);
+    if (this.setsOff(tx)) this.figures.heed(tx, collection, moves.map(({ id, to }) => {
+      const before = (tx.entries.get(`${collection}/${id}`)?.after ?? rows.get(id)!.data);
+      return { id, before, after: { ...before, [field]: to } };
+    }));
     const written = moves.map(({ id, to }) => {
       const key = `${collection}/${id}`;
       const known = tx.entries.get(key);
@@ -2187,8 +2199,8 @@ export class Workspace {
    * It sees each record as it was before all of it and as it is now, and runs at most once for one record, so a circle ends by itself.
    */
   private setOff(tx: Tx) {
-    const all = Object.entries(this.blueprint.when ?? {});
-    if (!all.length || tx.quiet || tx.op === "undo" || tx.op === "restore") return;
+    if (!this.setsOff(tx)) return;
+    const all = Object.entries(this.blueprint.when!);
     const { ran } = tx;
     for (let round = 0; tx.fresh.size; this.along(tx), round++) {
       // Only new records can go on without end.
@@ -2202,21 +2214,38 @@ export class Workspace {
         if (!isChange({ before, after })) continue;
         if (!before) ran.made.set(key, after!);
         const event = `${collection}.${!before ? "create" : !after ? "delete" : "update"}`;
-        for (const [name, when] of all) {
-          if (![when.on].flat().includes(event) || ran.done.has(`${name} ${key}`)) continue;
-          const def = this.collection(collection);
-          const make = this.over(collection, tx.now, { actor: actorVar(tx.actor), before: beforeVar(def, before) });
-          const row = { collection, id: record };
-          if (when.if && !this.holds(when.if, make, row)) continue;
-          ran.done.add(`${name} ${key}`);
-          ran.names.add(name);
-          const { id, input } = this.handed(when, make, row);
-          const on = this.action(when.run).on;
-          // The blueprint decides what follows, so whoever made the change needs no right to it.
-          this.perform(tx, when.run, [{}], !on ? undefined : when.id ? id : record, undefined, input);
-        }
+        for (const [name, when] of all) if ([when.on].flat().includes(event)) this.setOffOn(tx, name, when, { collection, id: record }, before);
+      }
+      // What followed comes first, or a total is looked at while it is still on its way.
+      this.along(tx);
+      const moved = this.figures.moved(tx);
+      const as = this.stored(moved.filter(({ collection, id }) => !tx.entries.has(`${collection}/${id}`)));
+      for (const { collection, id, entries } of moved) {
+        const key = `${collection}/${id}`;
+        const entry = tx.entries.get(key);
+        const before = entry ? (entry.before ?? ran.made.get(key)!) : as.get(key)!;
+        for (const name of entries) this.setOffOn(tx, name, this.blueprint.when![name]!, { collection, id }, before);
       }
     }
+  }
+
+  /** Whether this change can set anything off. */
+  private setsOff = (tx: Tx) => !tx.quiet && tx.op !== "undo" && tx.op !== "restore" && Object.keys(this.blueprint.when ?? {}).length > 0;
+
+  /** Runs the action of an entry of when for a record, unless its if says no or it did so already. */
+  private setOffOn(tx: Tx, name: string, when: When, row: { collection: string; id: string }, before: Data | null) {
+    const { ran } = tx;
+    const once = `${name} ${row.collection}/${row.id}`;
+    if (ran.done.has(once)) return;
+    const was = before && { ...before, ...this.figures.before(tx, name, row.collection, row.id) };
+    const make = this.over(row.collection, tx.now, { actor: actorVar(tx.actor), before: earlierVar(this.blueprint, row.collection, was) });
+    if (when.if && !this.holds(when.if, make, row)) return;
+    ran.done.add(once);
+    ran.names.add(name);
+    const { id, input } = this.handed(when, make, row);
+    const on = this.action(when.run).on;
+    // The blueprint decides what follows, so whoever made the change needs no right to it.
+    this.perform(tx, when.run, [{}], !on ? undefined : when.id ? id : row.id, undefined, input);
   }
 
   /** The record and the input that something running by itself gives to its action. */

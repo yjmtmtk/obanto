@@ -60,7 +60,7 @@ test("no expression is accepted that never says anything about a record", () => 
   };
   const values = [
     ...Object.keys(FIELDS).filter((f) => f !== "json" && f !== "parent"), "len(name)", "len(many)", "len(lines)", "len(places)", "year(day)", "month(day)", "weekday(day)", "time(at)", "date(at)", "add(day, 1, 'days')", "days(day, end)",
-    "lower(name)", "abs(n)", "coalesce(n, 0)", "if(yes, 'a', 'b')", "max(n, m)", "min(day, end)", "place.name",
+    "lower(name)", "last(name, 1)", "fold(name)", "abs(n)", "coalesce(n, 0)", "if(yes, 'a', 'b')", "max(n, m)", "min(day, end)", "place.name",
   ];
   const literals = ["1", "'1'", "'b'", "'zz'", "'2026-01-06'", "''", "true", "'true'", `'${p}'`];
   /** These are written in a few ways only, so all of them often come before the same text. */

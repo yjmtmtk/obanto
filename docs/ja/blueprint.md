@@ -231,8 +231,10 @@ AI は、1 件も 1 万件も同じように読む。しかも読むだけなら
 - 文字は `'` で囲む。空は `null`。
 - 参照はたどれる: `session.title`、`order.customer.name`
 - 使える名前: 項目名、`actor.id` `actor.name` `actor.role` `actor.roles`（全部の役割。「兼務とグループ」を参照）、`input.…`、`target.…`（操作の対象）、`item.…`（繰り返しの 1 行）
-- 関数: `now('-2d')` `today('+1d')` `date(x)` `time(x)`（09:30 の形）`month(x)` `year(x)` `weekday(x)`（1 が月曜、7 が日曜）`add(x, 3, 'days')` `days(a, b)` `if(c, a, b)` `coalesce(a, b)` `min` `max` `empty(x)` `len(x)`（文字なら字数、リストなら件数）`lower` `upper` `trim` `abs` `round` `floor` `contains(a, b)` `startsWith(a, b)` `replace(x, '-', '')` `has(複数の項目, 値)`
+- 関数: `now('-2d')` `today('+1d')` `date(x)` `time(x)`（09:30 の形）`month(x)` `year(x)` `weekday(x)`（1 が月曜、7 が日曜）`add(x, 3, 'days')` `days(a, b)` `if(c, a, b)` `coalesce(a, b)` `min` `max` `empty(x)` `len(x)`（文字なら字数、リストなら件数）`fold(x)` `last(x, 4)` `lower` `upper` `trim` `abs` `round` `floor` `contains(a, b)` `startsWith(a, b)` `replace(x, '-', '')` `has(複数の項目, 値)`
 - **書いたとおりに効くことのない式は、書いた時点で断る。** 代わりにどう書くかもエラーに出る。数と文字の比較（`month(day) == 1`）、リストと 1 つの値の比較（`tags == 'a'` ではなく `has(tags, 'a')`）、はい・いいえが要るところの文字や参照（`not name` ではなく `empty(name)`）、選択肢にない値との比較、参照と名前の比較など。だから項目の種類を変えると、それを読むほかの決まりのせいで断られることがある。両方を一緒に変える。
+- **`fold(x)`** は、検索と同じように表記の違いをそろえた文字。ひらがなとカタカナ、全角と半角、渡邊と渡辺、É と e、大文字と小文字、日本語の間の空白は、同じものになる。書き方の違う同じ名前を探したり断ったりするには、両側に付ける: `fold(name) == fold(input.name)`。使えるのは、文字の項目（`fold(customer.name)` のように参照の先でもよい）と、`input.name` のような渡された値。計算したものには使えない。
+- **`last(x, 4)`** は、文字の末尾。100 文字まで。下の数桁だけを見せるには、数式にして、元の項目の代わりにそれを役割に見せる: `"card_end": { "type": "formula", "expr": "'…' & last(card, 4)" }` と `"read": { "fields": ["name", "card_end"] }`。その字数より短い文字は、全部見える。
 - 時刻は、項目に書くときと同じように書ける。`startsAt < '2027-06-03 20:00'` は、ワークスペースの時間帯で読む。日付と日時を比べると、日付はその日の始まりとして扱うので、`startsAt >= today()` は今日の 0 時から。時刻として読めない文字は断る。
 - 日付や日時に `+` と `-` は使えない。間を数えるのは `days(from, to)`。日付どうしは整数、日時どうしは端数も付くので、時間数は `days(startsAt, endsAt) * 24` になる。
 - 日付に時間や分を足すと、ワークスペースの時間帯の 0 時から数えた日時になる。営業時間は、次のように書く: `"rules": [{ "check": "startsAt >= add(date(startsAt), 9, 'hours') and endsAt <= add(date(startsAt), 18, 'hours')", "message": "営業時間は 9 時から 18 時です" }]`。
@@ -412,7 +414,7 @@ AI は、1 件も 1 万件も同じように読む。しかも読むだけなら
 - 元の変更と一体になっている。両方とも保存されるか、どちらも保存されないか。`undo` は両方を戻し、`preview` は両方を見せる。操作が断られたり人を待ったりすれば、元の変更もそうなる。
 - 操作は、変わった記録に対して動く。別の記録なら `id` で指す。`delete` の後は、`id` か、`on` のない操作が要る。
 - 誰が変えたか、その人に何ができるかに関係なく動く。手で書いても、操作でも、定期の仕事でも同じ。動かないのは、取り消しと取り込みだけ（取り込みは `hooks: true` なら動く）。だから、確かめ終えたものを変えさせないといった守りは、`lock` か `rules` に書く。下書きに戻す `when` では、取り消しがすり抜ける。
-- 動くのは、レコードに書き込まれたとき。`rollup` や `formula` の値が動いても、そのレコードには書き込まれないので、計算の元になるコレクションを見る。
+- **合計や数式の変化は、`before` と比べて書けば聞こえる。** これらはその記録に書き込まれないまま動くので、`before.left` と書くことで、それも聞くという意味になる。`"seat_free": { "on": "tours.update", "if": "left > before.left and waiting > 0", "run": "offer_seat" }` は、予約の取り消し、削除、人数の変更、別の回への移動、定員の変更のどれで席が空いても動く。元になるコレクションは並べない。`before` を付けずに計算の項目を書いた `if` は、その記録自体に書き込まれたときだけ見る。新しい記録には `before` がないので、作っただけでは動かない。時間が過ぎても記録は変わらないので、`now()` によるものは `jobs` で見る。
 - 1 つの記録には、1 回の変更で 1 度だけ動く。途中で何度書かれても 1 つの変更として扱い、`before` はそのすべてより前の値になる。同じ変更の中で作られた記録に、動き出した操作が書き込んだときは、作られた時点からの `update` として扱う。互いに動かし合う 2 つも、そこで終わる。新しい記録が次の記録を作るつながりは、続けて 10 回まで。それより長いと断り、何も保存しない。
 
 ### when: そのほかの出来事
@@ -422,7 +424,7 @@ AI は、1 件も 1 万件も同じように読む。しかも読むだけなら
 | `on` | いつ | `happened.` |
 |---|---|---|
 | `customers.export` | そのコレクションの記録が、CSV か `obanto export` で外に出るとき | `how`（`csv` `dump`） `from`（書き出しを頼まれたコレクション） `where` `search` `columns` `rows`（`search` のときは空） `reason` `link` `app` |
-| `customers.open` | そのコレクションの記録に付いたファイルの中身が送られるとき | `file` `name` `field` `from` `link` `app`。記録の項目も、そのままの名前で使える |
+| `customers.open` | そのコレクションの記録に付いたファイルの中身が送られるとき | `file` `name` `field` `record` `from` `link` `app`。記録の項目も、そのままの名前で使える |
 | `customers.read_much` | 1 人が 1 日に読んだ違う記録が、そのコレクションの `reads` の `tell` に届いたとき、`limit` で断られたとき | `member` `name` `ai` `app` `from`（コレクション） `records` `limit` `stopped` `day` |
 | `ask.decline` | 人が伺いを断ったとき | `change` `what` `collection` `record` `title`（伺いが 1 件の記録についてのとき、その記録と呼び名。何件もあるときは空） `reason` `by` `byName`（頼んだ人） `approver`（返事を待っていた相手。役割で決まるときは空） `since` `url` `decidedBy` `note` |
 | `ask.wait` | 伺いが `after` の長さだけ待っても、まだ返事がないとき | 同じ。ただし `decidedBy` と `note` はない |
@@ -438,6 +440,7 @@ AI は、1 件も 1 万件も同じように読む。しかも読むだけなら
 ```
 
 - 1 つの項目に書けるのは、同じ種類の出来事だけ。種類ごとに分かることが違うため。`on` のある操作には `id` が要る。`open` だけは要らず、ファイルの付いた記録に対して動く。
+- **`*.export` `*.open` `*.read_much` は、すべてのコレクションのこと。** あとから足したものも入るので、持ち出しの記録に漏れが出ない: `"on": ["*.export", "*.open"]`。どのコレクションかは `happened.from` で分かり、出ていくもの 1 つにつき 1 度だけ動く。記録の項目の名前は使えず、`on` のある操作には `id` が要る。
 - **`export` と `open` は、外に出る前に動く。** 操作が断られれば、何も出ていかず、`obanto export` もファイルを残さない。だから操作の `require` で、書き出しを止めることもできる。理由は、`export_csv` では `reason`、`obanto export` と `obanto deploy` では `-m` で渡す。`actor` は持ち出す人。ファイルを開く間に人の返事は待てないので、操作に `ask` は付けられない。
 - 数えるのはリンクを作ったときではなく、中身を送るとき。`actor` はリンクを作った人になり、`happened.link` が真になる。実際に開いたのが誰かは分からない。2 度開けば 2 度動く。`customer.name` のような列のある CSV は、`customers` の書き出しでもある。
 - 訪問者が開けるファイルでは動かない。動画は何回にも分けて送られ、そのたびに動く。1 度だけ残すには、`create` に `"unless": "file == input.file and by == input.by and createdAt > now('-1h')"` と書き、コレクションに `"index": [["file", "by", "createdAt"]]` を付ける。

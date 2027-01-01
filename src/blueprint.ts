@@ -284,7 +284,7 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
     const collection = [when.on].flat()[0]!.split(".")[0]!;
     const kind = kindOfWhen(when);
     const make: Partial<Scope> = kind === null
-      ? { vars: { actor: someone, before: beforeVar(bp.collections[collection]!, null) }, ...row(collection) }
+      ? { vars: { actor: someone, before: earlierVar(bp, collection, null) }, ...row(collection) }
       // Only when all of them are about a record do its fields have a name here.
       : { vars: { happened: happenedVar(kind), ...(kind === "out" ? { actor: someone } : {}) }, ...([when.on].flat().every((e) => eventOf(e)!.record) ? row(collection) : {}) };
     if (when.if) asks(`when.${name}.if`, when.if, make);
@@ -354,6 +354,8 @@ export const ASK: Var = {
 export const beforeVar = (c: Collection, data: Data | null): Var => ({
   kind: "value", value: data ?? {}, fields: Object.fromEntries(Object.entries(c.fields).filter(([, f]) => !isComputed(f))),
 });
+/** The same for an entry of when, which can also name computed fields as they were (figures.ts). */
+export const earlierVar = (bp: Blueprint, collection: string, data: Data | null): Var => ({ kind: "value", value: data ?? {}, fields: bp.collections[collection]!.fields, of: collection });
 
 /** How long the content of a file stays after its last use ends. */
 const KEEP_FILES = "90d";

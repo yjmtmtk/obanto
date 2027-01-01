@@ -10,8 +10,8 @@ import type { Blueprint, Field } from "./types.ts";
 /** What a value is, as far as the blueprint tells before looking at any value. */
 type Sort =
   | { is: "number" | "yes or no" | "time" }
-  /** options are all it can say, form is how it is always written. digits is text that also counts as a number, such as the year. */
-  | { is: "text"; options?: string[]; form?: string; digits?: true }
+  /** options are all it can say, form is how it is always written. digits is text that also counts as a number, such as the year. most is how many characters it can have. */
+  | { is: "text"; options?: string[]; form?: string; digits?: true; most?: number }
   /** The id of a record in this collection, or of something else. */
   | { is: "id"; of?: string }
   /** Several values of one sort, or lines with fields of their own. */
@@ -21,7 +21,7 @@ interface Place { blueprint: Blueprint; collection: string | undefined; vars: Re
 /** Kept as text in the database. */
 const TEXTS = new Set(["text", "id", "time"]);
 const OF_TIME = new Set(["date", "time", "month", "year", "weekday", "add", "days"]);
-const OF_TEXT = new Set(["lower", "upper", "trim", "replace", "startsWith"]);
+const OF_TEXT = new Set(["lower", "upper", "trim", "replace", "startsWith", "last", "fold"]);
 const FORMS: Record<string, string> = { year: "2026", month: "2026-01", time: "09:30" };
 const known = new WeakMap<Blueprint, Map<string, Sort | null>>();
 
@@ -69,7 +69,8 @@ function sortOf(n: Node, place: Place, depth = 0): Sort | null {
   if (["weekday", "days", "len", "abs", "round", "floor"].includes(n.name)) return { is: "number" };
   if (["now", "today", "date", "add"].includes(n.name)) return { is: "time" };
   if (Object.hasOwn(FORMS, n.name)) return { is: "text", form: FORMS[n.name]!, ...(n.name === "year" ? { digits: true } : {}) };
-  if (["lower", "upper", "trim", "replace"].includes(n.name)) return { is: "text" };
+  if (n.name === "last" && n.args[1]?.t === "lit") return { is: "text", most: Number(n.args[1].v) };
+  if (["lower", "upper", "trim", "replace", "last", "fold"].includes(n.name)) return { is: "text" };
   if (!CHOICES.has(n.name)) return null;
   // One of several values is known only where all of them are alike. A time is said by the others.
   if (kindOf(n, blueprint, collection, vars, depth)?.startsWith("date")) return { is: "time" };
@@ -129,7 +130,7 @@ export function assertFits(node: Node, place: Place, how: { condition: boolean; 
         if (!how.closed || ordered || m.t === "lit" || typeof n.v !== "string") continue;
         if (n.v !== "" && y.is === "id" && y.of && !/^\w+_[0-9a-z]{21}$/.test(n.v)) broken(`${written(m)} is the id of a record of ${y.of}, never '${n.v}'`, m.t === "path" && m.path.at(-1) !== "id" ? `Follow it to a field, such as ${written(m)}.name.` : undefined);
         if (n.v === "" ? y.is === "id" || y.is === "time" || (y.is === "text" && (y.form || y.options)) : y.is === "text" && !mayBe(y, n.v))
-          broken(`${written(m)} is never '${n.v}'`, n.v === "" ? "For empty, use == null." : y.is === "text" && y.options ? `It can be: ${y.options.slice(0, 50).join(", ")}` : `It is written like '${(y as { form: string }).form}'.`);
+          broken(`${written(m)} is never '${n.v}'`, n.v === "" ? "For empty, use == null." : y.is === "text" && y.options ? `It can be: ${y.options.slice(0, 50).join(", ")}` : y.is === "text" && y.most !== undefined ? `It has at most ${y.most} characters.` : `It is written like '${(y as { form: string }).form}'.`);
         continue;
       }
       if (m.t === "lit" || (x.is === "text" && !x.options && !x.form) || (y.is === "text" && !y.options && !y.form)) continue;
@@ -142,7 +143,7 @@ export function assertFits(node: Node, place: Place, how: { condition: boolean; 
     }
   }
   const dated = (sort: Sort) => sort.is === "time" || (sort.is === "text" && !!sort.form && sort.form !== FORMS.time);
-  const mayBe = (sort: Sort & { is: "text" }, text: string) => (sort.options ? sort.options.includes(text) : !sort.form || sort.form.replace(/\d/g, "0") === text.replace(/\d/g, "0"));
+  const mayBe = (sort: Sort & { is: "text" }, text: string) => (sort.most !== undefined ? [...text].length <= sort.most : sort.options ? sort.options.includes(text) : !sort.form || sort.form.replace(/\d/g, "0") === text.replace(/\d/g, "0"));
   const exactly = (sort: Sort) => (sort.is === "id" && sort.of ? `a record of ${sort.of}` : sort.is === "text" && sort.form ? `written like '${sort.form}'` : sort.is === "text" && sort.options ? `one of ${sort.options.slice(0, 20).join(", ")}` : named(sort));
 
   function inList(list: Node, item: Node) {

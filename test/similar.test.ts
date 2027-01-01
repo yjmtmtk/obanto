@@ -205,3 +205,54 @@ test("records from before are read in little by little, and an earlier version i
   assert.equal(w.nextWake() === null || w.nextWake()! > Date.parse("2026-12-23T00:00:00Z"), true);
   db.close();
 });
+
+test("fold() in an expression reads a text as a search does, wherever it stands", () => {
+  const s = open({
+    name: "P", collections: {
+      people: { rules: [{ check: "fold(name) != fold('ダメ')", message: "No" }], fields: {
+        name: { type: "text" }, kind: { type: "select", options: ["Ａ", "b"] }, note: { type: "markdown" }, twin: { type: "ref", to: "people", match: "code == this.code and fold(name) == fold(this.name) and id != this.id" }, code: { type: "text" },
+        vip: { type: "boolean", default: "=fold(name) == fold('山田商店')" }, calls: { type: "rollup", from: "calls", via: "who", op: "count", where: "contains(fold(text), fold('ヤマダ'))" },
+      } },
+      calls: { fields: { who: { type: "ref", to: "people" }, text: { type: "text" } } },
+    },
+    actions: { look: { input: { name: { type: "text" } }, steps: [{ find: "people", as: "one", where: "fold(name) == trim(fold(input.name))" }], answer: { id: "=one.id" } } },
+    roles: { some: { can: { people: { read: { where: "fold(name) != fold('ひみつ')" }, create: { fields: ["name"] } }, calls: "read" } } },
+  } as Data);
+  const add = (data: Data, who: Actor = owner) => s.do(who, "create", { collection: "people", data }).record as Data;
+  const found = (where: string, collection = "people") => (s.do(owner, "find", { collection, where }).records as Data[]).map((r) => r.id);
+  const a = add({ name: "山田 商店", code: "1", kind: "Ａ", note: "# ﾒﾓ" });
+  assert.equal(a.vip, true, "before it is stored, too");
+  const b = add({ name: "山田商店", code: "1" });
+  assert.equal(b.twin, a.id);
+  assert.equal(add({ name: "Ken" }).vip, false);
+  assert.deepEqual(found("fold(name) == fold('山田　商店')").sort(), [a.id, b.id].sort());
+  assert.deepEqual(found("fold(kind) == 'a' and contains(fold(note), fold('めも'))"), [a.id]);
+  const call = s.do(owner, "create", { collection: "calls", data: { who: a.id, text: "やまだ です" } }).record.id;
+  assert.deepEqual(found("fold(who.name) == fold('山田商店')", "calls"), [call]);
+  assert.equal(s.do(owner, "get", { collection: "people", id: a.id }).record.calls, 1);
+  assert.equal(s.do(owner, "look", { name: " ＫＥＮ " }).answer.id, found("name == 'Ken'")[0]);
+  refuses("refused", () => add({ name: "だめ" }), /No/);
+  const some = as("some", "s");
+  assert.equal(add({ name: "ヒミツ" }, some).name, undefined, "what somebody may not see they do not see as they make it");
+  assert.equal(s.do(some, "find", { collection: "people" }).records.length, 3);
+  for (const where of ["fold(name & 'x') == 'a'", "fold(calls) == 'a'", "fold(id) == 'a'", "fold(twin) == 'a'"]) refuses("invalid", () => found(where), /fold\(\)/);
+
+  // The same as search makes of it, for whatever text.
+  for (const text of ["ﾔﾏﾀﾞ", "渡邊", "Ｃafé", "x' y", "１２", "", "𠮷野家", "か\u3099"]) {
+    const { id } = add({ name: text });
+    const told = (where: string, input: Data = {}) => found(`id == '${id as string}' and ${where}`).length + Object.keys(input).length;
+    if (text && !text.includes("'")) assert.equal(told(`fold(name) == fold('${text}') and fold(name) == '${fold(text)}'`), 1, text);
+  }
+});
+
+test("last() gives the end of a text, whole characters", () => {
+  const s = open({ name: "P", collections: { cards: { fields: { card: { type: "text" }, n: { type: "number" }, end: { type: "formula", expr: "'…' & last(card, 4)" }, of: { type: "formula", expr: "last(n, 2)" } } } }, roles: { clerk: { can: { cards: { read: { fields: ["end"] } } } } } } as Data);
+  const end = (data: Data) => { const r = s.do(owner, "create", { collection: "cards", data }).record as Data; return [r.end, r.of]; };
+  assert.deepEqual(end({ card: "4242-4242-4242-9876", n: 1234 }), ["…9876", "34"]);
+  assert.deepEqual(end({ card: "a𠮷野家屋" }), ["…𠮷野家屋", null]);
+  assert.deepEqual(end({ card: "ab", n: 5 }), ["…ab", "5"]);
+  assert.deepEqual(end({}), ["…", null]);
+  const seen = s.do(as("clerk", "c"), "find", { collection: "cards" }).records as Data[];
+  assert.ok(seen.some((r) => r.end === "…9876") && seen.every((r) => r.card === undefined));
+  for (const where of ["last(card) == 'a'", "last(card, 0) == 'a'", "last(card, n) == 'a'", "last(card, 1.5) == 'a'"]) refuses("invalid", () => s.do(owner, "find", { collection: "cards", where }), /last\(/);
+});

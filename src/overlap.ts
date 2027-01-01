@@ -1,6 +1,7 @@
 import { refuse } from "./errors.ts";
 import { closedUntil, column, compile, condition, pathsOf, type Scope, table, type Var } from "./expr.ts";
 import { alike } from "./json.ts";
+import { plainOf } from "./search.ts";
 import { busiest, type Gap, gaps, type Span, timeOf } from "./spans.ts";
 import { Params, sqlScalar, type SqlRow, type SqlValue } from "./sql.ts";
 import { DAY, localTime, normalizeDateTime } from "./time.ts";
@@ -152,9 +153,9 @@ export class Overlaps {
   private mostOf(collection: string, rule: NoOverlap, now: Date, sets: Data[]): (number | null)[] {
     if (typeof rule.max !== "string") return sets.map(() => (rule.max as number | undefined) ?? 1);
     const params = new Params();
-    const rows = params.each(sets);
+    const rows = params.each(sets.map((data) => ({ data, plain: plainOf(this.on.blueprint.collections[collection], data) })));
     const value = compile(rule.max, { ...this.on.over(collection, now)(params), bare: "r" });
-    return this.on.query(`SELECT ${value} AS most FROM (SELECT key, NULL AS id, value AS data FROM ${rows}) r ORDER BY r.key`, params).map((r) => (r.most === null ? null : Number(r.most)));
+    return this.on.query(`SELECT ${value} AS most FROM (SELECT key, NULL AS id, value->'$.data' AS data, value->>'$.plain' AS plain FROM ${rows}) r ORDER BY r.key`, params).map((r) => (r.most === null ? null : Number(r.most)));
   }
 
   /** Up to max at the same time, each taking amount. What counts is the busiest moment, not how many records touch this one. */

@@ -125,6 +125,8 @@ export interface Vault {
   visible(actor: Actor, collection: string, id: string): Data | null;
   quotes(actor: Actor, place: string): boolean;
   repoint(tx: Tx, collection: string, field: string, moves: { id: string; to: string | null }[]): void;
+  /** Hears of closed records that open, before they do. */
+  loosen(tx: Tx, collection: string, ids: string[]): void;
 }
 
 /** How many ids go into one statement. */
@@ -355,6 +357,7 @@ export class Locks {
       if (tx) {
         db.all(`INSERT OR IGNORE INTO opened(tx, collection, record, data, kept) SELECT ?, '${collection}', id, data, kept FROM ${table(collection)} WHERE id IN (SELECT value FROM json_each(?))`, tx.id, all);
         const written = gone.flatMap((id) => { const before = tx.entries.get(`${collection}/${id}`)?.before; return before ? [{ id, data: JSON.stringify(before) }] : []; });
+        this.home.loosen(tx, collection, gone);
         if (written.length) db.all(`UPDATE opened SET data = j.value->>'data' FROM json_each(?) j WHERE tx = ? AND collection = '${collection}' AND record = j.value->>'id'`, JSON.stringify(written), tx.id);
       }
       db.all(`UPDATE ${table(collection)} SET kept = NULL WHERE id IN (SELECT value FROM json_each(?))`, all);

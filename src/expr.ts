@@ -1,6 +1,7 @@
 import { rolesOf } from "./actors.ts";
 import { fail } from "./errors.ts";
 import { assertFits, isList, meant } from "./fits.ts";
+import { fold } from "./fold.ts";
 import { height } from "./height.ts";
 import { Params } from "./sql.ts";
 import { duration, localDate, neverChanges, offsetMinutes, isDate, normalizeDateTime } from "./time.ts";
@@ -143,6 +144,10 @@ export function computeAll(sources: (string | Node)[], s: Scope): { values: stri
   return { values: tops, needs: needsOf([...tops, ...layers.flat()]), from: (rows) => layers.reduce((under, layer) => `(SELECT r.*, ${layer.join(", ")} FROM ${under} r LIMIT -1)`, rows) };
 }
 
+/** So many characters last() gives at most. */
+const LAST_MAX = 100;
+const FOLDS = "It reads what is kept beside a stored text, so it goes on the field itself, as in fold(name) == fold(input.name) or contains(fold(customer.name), fold(input.q)).";
+
 const broken = (source: string, why: string, hint?: string) =>
   fail("invalid", `Cannot read the expression "${source}": ${why}`, hint);
 
@@ -276,7 +281,7 @@ export function parse(source: string): Node {
 /** The names an expression can see. row is the record at hand, vars are values with a prefix such as actor. or input. */
 export type Var =
   | { kind: "row"; collection: string; id: string | null; /** Where it is a row of the query instead: what it is called there. */ alias?: string }
-  | { kind: "value"; value: Data; fields?: Record<string, Field> }
+  | { kind: "value"; value: Data; fields?: Record<string, Field>; /** Of which collection these fields are, where computed ones are among them. */ of?: string }
   /** What another service sent. Nobody here knows its fields, so what is not there is empty. */
   | { kind: "sent"; at: string };
 
@@ -312,6 +317,8 @@ export interface Scope {
   reads?: (collection: string, field: string, how: "own" | "other" | "used", asked: boolean) => void;
   /** Hears of every field with the way there, so that whoever keeps an outcome knows what to look at again when a record changes. */
   trail?: Trail;
+  /** Hears of each computed field of the record itself that it compares with how it was: before.total. */
+  earlier?: (field: string) => void;
   /** Hears when it looks at the clock. */
   clock?: () => void;
   /** Works everything out as it is now, also what a closed record keeps. */
@@ -446,7 +453,7 @@ export const column = (bp: Blueprint, collection: string, alias: string, field: 
     : columnsOf(bp, collection).has(field) ? `${alias && `${alias}.`}"f:${dbName(bp, collection, field)}"`
     : inData(alias, field);
 /** The columns of fields that pieces of SQL read from r. */
-const columnsIn = (sqls: string[]) => [...new Set(sqls.flatMap((sql) => [...sql.matchAll(/\br\.("f:[\w~]+"|kept\b)/g)].map((m) => m[1]!)))];
+const columnsIn = (sqls: string[]) => [...new Set(sqls.flatMap((sql) => [...sql.matchAll(/\br\.("f:[\w~]+"|(?:kept|plain)\b)/g)].map((m) => m[1]!)))];
 /** What rows called r need so that these pieces can be computed from them. */
 export const needsOf = (sqls: string[]) => [...SYSTEM_COLUMNS, ...columnsIn(sqls)].map((c) => `r.${c}`).join(", ");
 
@@ -628,13 +635,23 @@ export function compile(given: string | Node, s: Scope, within = false, chooses 
     s.guard?.(collection, name);
     s.reads?.(collection, name, rest.length ? "used" : /^t\d/.test(alias) ? "other" : "own", asked);
     s.trail?.hear(wayTo(s.trail, alias), collection, name);
-    const stored = field && isComputed(field) ? computed(collection, alias, name, field, within) : alias === s.bare && !isSystemField(name) ? inData(alias, name) : column(s.blueprint, collection, alias, name);
+    const stored = folding && !rest.length ? folded(collection, alias, name, field) : field && isComputed(field) ? computed(collection, alias, name, field, within) : alias === s.bare && !isSystemField(name) ? inData(alias, name) : column(s.blueprint, collection, alias, name);
     const when = s.shows?.(collection, alias, name);
     const value = when ? `(CASE WHEN ${when} THEN ${stored} END)` : stored;
     if (!rest.length) return value;
     if (field?.type !== "ref" || field.multiple)
       return broken(source, `${name} does not refer to one record, so ${rest.join(".")} cannot be followed`);
     return follow(field.to, value, rest, within, () => step(s.trail, alias, { from: collection, ref: name }, `t${depth}`));
+  }
+
+  /** fold() is asked for what it is given, and not for what that is found through. */
+  let folding = false;
+  /** What is kept beside a record of a text in it, see search.ts. Only where lower() does not say the same. */
+  function folded(collection: string, alias: string, name: string, field: Field | undefined): string {
+    if (!field || !["text", "markdown", "select"].includes(field.type) || ("multiple" in field && field.multiple)) return broken(source, `fold() cannot be asked of ${name}`, FOLDS);
+    // What is kept can be made anew without the record being written.
+    s.strays?.();
+    return `coalesce(json_extract(${alias}.plain,'$.${name}'),lower(${alias === s.bare ? inData(alias, name) : column(s.blueprint, collection, alias, name)}))`;
   }
 
   function follow(collection: string, id: string, rest: string[], within: boolean, along?: () => void): string {
@@ -660,9 +677,13 @@ export function compile(given: string | Node, s: Scope, within = false, chooses 
       const field = variable.fields?.[name];
       if (variable.fields && !field)
         return unknown(`${head} has no ${name}`, Object.keys(variable.fields).map((n) => `${head}.${n}`));
-      if (head === "before" && s.row) s.reads?.(s.row.collection, name, deeper.length ? "used" : "own", asked);
+      if (head === "before" && s.row) {
+        // How it was is made of the same as how it is.
+        if (field && isComputed(field)) s.earlier?.(name), (s.reads || s.trail || s.zoned || s.clock) && apart(() => fromRow(s.row!.collection, s.row!.alias, [name], within));
+        else s.reads?.(s.row.collection, name, deeper.length ? "used" : "own", asked);
+      }
       const value = Object.hasOwn(variable.value, name) ? variable.value[name] : null;
-      if (!deeper.length) return s.params.add(value);
+      if (!deeper.length) return s.params.add(folding && value != null ? fold(String(value)) : value);
       if (field?.type === "ref" && !field.multiple) return follow(field.to, s.params.add(value), deeper, within);
       return broken(source, `${deeper.join(".")} cannot be followed from ${head}.${name}`);
     }
@@ -671,7 +692,7 @@ export function compile(given: string | Node, s: Scope, within = false, chooses 
       const read = () => fromRow(collection, alias, path, within);
       if (!frame) return read();
       // A formula reads with the blueprint's rights and the caller with their own, so the two are looked up apart.
-      const key = `${s.reads && asked ? "condition " : ""}${s.inside ? "" : "asked "}${within ? "within " : ""}${path.join(".")}`;
+      const key = `${s.reads && asked ? "condition " : ""}${s.inside ? "" : "asked "}${within ? "within " : ""}${folding ? "folded " : ""}${path.join(".")}`;
       const known = frame.known.get(key);
       if (known) return known;
       const sql = read();
@@ -889,6 +910,24 @@ export function compile(given: string | Node, s: Scope, within = false, chooses 
       case "abs":
         arity(1);
         return `${name}(${arg(0)})`;
+      case "last": {
+        arity(2);
+        const n = args[1]!;
+        if (n.t !== "lit" || typeof n.v !== "number" || !Number.isInteger(n.v) || n.v < 1 || n.v > LAST_MAX) broken(source, `last(text, 4) takes a whole number from 1 to ${LAST_MAX}, written out`);
+        return `substr(${written(args[0]!, arg(0))},-${(n as { v: number }).v})`;
+      }
+      case "fold": {
+        arity(1);
+        const [n] = args as [Node];
+        if (n.t === "lit" && typeof n.v === "string") return s.params.add(fold(n.v));
+        if (n.t !== "path" || (Object.hasOwn(s.vars, n.path[0]!) ? s.vars[n.path[0]!]!.kind === "sent" : !s.row)) return broken(source, "fold() takes a field with text, or a value such as input.name", FOLDS);
+        folding = true;
+        try {
+          return resolve(n.path);
+        } finally {
+          folding = false;
+        }
+      }
       case "round":
         arity(1, 2);
         // 7.755 is stored as a little less. Taken by its first 15 digits and nudged by the smallest step, a half goes up as it does on paper.
@@ -1215,7 +1254,7 @@ export function kindOf(n: Node, bp: Blueprint, collection: string | undefined, v
 export function fieldAt(names: string[], bp: Blueprint, collection: string | undefined, vars: Record<string, Var>): { field: Field | undefined; at: string | undefined; name: string } {
   const path = [...names];
   const variable = Object.hasOwn(vars, path[0]!) && path.length > 1 ? vars[path.shift()!] : undefined;
-  let at = variable ? (variable.kind === "row" ? variable.collection : undefined) : collection;
+  let at = variable ? (variable.kind === "row" ? variable.collection : variable.kind === "value" ? variable.of : undefined) : collection;
   let fields = variable?.kind === "value" ? variable.fields : bp.collections[at ?? ""]?.fields;
   for (const [i, name] of path.entries()) {
     const field = fields && Object.hasOwn(fields, name) ? fields[name] : undefined;
@@ -1350,6 +1389,8 @@ export const FUNCTIONS = [
   "max(a, b)",
   "empty(x) whether it is empty",
   "len(x) number of characters, or of entries of a list",
+  "fold(x) a text as a search reads it: kinds of kana, full and half width, old forms of kanji, accents and capitals make no difference. Of a field with text, or a value such as input.name",
+  "last(x, 4) the last characters of a text",
   "lower(x)",
   "upper(x)",
   "trim(x)",

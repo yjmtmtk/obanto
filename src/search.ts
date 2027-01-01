@@ -51,6 +51,8 @@ export function spell(c: Collection | undefined, data: Data): { plain: string | 
   }
   return { plain: Object.keys(plain).length ? JSON.stringify(plain) : null, text: texts.join("\n") };
 }
+/** What the column plain would hold of a record that is not in the table as it is asked about. */
+export const plainOf = (c: Collection | undefined, data: Data): string | null => (spelled(c) ? spell(c, data).plain : null);
 /** The key of a field, as the index over it has it. */
 export const keyIn = (alias: string, name: string) => `json_extract(${alias && `${alias}.`}plain,'$."=${name}"')`;
 

@@ -416,6 +416,36 @@ test("taking down what goes out costs a few questions, and nothing where nobody 
   assert.ok(first <= 25 && again <= 12 && exported <= 25, `${first}, ${again}, ${exported}`);
 });
 
+test("an entry that compares a total with before costs a few questions for a change, however many records move it, and nothing where none does", async () => {
+  const s = workspace();
+  const blueprint = (when: Data): Data => ({
+    name: "Shop",
+    collections: {
+      makers: { fields: { rate: { type: "number" }, worth: { type: "rollup", from: "products", via: "maker", op: "sum", field: "worth" } } },
+      products: { fields: { maker: { type: "ref", to: "makers" }, price: { type: "number" }, stock: { type: "rollup", from: "moves", via: "product", op: "sum", field: "qty" }, worth: { type: "formula", expr: "stock * price * maker.rate" } } },
+      moves: { fields: { product: { type: "ref", to: "products" }, qty: { type: "number" }, note: { type: "text" } } },
+      log: { fields: { n: { type: "number" } } },
+    },
+    actions: { jot: { input: { n: { type: "number" } }, steps: [{ create: "log", set: { n: "=input.n" } }] }, take: { input: { maker: { type: "ref", to: "makers" } }, steps: [{ update: "moves", where: "product.maker == input.maker", set: { qty: 2 } }] } },
+    when,
+  });
+  s.do(owner, "apply", { blueprint: blueprint({}) });
+  const makers = s.do(owner, "create", { collection: "makers", records: Array.from({ length: 20 }, () => ({ rate: 1 })) }).ids as string[];
+  const products = s.do(owner, "create", { collection: "products", records: Array.from({ length: 200 }, (_, i) => ({ maker: makers[i % 20], price: 2 })) }).ids as string[];
+  const moves = s.do(owner, "create", { collection: "moves", records: Array.from({ length: 500 }, (_, i) => ({ product: products[i % 200], qty: 1 })) }).ids as string[];
+  let n = 1;
+  const move = () => s.do(owner, "update", { collection: "moves", id: moves[0], data: { qty: ++n } });
+  const note = () => s.do(owner, "update", { collection: "moves", id: moves[0], data: { note: String(++n) } });
+  const rate = () => s.do(owner, "update", { collection: "makers", id: makers[1], data: { rate: ++n } });
+  const many = () => s.do(owner, "update", { collection: "moves", records: moves.map((id) => ({ id, data: { qty: n } })) });
+  const plain = [await s.watch("a move", move), await s.watch("a note", note), await s.watch("a rate", rate), await s.watch("500 moves", many)];
+  s.do(owner, "apply", { blueprint: blueprint({ rich: { on: "makers.update", if: "worth > before.worth and worth > 1000000000", run: "jot", input: { n: "=before.worth" } }, low: { on: "products.update", if: "stock < before.stock", run: "jot", input: { n: "=stock" } } }) });
+  const now = [await s.watch("a move", move), await s.watch("a note", note), await s.watch("a rate", rate), await s.watch("500 moves", many)];
+  const more = now.map((count, i) => count - plain[i]!);
+  // Of 500 that move 200 products, each product is asked once how it was. Which maker a move counts for is looked up for each.
+  assert.ok(more[0]! <= 10 && more[1] === 0 && more[2]! <= 7 && more[3]! <= 1000, `${now.join()} instead of ${plain.join()}`);
+});
+
 test("writing down who reads costs a few questions, none when it was read before, and nothing where nobody wants it", async () => {
   const s = workspace();
   const reads = (value: unknown) => s.do(owner, "apply", { patch: { collections: { customers: { reads: value } } } });

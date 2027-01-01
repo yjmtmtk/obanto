@@ -193,6 +193,43 @@ test("an AI needs a person to stop or loosen it, not to begin", () => {
   assert.ok(!asks({ collections: { taken: { label: "Taken out" } } }));
 });
 
+test("one entry for every collection hears each thing that goes out once, also of collections that come later", async () => {
+  const log_all = { input: Object.fromEntries(["what", "by", "file", "record", "columns"].map((n) => [n, { type: "text" }])), steps: [{ create: "went", set: Object.fromEntries(["what", "by", "file", "record", "columns"].map((n) => [n, `=input.${n}`])) }] };
+  const all = { on: ["*.export", "*.open"], run: "log_all", input: { what: "=happened.from", by: "=actor.id", file: "=happened.name", record: "=happened.record", columns: "=happened.columns" } };
+  const base = shop();
+  const s = start({
+    collections: { ...(base.collections as Data), went: { lock: { when: "what != null" }, fields: Object.fromEntries(["what", "by", "file", "record", "columns"].map((n) => [n, { type: "text" }])) } },
+    actions: { ...(base.actions as Data), log_all }, when: { all },
+  });
+  const went = () => (s.do(owner, "find", { collection: "went", sort: "createdAt" }).records as Data[]).map((r) => [r.what, r.file ?? r.columns, r.record ?? null]);
+  const file = await s.file();
+  const { id } = s.do(banto, "create", { collection: "customers", data: { name: "Sato", tel: "1", contract: file } }).record;
+  s.do(banto, "create", { collection: "orders", data: { customer: id, total: 5 } });
+  await s.http("GET", s.do(s.staff, "export_csv", { collection: "orders", columns: { Tel: "customer.tel" } }).path);
+  assert.deepEqual(went(), [["orders", "customer.tel", null]], "it takes from two collections and is one export");
+  s.do(owner, "apply", { patch: { collections: { later: { fields: { name: { type: "text" }, paper: { type: "file" } } } } } });
+  const other = s.do(owner, "create", { collection: "later", data: { name: "x", paper: file } }).record.id;
+  await s.http("GET", (s.do(owner, "export_csv", { collection: "later", columns: { Name: "name" } })).path);
+  assert.deepEqual(went()[1], ["later", "name", null]);
+  await s.http("GET", `/files/${file}`, s.mine);
+  assert.equal(went().length, 3, "one file, though two records have it");
+  // With an if, the one it means is found.
+  s.do(owner, "apply", { patch: { when: { all: { if: "happened.from == 'later'" } } } });
+  await s.http("GET", `/files/${file}`, s.mine);
+  assert.deepEqual(went()[3], ["later", "c.txt", other]);
+
+  // It cannot be taken away or made smaller unasked, and has no record of its own.
+  inUse(s.workspace);
+  const asks = (patch: Data) => s.do(banto, "plan", { patch }).needsApproval as unknown;
+  assert.ok(asks({ when: { all: null } }) && asks({ when: { all: { on: "*.open" } } }));
+  const no = (patch: Data, message: RegExp) => assert.match(JSON.stringify(refuses("invalid", () => s.do(owner, "plan", { patch })).toJSON()), message);
+  no({ when: { all: { on: ["*.export", "customers.export"] } } }, /one collection/);
+  no({ when: { all: { on: "*.create" } } }, /no event/);
+  no({ when: { all: { on: "*.read_much", input: {} } } }, /never happens: a collection needs reads/);
+  no({ when: { all: { on: "*.open", if: "name == 'x'" } } }, /name/);
+  no({ when: { all: { on: "*.open", run: "log_open", input: {} } } }, /id.*is required/);
+});
+
 test("a blueprint with a mistake in it says so", () => {
   const s = start();
   const no = (patch: Data, message: RegExp) => assert.match(JSON.stringify(refuses("invalid", () => s.do(owner, "plan", { patch })).toJSON()), message);
