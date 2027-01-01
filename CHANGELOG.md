@@ -4,6 +4,12 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.60.1
+
+2027-01-01
+
+- No needless confirmation since 0.60.0: when the owner or an approver types something that asks, and `when` writes to the same record as well, such as a date or a price, they are not asked about what they typed themself.
+
 ## 0.60.0
 
 2027-01-01
