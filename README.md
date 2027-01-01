@@ -104,10 +104,11 @@ Run it in the folder of a workspace. It signs you in to Cloudflare, makes the Wo
 
 - `--name` chooses the name of the Worker. A Worker that already has this name is never replaced.
 - `--domain desk.example.com` gives it an address of your own, on a domain that is in the same Cloudflare account. Later versions keep it, and the address on workers.dev goes on answering until you add `--only-domain`. Devices are registered per address, so choose it before people register.
+- `--near apac-ne` chooses where Cloudflare keeps the data. Unless set, Obanto goes by the time zone of the workspace, or else of your computer, and says what it chose. Cloudflare decides this once and never moves the data, so choose before the first deploy. The places are in [its list](https://developers.cloudflare.com/durable-objects/reference/data-location/#supported-locations). It is a wish for speed, not a promise that the data stays within a country.
 - `--temporary` tries it without an account. The workspace goes away after an hour unless you keep it.
 - Files live in R2, which needs a payment method in the Cloudflare dashboard, or in [another store](docs/files.md#where-files-are).
 - What to do [when a device is lost](docs/pages.md#when-a-device-is-lost), and how to register a second one before that.
-- To deploy from GitHub instead, connect your copy of this repository in the settings of the Worker (Settings → Build). Every change on `main` is then deployed. The first time, set a secret `OBANTO_SETUP` of 16 or more characters, and open the workspace with `OBANTO_URL=https://your-workspace.example OBANTO_KEY=the-secret obanto open`.
+- To deploy from GitHub instead, connect your copy of this repository in the settings of the Worker (Settings → Build). Every change on `main` is then deployed. The first time, set a secret `OBANTO_SETUP` of 16 or more characters, add `"vars": { "OBANTO_NEAR": "apac-ne" }` with your place to wrangler.jsonc, and open the workspace with `OBANTO_URL=https://your-workspace.example OBANTO_KEY=the-secret obanto open`.
 
 `obanto export workspace.json --owner` and `import` move a workspace anywhere else, files included.
 

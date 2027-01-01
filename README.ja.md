@@ -104,10 +104,11 @@ obanto deploy
 
 - `--name` で Worker の名前を選べます。同じ名前の Worker がすでにあれば、上書きせずに止まります。
 - `--domain desk.example.com` で、自分のドメインの住所を付けられます。ドメインは、同じ Cloudflare のアカウントに入っているものです。あとの版にもそのまま続き、workers.dev の住所も、`--only-domain` を付けて止めるまでは使えます。端末の登録は住所ごとなので、みんなが登録する前に決めるのがおすすめです。
+- `--near apac-ne` で、Cloudflare のどこにデータを置くかを選べます。付けなければ、ワークスペースの時間帯、それがなければお使いのパソコンの時間帯から Obanto が選び、どこにしたかを知らせます。場所は最初に一度だけ決まり、あとから動かせないので、初めて公開する前に選びます。選べる場所は [Cloudflare の一覧](https://developers.cloudflare.com/durable-objects/reference/data-location/#supported-locations)にあります。速くするための希望で、データがその国から出ないという約束ではありません。
 - `--temporary` を付けると、アカウントなしで試せます。残す手続きをしなければ、1 時間で消えます。
 - ファイルの置き場所は R2 です（Cloudflare の管理画面で支払い方法の登録が要ります）。[ほかのストレージ](docs/ja/files.md)も使えます。
 - [端末をなくしたとき](docs/ja/pages.md#端末をなくしたとき)に、どうするかと、先に 2 台目を登録しておく方法があります。
-- GitHub から公開したいときは、Worker の設定（Settings → Build）に、このレポジトリの写しをつなぎます。`main` が変わるたびに公開されます。初回だけ、16 文字以上の秘密 `OBANTO_SETUP` を設定し、`OBANTO_URL=https://あなたのワークスペース OBANTO_KEY=その秘密 obanto open` でワークスペースを開きます。
+- GitHub から公開したいときは、Worker の設定（Settings → Build）に、このレポジトリの写しをつなぎます。`main` が変わるたびに公開されます。初回だけ、16 文字以上の秘密 `OBANTO_SETUP` を設定し、wrangler.jsonc に `"vars": { "OBANTO_NEAR": "apac-ne" }` のように場所を足して、`OBANTO_URL=https://あなたのワークスペース OBANTO_KEY=その秘密 obanto open` でワークスペースを開きます。
 
 `obanto export workspace.json --owner` と `import` で、ほかの場所にも、ファイルごと引っ越せます。
 

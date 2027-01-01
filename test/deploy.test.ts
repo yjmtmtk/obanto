@@ -9,6 +9,7 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { bundled } from "./worker.ts";
 import { cli, owner, preset } from "./helpers.ts";
 import { openLocal } from "../src/node.ts";
+import { nearOf } from "../src/near.ts";
 import { call } from "../src/ops.ts";
 
 
@@ -91,7 +92,12 @@ process.exit(answer.code);`);
     const deployed = calls.filter((c) => c[0] === "deploy").length, configured = () => JSON.parse(readFileSync(join(workspace, ".obanto", "cloudflare", "wrangler.json"), "utf8"));
     assert.match((await obanto("deploy", "--domain", "localhost.")).text, /domain takes a name/);
     assert.match((await obanto("deploy", "--domain", "desk.example.com", "--temporary")).text, /needs an account/);
+    // Once it is there, its data stays where it was asked for.
+    assert.match(first.text, /kept in northeast Asia/);
+    assert.match((await obanto("deploy", "--near", "tokyo")).text, /near takes one of wnam, .*apac-ne/);
+    assert.match((await obanto("deploy", "--near", "weur")).text, /never moves/);
     assert.equal(calls.filter((c) => c[0] === "deploy").length, deployed);
+    assert.deepEqual([configured().vars, configured().durable_objects.code_update_strategy], [{ OBANTO_NEAR: "apac-ne" }, { mode: "immediate" }]);
     assert.match((await obanto("deploy", "--only-domain")).text, /needs an address of your own/);
     // The address of their own answers only on the real Cloudflare. What matters here is that it is asked for, kept, and asked for again with every later version.
     await obanto("deploy", "--domain", "desk.obanto.invalid");
@@ -109,4 +115,15 @@ process.exit(answer.code);`);
     await (mf as Miniflare | null)?.dispose();
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test("the time zone tells where the data is best kept", () => {
+  const places = {
+    "apac-ne": ["Asia/Tokyo", "Japan", "Asia/Seoul"], apac: ["Asia/Singapore", "Asia/Taipei", "Asia/Kolkata"], me: ["Asia/Dubai", "Asia/Jerusalem"],
+    enam: ["America/New_York", "US/Eastern", "America/Chicago", "America/Sao_Paulo"], wnam: ["America/Los_Angeles", "America/Denver", "Pacific/Honolulu"],
+    weur: ["Europe/Paris", "Europe/London", "Atlantic/Reykjavik"], eeur: ["Europe/Kyiv", "Europe/Helsinki"], oc: ["Australia/Sydney", "Pacific/Auckland"], afr: ["Africa/Nairobi"],
+  };
+  for (const [place, zones] of Object.entries(places)) for (const zone of zones) assert.equal(nearOf(zone), place, zone);
+  assert.equal(nearOf("UTC"), null);
+  for (const zone of Intl.supportedValuesOf("timeZone")) assert.ok(/^(UTC|Antarctica)/.test(zone) || nearOf(zone), zone);
 });

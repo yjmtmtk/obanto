@@ -4,7 +4,7 @@
   "main": "src/cloudflare.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
-  "durable_objects": { "bindings": [{ "name": "WORKSPACE", "class_name": "ObantoWorkspace" }] },
+  "durable_objects": { "bindings": [{ "name": "WORKSPACE", "class_name": "ObantoWorkspace" }], "code_update_strategy": { "mode": "immediate" } },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ObantoWorkspace"] }],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "obanto-files" }]
 }

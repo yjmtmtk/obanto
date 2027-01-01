@@ -4,7 +4,7 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
-## 0.55.0
+## 0.56.0
 
 2027-01-01
 
@@ -14,6 +14,13 @@
 - Invitations, and links that register a device, work for 7 days instead of 3.
 - **You set both times.** Say "invitations should work for one day only" or "cut off AIs that nobody has used for 30 days", or "never". In the blueprint these are `invitations` and `connections`. Only making them longer asks you.
 - `obanto init` takes the time zone of your computer. Until now a new workspace was on UTC until somebody changed it. A blueprint sent without `timezone` keeps the one there is.
+
+## 0.55.0
+
+2027-01-01
+
+- **A new workspace on Cloudflare is kept near the people who use it.** Before, it was kept near whoever first opened it, and an AI that does this may run on another continent, which makes every step slower. `obanto deploy` now goes by the time zone of the workspace and says what it chose; `--near` chooses another place. Workspaces that are there already stay where they are, since Cloudflare never moves them. See [On Cloudflare](README.md#on-cloudflare).
+- After an upgrade, a workspace in use changes to the new version at once. Cloudflare may otherwise let it run the one before for up to five minutes, and the upgrade would look as if it had failed.
 
 ## 0.54.0
 

@@ -27,7 +27,7 @@ Start
   obanto init [folder] [--preset booking|stock|approval|news] [--lang ja]   make a workspace
   obanto serve [--port 8787]                                                run it
   obanto mcp                                                                run it as tools for an AI (stdio)
-  obanto deploy [--name my-workspace] [--domain desk.example.com] [--temporary]   put it on Cloudflare
+  obanto deploy [--name my-workspace] [--domain desk.example.com] [--near apac-ne] [--temporary]   put it on Cloudflare
   obanto upgrade [--look] [--to 0.2.1]                                      bring Obanto and this workspace to the newest version
   obanto rewind --to "2027-01-31 09:30"                                     take the whole workspace on Cloudflare back, up to 30 days (--back undoes it)
 
@@ -182,11 +182,11 @@ async function putOnline({ folder, flags }: Call) {
   if (process.env.OBANTO_URL || !hasLocal(folder)) fail("invalid", "deploy starts from the workspace in a folder", "Go to that folder and leave out OBANTO_URL.");
   const workspace = connect(folder, true, undefined, true);
   try {
-    const { revision } = (await api(workspace.request, "blueprint", {})) as { revision: number };
+    const { revision, blueprint } = (await api(workspace.request, "blueprint", {})) as { revision: number; blueprint: { timezone?: string } };
     const temporary = flags.temporary === true;
     let lost: string[] = [];
     const out = await deploy(folder, {
-      ...given({ name: said(flags, "name"), domain: said(flags, "domain"), only: flags["only-domain"] === true || undefined }), temporary, full: revision > 0,
+      ...given({ name: said(flags, "name"), domain: said(flags, "domain"), only: flags["only-domain"] === true || undefined, near: said(flags, "near") }), zone: blueprint.timezone ?? "UTC", temporary, full: revision > 0,
       move: async (url, key, files) => {
         const path = join(folder, ".obanto", "moving.json");
         try {
