@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { beyond } from "../src/rights.ts";
-import { owner, refuses } from "./helpers.ts";
+import { voice } from "../src/messages.ts";
+import { view } from "../src/view.ts";
+import { banto, owner, refuses } from "./helpers.ts";
 import { B, company, sure } from "./persons.ts";
 
 /**
@@ -56,6 +58,27 @@ test("many at once are said with one answer", () => {
   assert.equal(w.do(owner, "update", ends("2026-12-31")).updated, 3, "what they have already is nothing new");
   const input = { collection: "staff", records: all.map((id) => ({ id, data: { rank: "books" } })) };
   assert.equal(sure(w, owner, "update", input).updated, 3); assert.equal(w.do(owner, "changes", { state: "waiting" }).changes.length, 0);
+});
+
+test("a condition that becomes wider names whom it fits by what is written already", () => {
+  const c = company(wishes()), { w, aoi } = c; const t = c.id(c.mk(owner, "staff", { name: "Mio", dept: c.d1, rank: "temp" })), mio = c.enter(t);
+  w.do(aoi(), "update", { collection: "staff", id: t, data: { wish: "books" } });
+  const wider = { patch: { roles: { books: { where: "(rank == 'books' or wish == 'books') and not left" }, temp: { where: "rank == 'temp' and wish == null" } } } };
+  assert.deepEqual(w.do(owner, "plan", wider).gives, { [t]: ["books"] });
+  refuses("refused", () => w.do(owner, "apply", wider)); assert.equal(mio().role, "temp");
+  const asked = w.do(banto, "apply", wider).change; const page = view(w.workspace.requests.slip(asked, c.P.member("owner")), voice("ja"));
+  assert.ok(page.sections.some((s: any) => s.rows.some((r: any) => r.after === "「Mio」")), "the page says who");
+  const done = sure(w, owner, "apply", wider); assert.equal(mio().role, "books");
+  assert.ok(w.do(owner, "undo", { change: done.change, gives: { [t]: ["temp"] } })); assert.equal(mio().role, "temp");
+  assert.ok(w.do(owner, "apply", { rename: { "staff.left": "gone" }, patch: { roles: { books: { where: "rank == 'books' and not gone" }, head: { where: B.roles.head.where.replace("left", "gone") }, temp: { where: B.roles.temp.where.replace("left", "gone") } }, collections: { depts: { fields: { temps: { where: "rank == 'temp' and not gone" } } } } } }).revision, "another name gives nobody anything");
+});
+test("an action may not take what every operation takes, and one from before keeps it", () => {
+  const bp = wishes(); bp.actions.hand = { on: "staff", input: { gives: { type: "text" } }, steps: [{ set: { wish: "=input.gives" } }] };
+  assert.throws(() => company(bp));
+  const c = company(wishes()), { w } = c; const body = JSON.parse(w.db.all("SELECT body FROM blueprints ORDER BY rev DESC LIMIT 1")[0].body); body.actions.hand = bp.actions.hand;
+  w.db.all("UPDATE blueprints SET body = ? WHERE rev = (SELECT max(rev) FROM blueprints)", JSON.stringify(body)); w.workspace.forget();
+  const t = c.id(c.mk(owner, "staff", { name: "Mio", dept: c.d1, rank: "temp" }));
+  w.do(owner, "hand", { id: t, gives: "books" }); assert.equal(w.do(owner, "get", { collection: "staff", id: t }).record.wish, "books");
 });
 
 // ---- Without knowing the way ----

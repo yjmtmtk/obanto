@@ -9,7 +9,7 @@ import { type Change, diff, loosensProof } from "./diff.ts";
 import { ObantoError, fail } from "./errors.ts";
 import { namesSaid, table } from "./expr.ts";
 import { beyondHosts } from "./hosts.ts";
-import { local } from "./persons.ts";
+import { local, type Persons } from "./persons.ts";
 import { type Problem, record as checkRecord } from "./fields.ts";
 import type { Jobs } from "./jobs.ts";
 import { alike, mergePatch } from "./json.ts";
@@ -57,6 +57,7 @@ export interface Basis {
   peopleNamed(bp: Blueprint, name: string): { id: string; phone: boolean }[];
   /** Reads the blueprint again. */
   forget(): void;
+  readonly persons: Persons;
   isOwner(actor: Actor): boolean;
   runsWorkspace(actor: Actor): boolean;
   write(actor: Actor, op: string, input: Data, options: WriteOptions, fn: (tx: Tx) => Data, approver?: string | null): Data;
@@ -259,7 +260,7 @@ export class Design {
       const { rev } = this.home;
       const tx = this.home.begin(actor, "apply", null, null);
       const { revision: _, ...found } = this.install(tx, input);
-      return { revision: rev, ...found, needsApproval: tx.asks.length > 0 };
+      return { revision: rev, ...found, ...(tx.given ? { gives: tx.given } : {}), needsApproval: tx.asks.length > 0 };
     });
   }
 
@@ -298,6 +299,7 @@ export class Design {
     if (!changes.length) return { revision: this.home.rev, changes, misfits: [], ...shown, ...(notes.length ? { notes } : {}) };
     const old = this.renamed(this.home.blueprint, rename);
     const own = { may: this.home.isOwner(tx.actor), said: true };
+    const stood = this.home.persons.stood(old, next);
     if (this.needsOwner(changes)) for (const c of changes) if (c.careful) agree(tx, `blueprint: ${c.kind} ${c.path}`, own);
     for (const [from, to] of Object.entries(rename)) {
       const [collection, field] = from.split(".") as [string, string];
@@ -325,6 +327,7 @@ export class Design {
     this.home.db.all("DELETE FROM jobs WHERE name NOT IN (SELECT value FROM json_each(?))", JSON.stringify(Object.keys(next.jobs ?? {})));
     this.home.jobs.plan(next, tx.now);
     this.home.forget();
+    stood(tx);
     const opened = this.home.locks.release(old);
     const links = this.home.links.renew(tx, old, opened);
     const { closed, notes: kept, lost } = this.home.locks.renew(tx, old, opened);

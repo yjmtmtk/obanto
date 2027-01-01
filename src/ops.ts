@@ -120,7 +120,7 @@ function planned(workspace: Workspace, actor: Actor, change: Data, i: number): D
   const found = [...STANDARD.filter((o) => ["create", "update", "delete"].includes(o.name) && o.open(workspace, actor)), ...custom(workspace, actor)].find((o) => o.name === name);
   if (!found) return fail("invalid", `Step ${i + 1}: op must be create, update, delete or an action you can run`);
   const input = named(workspace, actor, found, sent);
-  for (const key of Object.keys(WRITE)) if (key in input) fail("invalid", `Step ${i + 1}: ${key} goes with prepare, not with one step`);
+  for (const [key, schema] of Object.entries(WRITE)) if (key in input && found.input[key] === schema) fail("invalid", `Step ${i + 1}: ${key} goes with ${key === "gives" ? "release" : "prepare"}, not with one step`);
   assertInput(found, input);
   if ((name === "update" || name === "delete") && typeof input.id !== "string") fail("invalid", `Step ${i + 1}: ${name} needs one id here`);
   if (name === "update" && !input.data) fail("invalid", `Step ${i + 1}: data is required`);
@@ -393,6 +393,8 @@ function custom(workspace: Workspace, actor: Actor): Op[] {
         ...(action.on ? { id: text(`id of the record in ${action.on}`), version } : {}),
         ...Object.fromEntries(Object.entries(fields).map(([n, f]) => [n, jsonSchema(f)])),
         ...WRITE,
+        // From before 0.59.0. A new blueprint cannot have one of this name.
+        ...(action.input?.gives ? { gives: jsonSchema(fields.gives!) } : {}),
         ...(keeper(workspace, actor) && !Object.hasOwn(fields, "as") ? TRY_AS : {}),
       },
       required: [...(action.on && !workspace.blueprint.collections[action.on]?.single ? ["id"] : []), ...Object.entries(fields).filter(([, f]) => f.required && f.default === undefined).map(([n]) => n)],
@@ -587,7 +589,10 @@ function carryOut(workspace: Workspace, actor: Actor, name: string, sent: unknow
     if (found.effect === "read") return workspace.reads.during(actor, false, () => ({ ...(call(workspace, other, name, own) as Data), seenAs }));
     return workspace.reads.during(actor, false, () => ({ ...(call(workspace, other, name, { ...own, preview: true }, viaMcp, actor) as Data), seenAs, message: "Only tried. Nothing was saved." }));
   }
-  const { reason, requestId, preview, gives, ...rest } = input as Data;
+  const { reason, requestId, preview, ...more } = input as Data;
+  // An action from before 0.59.0 can have a field of this name.
+  const { gives, ...rest } = found.input.gives === WRITE.gives ? more : { ...more, gives: undefined };
+  if (found.input.gives !== WRITE.gives && more.gives !== undefined) rest.gives = more.gives;
   if (found.effect === "read") {
     const late = FIGURES.has(name) && actor.kind !== "public" ? workspace.jobs.overdue() : [];
     const result = workspace.reads.during(actor, false, () => found.run(workspace, actor, input as Data, {}));

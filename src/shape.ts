@@ -80,7 +80,7 @@ export function fieldsShape(check: Check, at: string, fields: unknown, where: "c
       bad(path, "is a word used in expressions, so a field cannot have this name");
       continue;
     }
-    if (where === "input" && ["id", "version", "reason", "requestId", "preview"].includes(name)) {
+    if (where === "input" && ["id", "version", "reason", "requestId", "preview", "gives"].includes(name)) {
       bad(path, "every action already takes an argument with this name");
       continue;
     }

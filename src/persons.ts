@@ -38,8 +38,8 @@ export interface Town {
   meets(collection: string, conditions: (string | Node)[], ids: string[], was?: Map<string, Data>): Map<string, boolean[]>;
   called(who: Actor, reader?: Actor | null): string;
   put(tx: Tx, collection: string, id: string, before: Row | null, after: Data | null): number;
-  /** The ids of those with a way in whom a condition holds for, 200 at most. */
-  fits(collection: string, where: string | undefined): string[];
+  /** The ids of those with a way in whom a condition holds for, 200 at most unless it says otherwise. */
+  fits(collection: string, where: string | Node | undefined, most?: number | null): string[];
 }
 
 type Giving = Pick<Tx, "notes" | "asks" | "actor" | "approver" | "gives" | "given"> & Partial<Pick<Tx, "input" | "due">>;
@@ -48,6 +48,8 @@ const YES: Node = { t: "lit", v: true };
 const NO: Node = { t: "lit", v: false };
 /** For how many at once it is looked whether the actor may know of them. Of more the owner is asked. */
 const SEEN_MAX = 20;
+/** How many a person reads by name who get a role at once. */
+const TOLD_MAX = 50;
 const SAFE = new Set(["id", "createdAt", "createdBy"]);
 
 const mine = (bp: Blueprint, collection?: string): Named[] => Object.entries(bp.roles ?? {}).filter(([, r]) => r.signIn && r.of && (collection === undefined || r.of === collection));
@@ -260,6 +262,33 @@ export class Persons {
     this.hands(tx, handed);
   }
 
+  /**
+   * Who has which role now, to be asked for before the blueprint becomes next. was is the one that is, with its fields called as in next. Afterwards it says who has more by it: the condition is what was sent, but
+   * whom it fits is in records that others wrote.
+   */
+  stood(was: Blueprint, next: Blueprint): (tx: Giving) => void {
+    const old = this.home.blueprint;
+    const [before, after] = [terms(was), terms(next)];
+    // A role without a condition is for everybody of its collection, and says so itself.
+    const moved = Object.entries(after).flatMap(([of, roles]) => Object.keys(roles).filter((name) => roles[name] && (!old.collections[of] || !before[of] || !alike(before[of]![name], roles[name]))));
+    if (!moved.length) return () => {};
+    const all = (bp: Blueprint) => mine(bp).filter(([name]) => moved.includes(name)).map((role) => {
+      const { of, where } = role[1];
+      return [role[0], of!, this.home.blueprint.collections[of!] ? [where, where && ever(bp, of!, parse(where))].map((w) => new Set(this.home.fits(of!, w, null))) : []] as const;
+    });
+    const had = new Map(all(old).map(([name, , sets]) => [name, sets]));
+    return (tx) => {
+      const handed = new Map<string, Handed>();
+      for (const [name, collection, sets] of all(this.home.blueprint))
+        for (const id of new Set(sets.flatMap((set, i) => [...set].filter((id) => !had.get(name)?.[i]?.has(id))))) {
+          const h = handed.get(id) ?? { collection, id, more: [], unsaid: [] };
+          handed.set(id, h);
+          (this.beyondOwn(tx.actor, [name]).length ? h.more : h.unsaid).push(name);
+        }
+      this.hands(tx, [...handed.values()]);
+    };
+  }
+
   /** Somebody gets a way in, with all the roles they have or can have. Whether this actor may hand it out was asked before: mayInvite(). */
   admits(tx: Giving, id: string) {
     const held = this.held(id);
@@ -286,11 +315,13 @@ export class Persons {
       const roles = label(quiet.flatMap(silent)).join(", ");
       fail("refused", `This gives ${quiet.length > 1 ? `${quiet.length} people` : `"${quiet[0]!.id}"`} the role ${roles}, which does not stand in what you sent`, "If that is meant, send the same again with gives as it is in details. If not, look at the record: somebody else may have written what the role goes by.", { gives }, { entry: "error_gives", values: { roles } });
     }
+    const told: Data[] = [];
     for (const h of serious) {
       const open = silent(h), roles = label([...h.more, ...h.unsaid]);
-      if (h.more.length || open.length) tx.notes.push({ gives: h.id, roles });
+      if (h.more.length || open.length) told.push({ gives: h.id, roles });
       agree(tx, `gives ${roles.join(", ")}`, { may: !h.more.length, said: !open.length, by: null });
     }
+    tx.notes.push(...told.slice(0, TOLD_MAX), ...(told.length > TOLD_MAX ? [{ gives: null, more: told.length - TOLD_MAX, roles: [...new Set(told.slice(TOLD_MAX).flatMap((n) => n.roles as string[]))] }] : []));
   }
 
   private isBoss = (id: string) => this.home.db.all("SELECT 1 FROM members WHERE id = ? AND role = 'owner'", id).length > 0;

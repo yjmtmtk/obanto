@@ -735,10 +735,10 @@ export class Workspace {
   private holds = (condition: string | Node, ...rest: [make: (params: Params) => Scope, record?: Subject]) => this.evaluate([condition], ...rest)[0] === 1;
 
   /** The first of those with a way in that a condition holds for. Begun from the keys, since of many customers few may have one. */
-  private fits(collection: string, where: string | undefined): string[] {
+  private fits(collection: string, where: string | Node | undefined, most: number | null = 200): string[] {
     const params = new Params();
     const s = this.over(collection, this.clock())(params);
-    const sql = `SELECT r.id FROM ${table(collection)} r WHERE r.id IN (SELECT member FROM keys WHERE revoked_at IS NULL UNION SELECT member FROM passkeys) AND r.deleted_at IS NULL${where ? ` AND ${condition(where, s)}` : ""} LIMIT 200`;
+    const sql = `SELECT r.id FROM ${table(collection)} r WHERE r.id IN (SELECT member FROM keys WHERE revoked_at IS NULL UNION SELECT member FROM passkeys) AND r.deleted_at IS NULL${where ? ` AND ${condition(where, s)}` : ""}${most === null ? "" : ` LIMIT ${most}`}`;
     return this.query(sql, params).map((r) => String(r.id));
   }
 
