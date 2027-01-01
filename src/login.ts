@@ -11,8 +11,8 @@ import type { Data } from "./types.ts";
  * The keys are in a file only this user can read. They act as an AI with the role of that person, never as the person.
  */
 interface Known {
+  /** It goes on while it is used. When it ended, the workspace says so. */
   key?: string;
-  until?: string;
   /** A sign-in the person has not answered yet. */
   waiting?: { device: string; code: string; until: string };
 }
@@ -50,7 +50,7 @@ export function workspaceUrl(text: string): string {
   return origin;
 }
 
-const live = (known: Known | undefined) => (known?.key && known.until! > new Date().toISOString() ? known.key : null);
+const live = (known: Known | undefined) => known?.key ?? null;
 
 /** The key for a workspace someone logged in to. Without a URL, the only one there is. */
 export function loggedIn(url: string | null): { url: string; key: string } | null {
@@ -99,7 +99,7 @@ export async function login(url: string, self: string, say: (text: string) => vo
     return keep(url, known, answer, self);
   };
   const ended = (message: string): never => {
-    save(url, known?.key ? { key: known.key, until: known.until! } : null);
+    save(url, known?.key ? { key: known.key } : null);
     return fail("refused", message, `For a new link: ${self} login ${url}`);
   };
   const link = () => `${url}/oauth/device?code=${waiting!.code}`;
@@ -140,15 +140,17 @@ export async function redeem(url: string, code: string, self: string): Promise<s
   const known = workspaces()[url];
   const answer = await send(url, "/oauth/token", { grant_type: "urn:obanto:invitation", code, client_name: `Obanto CLI (${hostname()})` });
   if (answer.error === "unsupported_grant_type") return fail("invalid", `${url} does not know invitation codes`, "Its engine is older than this one. Update the workspace first.");
-  if (typeof answer.access_token !== "string") return fail("refused", "This code was used, has ended, or is none", "Whoever sent the invitation can make a new one.");
+  if (typeof answer.access_token !== "string") return fail("refused", typeof answer.error_description === "string" ? sentence(answer.error_description) : "This code was used, has ended, or is none", "Whoever sent the invitation can make a new one. So can an AI of theirs that is connected.");
   return keep(url, known, answer, self);
 }
+
+const sentence = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1);
 
 /** One key per workspace. The one before is not left behind. */
 async function keep(url: string, known: Known | undefined, answer: Data, self: string): Promise<string> {
   if (known?.key) await send(url, "/oauth/revoke", { token: known.key }).catch(() => {});
-  save(url, { key: String(answer.access_token), until: new Date(Date.now() + Number(answer.expires_in) * 1000).toISOString() });
-  return `Logged in to ${url}, as an AI with the role this person may give. It ends after ${Math.round(Number(answer.expires_in) / 86_400)} days, or with: ${self} logout ${url}
+  save(url, { key: String(answer.access_token) });
+  return `Logged in to ${url}, as an AI with the role this person may give. It goes on while it is used, and ends after 90 days without use unless the workspace sets another time, or with: ${self} logout ${url}
 Try it: ${self} describe${Object.keys(workspaces()).length > 1 ? ` --workspace ${url}` : ""}`;
 }
 

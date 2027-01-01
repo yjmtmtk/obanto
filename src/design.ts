@@ -13,6 +13,7 @@ import type { Jobs } from "./jobs.ts";
 import { alike, mergePatch } from "./json.ts";
 import type { Links } from "./links.ts";
 import type { Locks } from "./locks.ts";
+import type { People } from "./people.ts";
 import type { Phones } from "./phones.ts";
 import type { Post } from "./post.ts";
 import { askNotes, holdsBack, silentTells, spelledOut, type Uses, usesOf } from "./reach.ts";
@@ -46,6 +47,7 @@ export interface Basis {
   readonly phones: Phones;
   readonly copy: Copy;
   readonly arrival: Arrival;
+  readonly people: People;
   member(id: string): Actor | null;
   /** Every role that somebody has or will have. */
   rolesGiven(): Set<string>;
@@ -117,7 +119,10 @@ export class Design {
       return fail("invalid", "blueprint is all of it, and this has no name, so it looks like a part", "Send what changes in patch. On the command line: --patch @file.json");
     const rename = (input.rename as Record<string, string> | undefined) ?? {};
     const base = this.renamed(this.home.blueprint, rename);
-    return validate(this.withoutGone((input.blueprint ?? mergePatch(base, patch)) as Blueprint, rename), this.home.blueprint);
+    const whole = input.blueprint as Blueprint | undefined;
+    // Left out, the clock stays as it is: nobody means every time to move by hours. Whoever wants UTC writes it.
+    const sent = whole && typeof whole === "object" && whole.timezone === undefined && base.timezone ? { ...whole, timezone: base.timezone } : whole;
+    return validate(this.withoutGone((sent ?? mergePatch(base, patch)) as Blueprint, rename), this.home.blueprint);
   }
 
   /** What was removed goes out of what the roles read, too. What was never there is a mistake, and stays for validate() to name. */
@@ -326,6 +331,7 @@ export class Design {
     if (!this.home.isOwner(tx.actor) && !tx.approver) tx.asks.push(...lost.map((why) => ({ why: `blueprint: ${why}` })));
     this.home.shelf.useBlueprint(tx.now.toISOString());
     if (changes.some((c) => c.path.endsWith("keepFiles"))) this.home.shelf.weighFree(tx.now.toISOString());
+    this.home.people.spanConnections(old.connections);
     if (changes.some((c) => c.path === "archive")) this.home.stacks.replan(), this.home.cold.replan();
     this.home.expiry.replan(old);
     // Nobody is asked again when it happens, so whoever agrees has to see now what the rules would take.

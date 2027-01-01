@@ -298,6 +298,8 @@ A member can have several roles: `save_member` with `"roles": ["sales", "safety"
 
 **Confirming in the conversation** works on a connection where the person has shown once, on their device, that it is them. It ends `"session": "8h"` after their last answer, and at most `"sessionMax": "24h"` after the device check. Both go at the top of the blueprint, and these are the defaults. `"session": "0m"` means the device every time. Making them longer needs the device. The same time counts on the page `/notify`: whoever showed there with their device that it is them decides requests with a press. Erasing for good, keys, invitations and what has `faceId` ask for the device every time.
 
+**Invitations and connections** end by themselves. An invitation, and every link that registers a device, works for `"invitations": "7d"`, from `"1h"` to `"90d"`. The connection of an AI ends when nobody has used it for `"connections": "90d"`, at least `"1d"`, or never with `"forever"`. Both go at the top of the blueprint, and these are the defaults. A new time without use counts at once for the connections there are; an invitation keeps the time it was made with. Only making them longer asks a person.
+
 **Write limits** belong to roles, in `limit`, not to keys. Each member is counted alone. An AI or a program without a `limit`, banto included, may write 1000 times an hour, as a stop for loops (500 records created together count as one). To change that, write `"agentLimit": "3000/hour"` at the top of the blueprint. Only raising it asks a person. People have no such limit.
 
 **Publishing** is not a special feature but a condition: in `read` of `public`, `"where": "state == 'published' and publishAt <= now()"`. Scheduled publishing works with nothing more.
@@ -548,7 +550,7 @@ How the app does it: [Sign-in for your own app](rest.md#sign-in-for-your-own-app
    - giving a role more, opening `public`, or a role with `of`. Adding any other new role goes through
    - a formula, sum, answer or notice that shows someone a stored field they may not read. Computed fields are worked out with the rights of the blueprint, so this shows as much as the right to read it. Other numbers in a condition that is there already go through
    - a change of a `lock` or a formula by which records that are closed would open, or show something else
-   - loosening `agentLimit` `session` `sessionMax`, keeping files for less (`keepFiles`), or removing `faceId`
+   - loosening `agentLimit` `session` `sessionMax` `invitations` `connections`, keeping files for less (`keepFiles`), or removing `faceId`
    - taking `reads` away, a higher `limit` or `tell` in it, or a shorter `keep`
    - an `erase`, or one that takes more or sooner than before. Also what its condition is computed from
    - adding or changing `hooks`, `inbox` or `apps`

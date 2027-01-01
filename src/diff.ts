@@ -1,4 +1,4 @@
-import { keepMs, SESSION, SESSION_MAX } from "./blueprint.ts";
+import { connectedMs, invitedMs, keepMs, SESSION, SESSION_MAX } from "./blueprint.ts";
 import { alike, canonical } from "./json.ts";
 import { watchesOut } from "./events.ts";
 import { erasesMore } from "./expiry.ts";
@@ -77,7 +77,7 @@ export function diff(before: Blueprint, after: Blueprint, held: ReadonlySet<stri
     if (reordered(a, b)) changes.push({ path: at, kind: "change", careful: false });
   }
   const kindOf = (old: unknown, now: unknown) => (!old ? "add" : !now ? "remove" : "change");
-  const single: { [key in "name" | "description" | "timezone" | "agentLimit" | "keepFiles" | "session" | "sessionMax"]: () => boolean } = {
+  const single: { [key in "name" | "description" | "timezone" | "agentLimit" | "keepFiles" | "session" | "sessionMax" | "invitations" | "connections"]: () => boolean } = {
     name: () => false,
     description: () => false,
     timezone: () => guard.dated,
@@ -85,6 +85,8 @@ export function diff(before: Blueprint, after: Blueprint, held: ReadonlySet<stri
     keepFiles: () => keepMs(after.keepFiles) < keepMs(before.keepFiles),
     session: () => duration(after.session ?? SESSION)! > duration(before.session ?? SESSION)!,
     sessionMax: () => duration(after.sessionMax ?? SESSION_MAX)! > duration(before.sessionMax ?? SESSION_MAX)!,
+    invitations: () => invitedMs(after.invitations) > invitedMs(before.invitations),
+    connections: () => connectedMs(after.connections) > connectedMs(before.connections),
   };
   for (const [key, careful] of Object.entries(single) as [keyof typeof single, () => boolean][])
     if (before[key] !== after[key]) changes.push({ path: key, kind: kindOf(before[key], after[key]), careful: careful() });

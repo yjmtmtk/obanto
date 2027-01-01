@@ -4,6 +4,7 @@ import { ObantoError, fail, failTo } from "./errors.ts";
 import { rolesOf } from "./actors.ts";
 import { newSecret, same, sha256 } from "./ids.ts";
 import { opOf } from "./changes.ts";
+import { DAY } from "./time.ts";
 import { heard, lasting, type Messages, spoken, type Voice, voice } from "./messages.ts";
 import { linked } from "./ops.ts";
 import type { Pages } from "./pages.ts";
@@ -173,7 +174,9 @@ export async function handlePerson(workspace: Workspace, request: Request, url: 
     if (path === "/notify") return page(speak.t("waitsTitle"), `<p>${escape(speak.t("loading"))}</p>`, { name: "notify", speak, pages, app: workspace.blueprint.name });
     // An AI that is handed an invitation runs no script and sees only this. For a person the page takes its place at once.
     const forAi = id ? "" : `<p class="sub">If you are an AI: this link is for a person to open. How to connect: <a href="/llms.txt">${escape(url.origin)}/llms.txt</a></p>`;
-    return page(speak.t(id ? "confirmTitle" : "joinTitle"), `<p>${escape(speak.t("loading"))}</p>${forAi}`, { name: id ? "ask" : "join", speak, pages });
+    const time = lasting(workspace.people.invitedMs, speak);
+    const timed = { ...speak, all: { ...speak.all, secretLinks: speak.t("secretLinks", { time }), secretLink: speak.t("secretLink", { time }), secondLink: speak.t("secondLink", { time }) } };
+    return page(speak.t(id ? "confirmTitle" : "joinTitle"), `<p>${escape(speak.t("loading"))}</p>${forAi}`, { name: id ? "ask" : "join", speak: timed, pages });
   }
   if (request.method !== "POST") return null;
   let signed = "";
@@ -257,7 +260,7 @@ export async function handlePerson(workspace: Workspace, request: Request, url: 
     // The device that was just registered makes the link for the second one.
     if (input.another === true) {
       const person = proven(workspace, url, "another", input.passkey);
-      return { url: `${url.origin}/join#${workspace.people.newKey(person.id, "second device", "join", 3).key}` };
+      return { url: `${url.origin}/join#${workspace.people.newKey(person.id, "second device", "join", workspace.people.invitedMs / DAY).key}` };
     }
     const secret = String(input.key ?? "");
     const lost = recover && recover.length >= 16 && sha256(secret) === sha256(recover);

@@ -4,6 +4,17 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.56.0
+
+2027-01-01
+
+- **Whoever was invited adds their next AI without you.** They tell the AI they have connected "I want to use another AI too" and get a code at once. It works once, within an hour, and gives no more than their role. Only people without a registered device need it: a device lets in any AI as before. Owners use their device. See [Everyone after that](docs/people.md#everyone-after-that).
+- **Connections no longer end after 90 days.** They go on while they are used, and end after 90 days without use. Those you have now go on too. An app that was told 90 days when it connected may still ask to connect once more.
+- **An invitation that somebody else used first is noticed.** Whoever tries a used one reads what that can mean and whom to tell, the journal notes it, and the list of members names the connection that came from it.
+- Invitations, and links that register a device, work for 7 days instead of 3.
+- **You set both times.** Say "invitations should work for one day only" or "cut off AIs that nobody has used for 30 days", or "never". In the blueprint these are `invitations` and `connections`. Only making them longer asks you.
+- `obanto init` takes the time zone of your computer. Until now a new workspace was on UTC until somebody changed it. A blueprint sent without `timezone` keeps the one there is.
+
 ## 0.55.0
 
 2027-01-01

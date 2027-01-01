@@ -56,7 +56,7 @@ A change is one thing from beginning to end. Prepared, waiting for a person, pla
 
 ### 5. An AI is always treated as an AI
 
-Whoever connects over MCP is banto, even with permission from the owner. banto, and members registered as AIs, cannot approve requests. They can ask for keys and invitations, but a person always approves, and the key or link appears only on that person's page. Where the owner let a role [invite by itself](#who-may-invite-without-the-owner), that approval was given beforehand.
+Whoever connects over MCP is banto, even with permission from the owner. banto, and members registered as AIs, cannot approve requests. They can ask for keys and invitations, but a person always approves, and the key or link appears only on that person's page. Where the owner let a role [invite by itself](#who-may-invite-without-the-owner), that approval was given beforehand. One code needs none: the one a member's AI makes for the next AI of the same person. It gives nothing the first one does not have, so asking the owner would protect nothing and only cost both of them a day. What it could do is let in a stranger, if an AI is talked into sending it away. So it works for an hour, only one is open at a time, it is in the journal, and whoever has a device, or is an owner, gets none.
 
 ### 6. Ask only when someone decided so, or when it is needed
 

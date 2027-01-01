@@ -218,6 +218,7 @@ function section(c: Data, slip: Slip, stamps: Row[], speak: Voice): View["sectio
   // Of an earlier version. Its title is all there is left to say.
   if (c.shortcut) return [{ title: "", rows: [only("memberName", (c.shortcut as Data).title)] }];
   if (c.invited) return [{ title: t(c.added ? "invitedNew" : "invited"), rows: [only("memberName", c.name), only("role", c.terms ? (c.terms as { role: string; from?: string; until?: string }[]).map((one) => termed(safe(one.role), one, speak)).join(", ") : c.role)], note: t(c.device ? "invitedNote" : "invitedCode") }];
+  if (c.codeAgain) return [{ title: t("op_code_again"), rows: [only("keyFor", c.member), only("key", c.codeAgain)], note: t("connectUsed") }];
   if (c.issuedKey) return [{ title: t("newKey"), rows: [only("keyFor", c.member)], note: t("newKeyNote") }];
   if (c.revokedKey) return [{ title: t("oldKey"), rows: [only("keyFor", c.member), only("key", c.revokedKey)] }];
   if (c.scheduled) return [{ title: t("scheduled"), rows: [...((c.scheduled as Data).name ? [only("memberName", (c.scheduled as Data).name)] : []), { label: t("scheduledAt"), before: null, after: moment(String((c.scheduled as Data).at), slip.workspace.timezone, speak) }] }];

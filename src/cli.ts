@@ -127,9 +127,12 @@ async function init({ rest, flags }: Call) {
   if (!local.created) fail("refused", "There is already a workspace in this folder");
   const keys = localKeys(target);
   local.close();
-  if (file) {
+  // The clock of the workspace is that of whoever makes it. A server set to UTC says nothing about that.
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const here = zone && !/^(UTC|GMT|Etc\/.*)$/.test(zone) ? { timezone: zone } : {};
+  if (file || here.timezone) {
     const workspace = connect(target, true);
-    await api(workspace.request, "apply", { blueprint: JSON.parse(readFileSync(file, "utf8")), reason: `Preset ${preset}` });
+    await api(workspace.request, "apply", file ? { blueprint: { ...JSON.parse(readFileSync(file, "utf8")), ...here }, reason: `Preset ${preset}` } : { patch: here, reason: "The time zone of this computer" });
     workspace.close();
   }
   const told = tellAi(target, NAMED ? { command: "npx", args: ["-y", "obanto", "mcp"] } : { command: process.execPath, args: [SELF, "mcp"] });
@@ -144,7 +147,7 @@ async function init({ rest, flags }: Call) {
   All commands        ${OBANTO} help
 
 There is no admin screen. Ask the AI you connect.
-The owner registers a device of their own, so that the AI's confirmations reach them, which no AI can answer itself. Unlocking it is the answer. Only what you asked to confirm, what cannot be undone, and more rights for the AI need that. The link works once, within 3 days.
+The owner registers a device of their own, so that the AI's confirmations reach them, which no AI can answer itself. Unlocking it is the answer. Only what you asked to confirm, what cannot be undone, and more rights for the AI need that. The link works once, within 7 days.
 The keys of the owner and banto are in .obanto/keys.json (git ignores it).`);
 }
 
@@ -201,7 +204,7 @@ ${out.keys ? `
   Connect an AI       ${out.url}/mcp (claude.ai, ChatGPT and others take this as a connector)${told ? `
   Claude Code         claude, in this folder. .mcp.json now points to the workspace online` : ""}
 
-Next, the owner opens the first link on their own phone (a computer with a screen lock works too) and registers it. It works once, within 3 days.
+Next, the owner opens the first link on their own phone (a computer with a screen lock works too) and registers it. It works once, within 7 days.
 What for: from then on the AI asks there before it invites people, makes keys, erases records for good or gives itself more rights, and only a person can say yes. Unlocking the phone is all it takes.
 Others come later. Ask the AI to invite them. Each connects an AI of their own with the code in the invitation, and registers a device once they have something to decide or want notices. Whoever only visits a public site registers nothing.
 The keys are in .obanto/${temporary ? "cloudflare-trial" : "cloudflare"}/place.json, in case you lose the device.` : ""}${out.before ? `
@@ -372,7 +375,7 @@ async function operate(call: Call, workspace: Connection) {
     if (name === "invite" && input.member === "owner") {
       // The link that would register a device to approve the invitation is already the invitation.
       await api(workspace.request, "withdraw", { change: result.change });
-      return print({ url, member: "owner", message: "No device is registered yet. This link registers the first one. It works once, within 3 days." });
+      return print({ url, member: "owner", message: "No device is registered yet. This link registers the first one. It works once, within 7 days unless the blueprint sets another time (invitations)." });
     }
     result.url = url.replace("/join#", `/join?next=/${workspace.trial ? "trial/" : ""}ask/${String(result.change)}#`);
   }
