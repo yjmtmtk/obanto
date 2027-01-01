@@ -184,6 +184,17 @@ So a record can have a role (`of`), and a member can speak for it (`for`). Right
 - **The site is still believed about who it is.** It signed them in. This guards against mistakes in the site, not against somebody who took its key.
 - **How somebody was recognized is apart from what they may do.** Another way in than a site would end in the same place (src/customers.ts).
 
+### People who work here can be records
+
+Most workspaces have a list of their people: who is in which shop, who leads, until when somebody helps out. Beside it stood the members, with roles, terms and hosts. Whatever was true of a person had to be said twice, and each of these needed rules of its own. A role with `of` already said by a condition who a customer is. With `signIn` the same holds for whoever works here (`src/persons.ts`): the end of a term is a date in a field, a host is somebody who may change certain records, and a new kind of limit is a condition and no new feature.
+
+A record is easier to change than a list of members, so two rules make it safe.
+
+- **Whoever gives a role needs all that it allows.** It is judged by what happens to the record at the end of a change, and not by who called which operation. So it does not matter whether it was an action, a file or an undo. Time counts as met: a role that begins next week is given today. Only the records of people with a way in count, so nobody is asked while a list is filled in.
+- **A role goes by the record itself.** With a total or a reference in the condition, closing a project could make somebody a manager. Nobody would have given them that.
+
+Nobody decides a request of whoever handed them the way in, however many steps lie between. What an earlier version of Obanto finds of such a role is nobody who can sign in, so going back gives nobody more. The owner stays apart from the records: a mistake in a list must not shut out the one who can repair it.
+
 ### No dashboard, and designs apart from the data
 
 From 0.10 to 0.35 there was a dashboard: a frame for small pages an AI made, with rules of its own for what each may read and do. It is gone. AIs build whole apps by now, and those sign in here with the same rights. What stays is one page with what waits for a person, because an answer must not depend on an app, and notices, because an iPhone takes them only from a page on its home screen.
@@ -327,6 +338,7 @@ HTTP    MCP    CLI
           │     people.ts   members, keys, devices           team.ts      working at the same time
           │     hosts.ts    members who bring in others
           │     customers.ts  people from outside who are records
+          │     persons.ts    people who work here and are records
           │     welcome.ts  the way in for people and their AIs
           │     shelf.ts    files on record
           │     jobs.ts     scheduled work                   post.ts      messages and the inbox

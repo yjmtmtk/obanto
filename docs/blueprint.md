@@ -331,6 +331,35 @@ The customers of a shop or the members of a club are no members of the workspace
 - To check, use `"as": "customers/<id>"`.
 - Which customer it is, the workspace hears from the site. Whoever steals the key of the site can speak for any of them, so it stays on the server.
 
+## People who work here as records: signIn
+
+Where a workspace has a list of its people anyway, such as the staff of a shop or the teachers of a school, that list can be the one that says who gets in. There is no second one to keep in step:
+
+```json
+"staff_member": { "of": "staff", "signIn": true, "where": "rank == 'staff' and (until == null or until >= today())",
+  "can": { "shifts": { "read": { "where": "who == actor.id" } } } },
+"leader": { "of": "staff", "signIn": true, "where": "rank == 'leader' and (until == null or until >= today())",
+  "can": {
+    "shops": "read", "shifts": "read",
+    "staff": {
+      "read": true,
+      "create": { "where": "shop.leader == actor.id", "fields": ["name", "shop", "rank", "until"] },
+      "update": { "where": "shop.leader == actor.id", "fields": ["until"] },
+      "invite": { "where": "shop.leader == actor.id" }
+    }
+  } }
+```
+
+- **`signIn` lets the records of `of` in themselves**, with AIs and devices of their own, like members. They approve, get notices and undo where their role says so. Without it they are customers, whom a site speaks for.
+- **What is in the record decides, at every moment.** Write until when somebody helps out into `until`, and they are out the day after. Write yesterday, and they are out at once. Nobody needs `save_member`, `terms` or a job for it. What they wrote stays.
+- **Inviting** is `invite` with the id of the record as `member`. A role does it for the records named in `invite` under `can`, `true` for all. The owner can always, and decides about a device.
+- **Nobody gives more than they have.** Whoever hands somebody a way in, or changes what decides the roles of somebody who has one, needs to be allowed everything those roles allow, in one role of their own. Otherwise the owner is asked, and sees which role it is. It holds for actions, jobs, files and undo as well, and for a role that begins later. What decides one's own roles always asks. Conditions are compared as they are written.
+- **`where` goes by fields of the record itself**: no totals, no references, no links. Otherwise somebody would get in because something else changed, and nobody would have decided it. Keep what follows from elsewhere in a field, with `when`.
+- `actor.id` is the id of their record. Point to people with a `ref` to the collection, with `"default": "=actor.id"`, not with a field of the type `member`. `approver` and `tell` take such a reference: `"approver": "=target.who.shop.leader"`.
+- Erasing a record for good ends every way in. So does erasing a field that decided a role, since nothing says any more that somebody had left. They are invited anew. The records of such a collection do not go to the `archive`.
+- After going back to an earlier moment, people stand as they did just before. Nobody who was let go since is in again.
+- The owner, the AI that runs the workspace and programs stay members. Members you have go on as they were, and both can be there side by side.
+
 ## hooks: telling the outside
 
 ```json
@@ -550,7 +579,7 @@ How the app does it: [Sign-in for your own app](rest.md#sign-in-for-your-own-app
 1. Give `plan` a `patch` with only what changes. `null` removes.
 2. `links` says how many references with a new or changed `match` find a record, and `closed` how many records a new or changed `lock` closes or opens. They keep what they show at that moment. A new formula changes nothing in what is closed, and `notes` says how many records that are. `misfits` counts existing records that do not fit. That does not stop the change. A value of another kind, or in another form, such as a day in a field that now takes a moment, stays as it is, and conditions and sums miss it, until someone writes it again. A record that breaks a new rule, `unique` or `noOverlap` can be changed in everything else, but not made worse. In a collection of more than 5,000 records, the newest are looked at.
 3. `apply` it. Adding and changing fields, rules and actions goes straight through. Only these ask a person:
-   - giving a role more, opening `public`, or a role with `of`. Adding any other new role goes through
+   - giving a role more, opening `public`, or a role with `of`. Adding any other new role goes through. So does what decides who has a role with `signIn`
    - a formula, sum, answer or notice that shows someone a stored field they may not read. Computed fields are worked out with the rights of the blueprint, so this shows as much as the right to read it. Other numbers in a condition that is there already go through
    - a change of a `lock` or a formula by which records that are closed would open, or show something else
    - loosening `agentLimit` `session` `sessionMax` `invitations` `connections`, keeping files for less (`keepFiles`), or removing `faceId`

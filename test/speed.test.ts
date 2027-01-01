@@ -516,3 +516,22 @@ test("whom a site speaks for is found by id, however many there are", async () =
   assert.ok(found <= 4, `${found}`);
   assert.ok(await s.watch("find as a customer", () => assert.equal(s.do(who, "find", { collection: "orders" }).records.length, 1)) <= 4);
 });
+
+test("people who are records are found by id, and who has a role from the keys, with as many questions for many as for one", async () => {
+  const s = workspace();
+  s.do(owner, "apply", { blueprint: { name: "Co", collections: { staff: { fields: { name: { type: "text" }, rank: { type: "text" }, until: { type: "date" } } } },
+    roles: { head: { of: "staff", signIn: true, where: "rank == 'head'", can: { staff: { read: true, create: true, update: true, invite: true } } }, temp: { of: "staff", signIn: true, where: "rank == 'temp' and (until == null or until >= today())", can: { staff: { read: { where: "id == actor.id" } } } } } } });
+  const ids: string[] = [];
+  for (let i = 0; i < 4; i++) ids.push(...s.do(owner, "create", { collection: "staff", records: Array.from({ length: 500 }, (_, n) => ({ name: `s${i} ${n}`, rank: n ? "temp" : "head" })) }).ids);
+  const { people } = s.workspace;
+  for (const id of ids.slice(0, 400)) people.newKey(id, "AI", "mcp", 30);
+  const { key } = people.newKey(ids[0]!, "AI", "mcp", 30);
+  let head!: Actor;
+  assert.ok(await s.watch("who it is", () => { head = { ...people.authenticate(key).actor, kind: "agent" }; }) <= 8);
+  assert.equal(head.role, "head");
+  assert.ok(await s.watch("who has a role", () => assert.equal(people.among([], ["head"]).length, 1)) <= 4);
+  const ends = (count: number) => s.watch("changing when somebody leaves", () => assert.equal(s.do(head, "update", { collection: "staff", records: ids.slice(1, 1 + count).map((id) => ({ id, data: { until: `2027-01-${10 + (count % 9)}` } })) }).updated, count));
+  const [few, many] = [await ends(2), await ends(300)];
+  // Three to write each of them, and none to see who gets what.
+  assert.ok(many - few <= 298 * 3, `${few} and ${many}`);
+});

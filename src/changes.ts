@@ -121,9 +121,12 @@ export const readChange = (r: SqlRow): Change =>
     return [name, value === null ? (NONE[name] ?? null) : json ? JSON.parse(String(value)) : value];
   })) }) as unknown as Change;
 
+/** Of people who are records only the id is kept, which their name is looked up by. */
+const nameless = (_: string, v: unknown) => (v && typeof v === "object" && "of" in v && "kind" in v && "role" in v && "id" in v ? { ...v, name: (v as Data).id } : v);
+
 const written = (values: Data): [string[], SqlValue[]] => {
   const known = Object.keys(values).filter((name) => Object.hasOwn(COLUMNS, name) && values[name] !== undefined) as (keyof typeof COLUMNS)[];
-  return [known.map((name) => COLUMNS[name][0]), known.map((name) => (COLUMNS[name][1] && values[name] !== null ? JSON.stringify(values[name]) : (values[name] as SqlValue)))];
+  return [known.map((name) => COLUMNS[name][0]), known.map((name) => (COLUMNS[name][1] && values[name] !== null ? JSON.stringify(values[name], nameless) : (values[name] as SqlValue)))];
 };
 
 /** Puts one in. former is an id it had before, which links still use. */

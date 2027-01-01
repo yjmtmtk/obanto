@@ -31,6 +31,7 @@ export interface Home {
   readonly base: string;
   time(): Date;
   member(id: string): Actor | null;
+  placeOf(id: string): string | null;
   /** The language of a member. */
   speaks(member: string): string;
   /** What people call whoever asked. */
@@ -140,7 +141,7 @@ export class Phones {
 
   /** What a person does without so far: a registered device, without which they decide nothing, and a phone that takes notices. Empty for an AI or a program of its own. */
   lacks(member: string): { device?: false; notices?: { on: false; turnOn: string } } {
-    const row = this.home.db.all("SELECT EXISTS (SELECT 1 FROM passkeys WHERE member = ?1) device, EXISTS (SELECT 1 FROM devices WHERE member = ?1) phone FROM members WHERE id = ?1 AND kind = 'person'", member)[0];
+    const row = this.home.db.all("SELECT EXISTS (SELECT 1 FROM passkeys WHERE member = ?1) device, EXISTS (SELECT 1 FROM devices WHERE member = ?1) phone FROM (SELECT 1) WHERE EXISTS (SELECT 1 FROM members WHERE id = ?1 AND kind = 'person') OR (?2 AND NOT EXISTS (SELECT 1 FROM members WHERE id = ?1))", member, this.home.placeOf(member) ? 1 : 0)[0];
     return row ? { ...(row.device ? {} : { device: false }), ...(row.phone || this.near || this.home.copy.about ? {} : { notices: { on: false, turnOn: this.turnOn } }) } : {};
   }
 

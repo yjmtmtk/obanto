@@ -6,6 +6,7 @@ import { beforeVar, DAY_FIELDS, earlierVar, EMPTY, listOf, sorted } from "./blue
 import { add, type Entry, changesOf, differing, type Glimpse, isChange, KEEP_REQUESTS_MS, type Need, type Places, reasons, type Tx, Undone, type WriteOptions } from "./change.ts";
 import { Changes } from "./changes.ts";
 import { Copy, type Hull } from "./copy.ts";
+import { Persons, type Town } from "./persons.ts";
 import { type Counterpart, Customers } from "./customers.ts";
 import { type Basis, Design } from "./design.ts";
 import { liftAsks } from "./diff.ts";
@@ -32,7 +33,7 @@ import { type House, People } from "./people.ts";
 import { type Home, LINES_MAX, NOTICE_MAX, Phones } from "./phones.ts";
 import { Post, type Sender } from "./post.ts";
 import { beforehand, restsOnHidden, usesOf } from "./reach.ts";
-import { AGENT_LIMIT, asksFree, BUILTIN_ROLES, grantOf, parseLimit, runOf, type Sight, showsWhen, sightOf, tightest, writtenOut } from "./rights.ts";
+import { AGENT_LIMIT, asksFree, BUILTIN_ROLES, grantOf, invitesOf, parseLimit, runOf, type Sight, showsWhen, sightOf, tightest, writtenOut } from "./rights.ts";
 import { createCollections, createSystem, formerly, namesOf, KEYED, rowOf, stagesOf, SYSTEM_TABLES } from "./schema.ts";
 import { type Counter, Requests, ROLE } from "./requests.ts";
 import { type Lookout, Similar } from "./similar.ts";
@@ -241,6 +242,11 @@ export class Workspace {
     get cold() { return on.cold; },
     get archived() { return on.archived; },
     get people() { return on.people; },
+    get persons() { return on.persons; },
+    placeOf: (id: string) => on.persons.place(id),
+    invites: (actor: Actor, collection: string) => on.invites(actor, collection),
+    fits: (collection: string, where: string | undefined) => on.fits(collection, where),
+    meets: (...given: Parameters<Town["meets"]>) => on.meets(...given),
     called: (who: Actor, reader?: Actor | null) => on.customers.called(who, reader),
     get eraser() { return on.eraser; },
     get design() { return on.design; },
@@ -351,7 +357,7 @@ export class Workspace {
     get copy() { return on.copy; },
     get trial() { return on.trial; },
     get arrival() { return on.arrival; },
-  }) satisfies Reader & Witness & Home & House & Keeper & Sender & Works & Books & Room & Stage & Ground & Archive & Basis & Ties & Gauge & Vault & Counter & Window & Cellar & Store & Scene & Desk & Ledger & Lookout & Hull & Stead & Ledge & Counterpart)(this);
+  }) satisfies Reader & Witness & Home & House & Keeper & Sender & Works & Books & Room & Stage & Ground & Archive & Basis & Ties & Gauge & Vault & Counter & Window & Cellar & Store & Scene & Desk & Ledger & Lookout & Hull & Stead & Ledge & Counterpart & Town)(this);
 
   readonly changes = new Changes(this.own);
   readonly requests = new Requests(this.own);
@@ -362,6 +368,7 @@ export class Workspace {
   readonly figures = new Figures(this.own);
   readonly people = new People(this.own);
   readonly customers = new Customers(this.own);
+  readonly persons = new Persons(this.own);
   readonly shelf = new Shelf(this.own);
   readonly phones = new Phones(this.own);
   readonly post = new Post(this.own);
@@ -462,6 +469,12 @@ export class Workspace {
   runGrants(actor: Actor, action: string): Grant[] {
     if (this.runsWorkspace(actor)) return [{}];
     return this.roles(actor).flatMap((role) => runOf(role, action) ?? []);
+  }
+
+  /** Whom of the records of a collection they may hand a way in. Empty where nobody signs in who is a record. */
+  invites(actor: Actor, collection: string): Grant[] {
+    if (actor.outside || !Object.values(this.blueprint.roles ?? {}).some((r) => r.signIn && r.of === collection)) return [];
+    return this.runsWorkspace(actor) ? [{}] : this.roles(actor).flatMap((role) => invitesOf(role, collection) ?? []);
   }
 
   /** What they see of a collection, all their roles together. null when it is not there for them. */
@@ -718,6 +731,21 @@ export class Workspace {
 
   /** Whether a condition is true. One that comes out empty is not. */
   private holds = (condition: string | Node, ...rest: [make: (params: Params) => Scope, record?: Subject]) => this.evaluate([condition], ...rest)[0] === 1;
+
+  /** The first of those with a way in that a condition holds for. Begun from the keys, since of many customers few may have one. */
+  private fits(collection: string, where: string | undefined): string[] {
+    const params = new Params();
+    const s = this.over(collection, this.clock())(params);
+    const sql = `SELECT r.id FROM ${table(collection)} r WHERE r.id IN (SELECT member FROM keys WHERE revoked_at IS NULL UNION SELECT member FROM passkeys) AND r.deleted_at IS NULL${where ? ` AND ${condition(where, s)}` : ""} LIMIT 200`;
+    return this.query(sql, params).map((r) => String(r.id));
+  }
+
+  private meets(collection: string, conditions: (string | Node)[], ids: string[]): Map<string, boolean[]> {
+    const params = new Params();
+    const { values, needs, from } = computeAll(conditions, this.over(collection, this.clock())(params));
+    const rows = `(SELECT ${needs} FROM ${table(collection)} r WHERE id IN (SELECT value FROM json_each(${params.add(JSON.stringify(ids))})))`;
+    return new Map(this.query(`SELECT r.id, ${values.map((value, i) => `${value} AS v${i}`).join(", ")} FROM ${from(rows)} r`, params).map((r) => [String(r.id), conditions.map((_, i) => r[`v${i}`] === 1)]));
+  }
 
   private raw(collection: string, id: unknown): Row | null {
     const read = () => this.db.all(`SELECT ${needsOf([])} FROM ${table(collection)} r WHERE id = ?`, String(id))[0];
@@ -1331,8 +1359,9 @@ export class Workspace {
   private previewOf(tx: Tx): Data[] {
     const entries = changesOf(tx);
     const titles = this.titlesOf(null, entries.map((e) => ({ collection: e.collection, data: e.after ?? e.before ?? {} })));
+    const called = (id: unknown) => this.customers.called({ id: String(id), name: String(id), role: "", kind: "person" });
     return [
-      ...tx.notes,
+      ...tx.notes.map((n) => (n.gives ? { ...n, name: called(n.gives) } : n.invited && !n.name ? { ...n, name: called(n.member) } : n)),
       ...tx.shown,
       ...(tx.still.size ? [{ stillBroken: this.stillNamed([...tx.still.values()]) }] : []),
       ...entries.map((e, i) => {
@@ -1818,7 +1847,7 @@ export class Workspace {
   }
 
   private unless = (asker: Actor, by: SqlValue | string[] | undefined): NonNullable<Need["by"]> | null => {
-    const them = idsIn(by).filter((who) => this.peopleOf([who]).some((p) => p.id !== asker.id && p.by !== asker.id));
+    const them = idsIn(by).filter((who) => this.peopleOf([who]).some((p) => p.id !== asker.id && p.by !== asker.id && !this.persons.broughtIn(p.id, asker.id)));
     return them.length > 1 ? them : (them[0] ?? null);
   };
 
@@ -2293,6 +2322,7 @@ export class Workspace {
       parents(e.collection, e.after);
     }
     this.askForRows(tx);
+    this.persons.gives(tx);
     // What this transaction wrote is at hand. Only the records around it need reading.
     const written = new Map(touched.map(([key, e]) => [key, e.after]));
     // First what was written, then what sums that up, and so on. Each time the database answers for all records of a collection at once. Only where
@@ -2615,6 +2645,13 @@ export class Workspace {
     if (!sent.length && this.people.mayAddOwn(actor)) return this.write(actor, "invite", { member: actor.id }, rest, (tx) => this.people.invite(tx, { member: actor.id }));
     if (["owner", "banto"].includes(actor.role)) return this.entrust(actor, "invite", input, rest, (tx) => this.people.invite(tx, input));
     const { member = actor.id, device, ...more } = input;
+    if (typeof member === "string" && member !== actor.id && this.persons.place(member)) {
+      const { ask } = this.persons.mayInvite(actor, member, device === true);
+      return this.write(actor, "invite", input, rest, (tx) => {
+        if (ask) tx.asks.push({ why: this.opName("invite"), by: null });
+        return this.people.invite(tx, { member, ...(device === undefined ? {} : { device }) });
+      });
+    }
     if (this.people.hosts.is(actor) && (member !== actor.id || more.people !== undefined)) return this.write(actor, "invite", input, rest, (tx) => this.people.invite(tx, input));
     if (member !== actor.id || Object.values(more).some((v) => v !== undefined)) return fail("forbidden", "Only the owner invites others", "You can ask for your own person: send only device: true, or nothing for another AI of theirs.");
     const own = { member, ...(device === undefined ? {} : { device }) };

@@ -1,6 +1,7 @@
 import { notAgain } from "./changes.ts";
 import { fail } from "./errors.ts";
 import type { Rename } from "./merge.ts";
+import { type Standing, standing } from "./persons.ts";
 import { stacksAfter } from "./stacks.ts";
 import { type Db, namedBefore, type SqlRow } from "./sql.ts";
 import { DAY } from "./time.ts";
@@ -29,6 +30,8 @@ export interface Kept {
   erased: string[];
   /** Records of which only some fields went, by the names those had at the moment to go back to. Missing from versions before 0.41.0. */
   emptied?: { what: string; fields: Data }[];
+  /** What decides the roles of people who are records. Missing from versions before 0.58.0. */
+  standing?: Standing;
   /** Files sent since. Their contents stay in the store, so they need a row to be cleaned up by. */
   files: SqlRow[];
   /** The files of the archive. Missing from versions before it. */
@@ -137,6 +140,7 @@ export function keep(db: Db, how: Pick<Kept, "token" | "at" | "to" | "undo">): K
     meta: db.all("SELECT key, value FROM meta WHERE key IN (SELECT value FROM json_each(?))", list),
     erased: db.all("SELECT DISTINCT json_extract(after,'$.purged') what FROM journal WHERE seq > ? AND collection IS NULL AND json_extract(after,'$.purged') IS NOT NULL AND json_extract(after,'$.fields') IS NULL", after(db, from)).map((r) => String(r.what)),
     emptied: emptiedSince(db, after(db, from), after(db, how.to)),
+    standing: standing(db, renamesSince(db, after(db, how.to))),
     files: db.all("SELECT * FROM files WHERE at > ?", from),
     stacks: db.all("SELECT 1 FROM sqlite_master WHERE name = 'stacks'").length ? db.all("SELECT * FROM stacks") : [],
     cold: db.all("SELECT 1 FROM sqlite_master WHERE name = 'cold'").length ? db.all("SELECT * FROM cold") : [],

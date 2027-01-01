@@ -13,6 +13,8 @@ export interface Counterpart {
   roles(actor: Actor): Role[];
   visible(actor: Actor, collection: string, id: string): Data | null;
   raw(collection: string, id: unknown): Row | null;
+  /** Where somebody is a record who signs in. */
+  placeOf(id: string): string | null;
   over(collection: string, now: Date, vars?: Record<string, Var>, alias?: string): Make;
   evaluate(sources: string[], make: Make, record?: Subject): SqlValue[];
   titlesOf(reader: Actor | null, list: { collection: string; data: Data }[]): string[];
@@ -59,7 +61,8 @@ export class Customers {
 
   /** What people call somebody, as far as a reader sees it. */
   called(actor: Actor, reader: Actor | null = null): string {
-    const { of, id, name } = actor;
+    const { id, name } = actor;
+    const of = actor.of ?? (actor.kind === "person" || actor.kind === "agent" ? this.home.placeOf(id) : null);
     if (!of || !this.home.blueprint.collections[of] || (reader && !this.home.visible(reader, of, id))) return name;
     const record = this.home.raw(of, id);
     return (record && !record.deletedAt && this.home.titlesOf(reader, [{ collection: of, data: record.data }])[0]) || name;

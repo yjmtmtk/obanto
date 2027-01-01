@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS members (
 );
 CREATE TABLE IF NOT EXISTS keys (
   id TEXT PRIMARY KEY, member TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, label TEXT, scope TEXT NOT NULL,
-  created_at TEXT NOT NULL, expires_at TEXT, revoked_at TEXT, used_by TEXT, again_at TEXT
+  created_at TEXT NOT NULL, expires_at TEXT, revoked_at TEXT, used_by TEXT, again_at TEXT, made_by TEXT
 );
 CREATE TABLE IF NOT EXISTS passkeys (
   id TEXT PRIMARY KEY, member TEXT NOT NULL, public_key TEXT NOT NULL, site TEXT NOT NULL, label TEXT, created_at TEXT NOT NULL
@@ -163,7 +163,7 @@ export const KEYED: Record<string, string> = { reads: "collection, record, membe
 export function createSystem(db: Db) {
   db.tx(() => {
     for (const statement of SYSTEM.split(";\n")) if (statement.trim()) db.all(statement);
-    for (const [name, column, type] of [["files", "used", "INTEGER"], ["files", "store", "TEXT"], ["files", "free_at", "TEXT"], ["files", "due_at", "TEXT"], ["files", "gone_at", "TEXT"], ["journal", "agent", "INTEGER"], ["journal", "proof", "TEXT"], ["journal", "via", "TEXT"], ["journal", "work", "TEXT"], ["members", "lang", "TEXT"], ["members", "roles", "TEXT"], ["members", "terms", "TEXT"], ["members", "turns_at", "TEXT"], ["members", "invited_by", "TEXT"], ["keys", "used_by", "TEXT"], ["keys", "again_at", "TEXT"], ["jobs", "due", "TEXT"], ["jobs", "after", "TEXT"], ["jobs", "last_at", "TEXT"], ["jobs", "schedule", "TEXT"], ["jobs", "own_at", "TEXT"], ["jobs", "tally", "TEXT"], ["outbox", "record", "TEXT"], ["notices", "tx", "TEXT"], ["journal", "undoes", "TEXT"], ["journal", "said", "TEXT"]] as const)
+    for (const [name, column, type] of [["files", "used", "INTEGER"], ["files", "store", "TEXT"], ["files", "free_at", "TEXT"], ["files", "due_at", "TEXT"], ["files", "gone_at", "TEXT"], ["journal", "agent", "INTEGER"], ["journal", "proof", "TEXT"], ["journal", "via", "TEXT"], ["journal", "work", "TEXT"], ["members", "lang", "TEXT"], ["members", "roles", "TEXT"], ["members", "terms", "TEXT"], ["members", "turns_at", "TEXT"], ["members", "invited_by", "TEXT"], ["keys", "used_by", "TEXT"], ["keys", "again_at", "TEXT"], ["keys", "made_by", "TEXT"], ["jobs", "due", "TEXT"], ["jobs", "after", "TEXT"], ["jobs", "last_at", "TEXT"], ["jobs", "schedule", "TEXT"], ["jobs", "own_at", "TEXT"], ["jobs", "tally", "TEXT"], ["outbox", "record", "TEXT"], ["notices", "tx", "TEXT"], ["journal", "undoes", "TEXT"], ["journal", "said", "TEXT"]] as const)
       if (!db.all("SELECT 1 FROM pragma_table_info(?) WHERE name = ?", name, column).length) db.all(`ALTER TABLE ${name} ADD COLUMN ${column} ${type}`);
     // An earlier version knows only role. Where it gave somebody another one, that is the only one they have.
     db.all("UPDATE members SET roles = NULL WHERE roles IS NOT NULL AND roles->>0 IS NOT role");

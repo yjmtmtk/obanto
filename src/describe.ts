@@ -17,6 +17,7 @@ export function describe(workspace: Workspace, actor: Actor, only?: string) {
     // The rule for bookings, for whoever may ask when something is free.
     const free = workspace.bookable(actor).includes(name);
     const by = free ? c.noOverlap!.flatMap((r) => r.by ?? []) : [];
+    const invites = workspace.invites(actor, name);
     if (!verbs.length && !free) continue;
     const readable = workspace.readable(actor, name);
     const writes = verbs.some(([v]) => v === "create" || v === "update");
@@ -34,7 +35,7 @@ export function describe(workspace: Workspace, actor: Actor, only?: string) {
       ...(writes && c.erase ? { erase: workspace.quotes(actor, `collections.${name}.erase.when`) ? c.erase : { ...c.erase, when: undefined } } : {}),
       ...(workspace.reads.about(actor, name) ? { reads: workspace.reads.about(actor, name) } : {}),
       fields,
-      can: { ...Object.fromEntries(verbs.map(([v, given]) => [v, allowances(given, v === "read" ? [...Object.keys(fields), ...STAMPS] : v === "delete" ? [] : Object.keys(fields).filter((f) => isOpen(c.fields[f]!)))])), ...(free ? { free: true } : {}) },
+      can: { ...Object.fromEntries(verbs.map(([v, given]) => [v, allowances(given, v === "read" ? [...Object.keys(fields), ...STAMPS] : v === "delete" ? [] : Object.keys(fields).filter((f) => isOpen(c.fields[f]!)))])), ...(free ? { free: true } : {}), ...(invites.length ? { invite: allowances(invites, []) } : {}) },
       ...(c.ask ? { ask: c.ask } : {}),
       ...(writes && (c.rules?.length || c.noOverlap?.length || c.unique?.length) ? { rules: [...[...(c.rules ?? []), ...(c.noOverlap ?? [])].map((r) => r.message), ...(c.unique ?? []).map((u) => (Array.isArray(u) ? { fields: u } : u)).map((u) => u.message ?? `${u.fields.join(" + ")} must be unique${u.where ? ` where ${u.where}` : ""}`)] } : {}),
     };
@@ -62,7 +63,7 @@ export function describe(workspace: Workspace, actor: Actor, only?: string) {
   return {
     ...(begin ? { begin } : {}),
     workspace: { name: bp.name, ...(bp.description ? { description: bp.description } : {}), timezone: bp.timezone ?? "UTC", now: workspace.now() },
-    you: { id: actor.id, name: actor.name, role: actor.role, ...(actor.roles ? { roles: actor.roles } : {}), kind: actor.kind, ...(actor.kind === "agent" && workspace.people.sessionOf(actor.connection) ? { confirmsInChatUntil: workspace.people.sessionOf(actor.connection)!.until } : {}), ...(actor.kind === "agent" ? workspace.phones.lacks(actor.id) : {}), ...(Object.keys(room).length ? { mayInvite: Object.fromEntries(Object.entries(room).map(([role, left]) => [role, { label: bp.roles![role]!.label ?? role, left }])) } : {}) },
+    you: { id: actor.id, name: workspace.customers.called(actor), role: actor.role, ...(actor.roles ? { roles: actor.roles } : {}), kind: actor.kind, ...(actor.kind === "agent" && workspace.people.sessionOf(actor.connection) ? { confirmsInChatUntil: workspace.people.sessionOf(actor.connection)!.until } : {}), ...(actor.kind === "agent" ? workspace.phones.lacks(actor.id) : {}), ...(Object.keys(room).length ? { mayInvite: Object.fromEntries(Object.entries(room).map(([role, left]) => [role, { label: bp.roles![role]!.label ?? role, left }])) } : {}) },
     ...(others && !only ? { speaksFor: { collection: others, how: `With the header Obanto-For: <id of a record in ${others}>, a call at /api is made by that one, with their rights and limits instead of yours. Send it with whatever somebody does who signed in to you.` } } : {}),
     collections,
     actions,
@@ -74,6 +75,7 @@ export function describe(workspace: Workspace, actor: Actor, only?: string) {
         "Only actions can change locked fields. formula and rollup are computed, and a ref with match finds its record by itself.",
         ...(Object.values(collections).some((c) => c.lock) ? ["A record whose lock.when is true is closed, with the records that point to it through lock.with: only the fields in lock.except change, and what it shows stays as it was."] : []),
         ...(actor.roles ? ["You have several roles. A list under can has what each of them allows. You see what any of them shows, so a field may be missing in some records. A change has to be allowed as a whole by one of them."] : []),
+        ...(Object.values(collections).some((c) => (c.can as Data).invite) ? ["invite under can: the people of this collection work here themselves, and your person may hand them the way in, with invite and the id of the record as member. What is in the record decides what they may do, and until when."] : []),
         "Anything with ask becomes a request, and does not run until a person approves it.",
       ],
       expressions: `Compare with == != < <= > >=, combine with and or not, in ['a','b'], arithmetic, & joins text. Follow references like session.title. Functions: ${FUNCTIONS.join(" / ")}`,

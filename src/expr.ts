@@ -1277,7 +1277,8 @@ export function namesNobody(source: string, bp: Blueprint, collection?: string, 
     if (n.t === "lit") return n.v === null || typeof n.v === "string" ? null : `${String(n.v)} is not the id of a member`;
     if (n.t !== "path") return null;
     const { field } = fieldAt(n.path, bp, collection, vars);
-    if (!field || !NOBODY.has(field.type)) return null;
+    // A record whose people sign in is somebody.
+    if (!field || !NOBODY.has(field.type) || (field.type === "ref" && Object.values(bp.roles ?? {}).some((r) => r?.signIn && r.of === field.to))) return null;
     const own = field.type === "ref" ? Object.entries(bp.collections[field.to]?.fields ?? {}).filter(([, f]) => f.type === "member").map(([name]) => `${n.path.join(".")}.${name}`) : [];
     return `${n.path.join(".")} is a ${field.type}${field.type === "ref" ? ` to ${field.to}` : ""}, not a member${own.length ? `. Use ${own.join(" or ")}` : ""}`;
   };

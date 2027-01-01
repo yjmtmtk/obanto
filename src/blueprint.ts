@@ -16,7 +16,7 @@ import { checkLinks, linkScope } from "./links.ts";
 import { eventOf, happenedVar, kindOfWhen } from "./events.ts";
 import { checkLocks } from "./locks.ts";
 import { alike } from "./json.ts";
-import { type Action, type Blueprint, type Collection, type Data, type Field, isComputed, isExpression, isFound, type Trigger } from "./types.ts";
+import { type Action, type Blueprint, type Collection, type Data, type Field, type Grant, isComputed, isExpression, isFound, type Trigger } from "./types.ts";
 
 export const EMPTY: Blueprint = { name: "New workspace", collections: {} };
 
@@ -251,7 +251,7 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
         for (const [verb, p] of Object.entries(grants))
           if (typeof p === "object") {
             if (p.where) asks(`${at}.can.${c}.${verb}.where`, p.where, { vars, ...row(c) });
-            if (typeof p.ask === "string") asks(`${at}.can.${c}.${verb}.ask`, p.ask, { vars, ...row(c) });
+            if (typeof (p as Grant).ask === "string") asks(`${at}.can.${c}.${verb}.ask`, (p as Grant).ask as string, { vars, ...row(c) });
           }
     for (const [a, p] of Object.entries(role.run ?? {}))
       if (typeof p === "object") {

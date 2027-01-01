@@ -10,6 +10,7 @@ import type { Eraser } from "./eraser.ts";
 import { ObantoError, type ErrorCode, fail, failTo } from "./errors.ts";
 import { alike } from "./json.ts";
 import type { Past } from "./past.ts";
+import type { Persons } from "./persons.ts";
 import type { People } from "./people.ts";
 import type { Phones, Waiting } from "./phones.ts";
 import type { Events } from "./events.ts";
@@ -38,6 +39,7 @@ export interface Counter {
   readonly imports: Imports;
   readonly past: Past;
   readonly people: People;
+  readonly persons: Persons;
   readonly eraser: Eraser;
   readonly design: Design;
   readonly phones: Phones;
@@ -91,7 +93,7 @@ export class Requests {
    */
   mayDecide(actor: Actor, ask: Waiting): boolean {
     // Nor does anybody they brought in themselves.
-    return this.couldDecide(actor, ask) && (actor.role === "owner" || this.home.people.hosts.of(actor.id) !== ask.actor.id);
+    return this.couldDecide(actor, ask) && (actor.role === "owner" || (this.home.people.hosts.of(actor.id) !== ask.actor.id && !this.home.persons.broughtIn(actor.id, ask.actor.id)));
   }
 
   private couldDecide(actor: Actor, ask: Waiting): boolean {
@@ -125,7 +127,7 @@ export class Requests {
   namedIn(asks: Need[]): Data {
     const by = asks.flatMap((n) => (n.by === undefined ? [] : [[n.by ?? "owner"].flat().map((who) => who.replace(ROLE, ""))]));
     if (!by.length) return {};
-    const called = (who: string) => this.home.blueprint.roles?.[who]?.label ?? this.home.people.member(who)?.name ?? who;
+    const called = (who: string) => this.home.blueprint.roles?.[who]?.label ?? ((m) => m && this.home.called(m))(this.home.people.member(who)) ?? who;
     // Whoever is named for every reason can answer them all.
     const all = by.reduce((a, b) => a.filter((who) => b.includes(who)));
     const [approver = "owner", ...others] = all;

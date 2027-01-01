@@ -1,4 +1,5 @@
 import { SYSTEM_ACTOR, sender } from "./actors.ts";
+import type { Persons } from "./persons.ts";
 import { add, type Places, type Tx, type WriteOptions } from "./change.ts";
 import type { Changes } from "./changes.ts";
 import type { Drafts } from "./drafts.ts";
@@ -25,6 +26,7 @@ export const BATCH = 200;
 /** What this needs of the workspace. */
 export interface Ground {
   readonly db: Db;
+  readonly persons: Persons;
   readonly blueprint: Blueprint;
   readonly rev: number;
   readonly shelf: Shelf;
@@ -147,6 +149,7 @@ export class Eraser {
       const tx = this.home.begin(SYSTEM_ACTOR, "rewind", `The workspace went back to ${kept.to}`);
       tx.silent = true;
       tx.notes.push({ rewound: kept.to });
+      this.home.persons.restore(tx, kept.standing ?? { people: [], terms: {} });
       const sources = new Set<string>();
       const gone: Places = new Map();
       for (const what of kept.erased) { const [collection, id] = what.split("/") as [string, string]; add(gone, collection, [id]); }
@@ -180,6 +183,7 @@ export class Eraser {
     const at = tx.now.toISOString();
     // When it is erased again nobody waits for the archive, and what is there need not come back only to go.
     if (!again) this.home.cold.back(collection, ids);
+    this.home.persons.erased(collection, ids, fields);
     const [list, start] = [JSON.stringify(ids), commonStart(ids)];
     const mine = (column = "record") => `${column} IN (SELECT value FROM json_each(?1))`;
     const names = (column: string) => namesOne(column, "?1", "?2");

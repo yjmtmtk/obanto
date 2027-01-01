@@ -73,7 +73,7 @@ export function apps({ bp, bad, shape, entries }: Check) {
     if (!shape(at, value, { label: "string", description: "string", returns: "array", roles: "array", work: "boolean", stay: "string" }, ["returns"])) continue;
     const { returns, roles, stay } = value as unknown as App;
     if (!returns.length || returns.length > 10 || !returns.every(redirectable)) bad(`${at}.returns`, 'is a list of up to 10 full addresses the app takes people back at, such as ["https://app.example.com/callback"]. https, http://localhost, or the scheme of an app on a phone');
-    for (const r of roles ?? []) if (r === "public" || !Object.hasOwn(bp.roles ?? {}, r) || bp.roles![r]!.of) bad(`${at}.roles`, `there is no role "${String(r)}" with people who sign in${r === "owner" ? ". The owner may always sign in" : ""}`);
+    for (const r of roles ?? []) if (r === "public" || !Object.hasOwn(bp.roles ?? {}, r) || (bp.roles![r]!.of && !bp.roles![r]!.signIn)) bad(`${at}.roles`, `there is no role "${String(r)}" with people who sign in${r === "owner" ? ". The owner may always sign in" : ""}`);
     if (stay !== undefined && !(duration(stay) !== null && duration(stay)! >= MINUTE && duration(stay)! <= 90 * DAY)) bad(`${at}.stay`, 'is how long a sign-in lasts, such as "8h" or "30d". 90d at most');
   }
 }

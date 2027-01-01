@@ -182,7 +182,8 @@ export type Verb = "read" | "create" | "update" | "delete";
 export interface Role {
   label?: string;
   description?: string;
-  can?: Record<string, boolean | "read" | "*" | (Partial<Record<Verb, Permission>> & { free?: boolean })>;
+  /** invite says whom of these records they hand a way in, where people sign in who are records here. See src/persons.ts. */
+  can?: Record<string, boolean | "read" | "*" | (Partial<Record<Verb, Permission>> & { free?: boolean; invite?: boolean | { where: string } })>;
   run?: Record<string, Permission>;
   approve?: boolean | string[];
   journal?: boolean;
@@ -194,6 +195,8 @@ export interface Role {
   invite?: Record<string, number>;
   /** Who has this role: not members, but the records of this collection, such as customers. With where, only those that fit, at the moment they do. */
   of?: string;
+  /** They have keys and devices of their own. See src/persons.ts. */
+  signIn?: boolean;
   where?: string;
   /** Whoever has this role may speak for the records of this collection, such as a website for its customers. */
   for?: string;

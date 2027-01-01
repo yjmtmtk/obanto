@@ -14,17 +14,22 @@ export function roles(check: Check) {
     if (BUILTIN_ROLES.includes(name)) bad(at, "owner, banto and system are built in and cannot be changed");
     if (!shape(at, value, {
       label: "string", description: "string", can: "object", run: "object", approve: "any",
-      journal: "boolean", undo: "boolean", upload: "any", limit: "string", invite: "object", of: "string", where: "string", for: "string", shortcuts: "any",
+      journal: "boolean", undo: "boolean", upload: "any", limit: "string", invite: "object", of: "string", signIn: "boolean", where: "string", for: "string", shortcuts: "any",
     })) continue;
     const role = value as unknown as Role;
     for (const [c, grants] of Object.entries(role.can ?? {})) {
       const collection = bp.collections[c];
       if (c !== "*" && !collection) bad(`${at}.can.${c}`, "there is no such collection");
       if (typeof grants === "boolean" || grants === "read" || grants === "*") continue;
-      if (!shape(`${at}.can.${c}`, grants, { read: "any", create: "any", update: "any", delete: "any", free: "boolean" })) continue;
+      if (!shape(`${at}.can.${c}`, grants, { read: "any", create: "any", update: "any", delete: "any", free: "boolean", invite: "any" })) continue;
       if (grants.free && c !== "*" && !collection?.noOverlap?.length) bad(`${at}.can.${c}.free`, "works on a collection with noOverlap");
       for (const [verb, p] of Object.entries(grants)) {
         if (verb === "free") continue;
+        if (verb === "invite") {
+          if (typeof p !== "boolean" && !(p && typeof p === "object" && typeof p.where === "string" && Object.keys(p).length === 1)) bad(`${at}.can.${c}.invite`, 'is true, or {"where": "…"}');
+          else if (!Object.values(bp.roles ?? {}).some((r) => r?.of === c && r.signIn)) bad(`${at}.can.${c}.invite`, `needs a role with "of": "${c}" and "signIn": true`);
+          continue;
+        }
         permission(check, `${at}.can.${c}.${verb}`, p, collection ?? null);
         if (c === "*" && typeof p === "object") bad(`${at}.can.*.${verb}`, "* only takes true, false or \"ask\"");
       }
@@ -53,8 +58,9 @@ export function roles(check: Check) {
     if (role.invite && (role.of || name === "public")) bad(`${at}.invite`, "is for members");
     if (name === "public" && (role.of || role.for)) bad(at, "is for visitors nobody knows, so of and for do not work here");
     if (role.of && role.for) bad(`${at}.for`, "does not go with of: whoever is a record here speaks only for themself");
+    if (role.signIn && !role.of) bad(`${at}.signIn`, "goes with of: it lets the records of a collection sign in");
     if (role.where !== undefined && !role.of) bad(`${at}.where`, "works with of: it says which records of that collection have this role");
-    for (const key of ["approve", "undo"] as const) if (role.of && role[key]) bad(`${at}.${key}`, "is for members, not for the records of a collection");
+    for (const key of ["approve", "undo"] as const) if (role.of && !role.signIn && role[key]) bad(`${at}.${key}`, "is for members, not for the records of a collection");
     if (role.for && !Object.values(bp.roles ?? {}).some((r) => r?.of === role.for)) bad(`${at}.for`, `needs a role with "of": "${role.for}", which says what those it speaks for may do`);
     if (role.limit !== undefined && !parseLimit(role.limit)) bad(`${at}.limit`, "is written like 10/minute (second minute hour day)");
   }

@@ -64,6 +64,16 @@ A team leader knows better than the owner who helps out next week. Tell your AI 
 - **The code works once**, and as long as yours. The AI that connects with it gets a key of its own, so an invitation that gets around later is worth nothing. If a leader makes another one before the first was used, the first ends.
 - **When a leader leaves**, those they invited stay. Your AI names them when you stop the leader, so that you can go through them.
 
+## When the list of staff decides
+
+A workspace often has a list of its people anyway: staff, teachers, volunteers. Tell your AI "whoever is on the staff list works here, until the day they leave", and that list decides who gets in. Write the last day next to a name, and that person is out the day after. Nobody has to remember it twice.
+
+- **You invite somebody on the list** by saying "invite Mio". If you allowed it, a leader does that for the people of their own shop.
+- **Nobody gives more than they have**, here too. If somebody changes the list so that a person could do more than they may themselves, it waits for you, and the page says which role it is.
+- **You stay the owner**, whatever the list says. So do the members you have already: both ways work side by side.
+
+How it is written: [People who work here as records](blueprint.md#people-who-work-here-as-records-signin).
+
 ## People outside
 
 Not everyone the work touches belongs in the workspace.

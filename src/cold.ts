@@ -82,6 +82,7 @@ export function staysHere(bp: Blueprint, collection: string): string | null {
     if (lock && [name, ...(lock.with ?? []).map((w) => w.split(".")[0])].includes(collection)) return "its records are closed by lock";
   }
   if (staysOf(bp).has(collection)) return "its records are closed by lock";
+  if (Object.values(bp.roles ?? {}).some((r) => r?.signIn && r.of === collection)) return "people sign in who are its records";
   if (def.single) return "it has only one record";
   if (def.similar?.length) return "similar has to see all of its records";
   if (def.noOverlap?.length) return "noOverlap has to see all of its records";

@@ -4,6 +4,13 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.58.0
+
+2027-01-01
+
+- **Your list of staff can decide who gets in.** Until now people were members, kept beside the records. A role can go by a record instead: whoever is on the list and has not left works here, with an AI and a device of their own, and is out the day after the date you wrote. Leaders look after the people of their own shop by changing those records, and nobody gives more than they have: if it is more, you are asked, and the page names the role. Members you have go on as they were. See [People who work here as records](docs/blueprint.md#people-who-work-here-as-records-signin).
+- If you use this and go back to 0.57 or earlier, nobody who is a record can sign in there, and the blueprint cannot change, until you upgrade again.
+
 ## 0.57.0
 
 2027-01-01

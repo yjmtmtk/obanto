@@ -1,0 +1,316 @@
+import { rolesOf } from "./actors.ts";
+import type { Tx } from "./change.ts";
+import { fail } from "./errors.ts";
+import { actorVar, namesSaid, type Node, parse, pathsOf, table, type Var } from "./expr.ts";
+import type { Problem } from "./fields.ts";
+import { alike } from "./json.ts";
+import type { Rename } from "./merge.ts";
+import type { Subject } from "./overlap.ts";
+import type { Make } from "./post.ts";
+import { beyond } from "./rights.ts";
+import { type Db, namedBefore, recall, remember, type SqlValue } from "./sql.ts";
+import { type Actor, type Blueprint, type Data, type Grant, isComputed, isFound, type Role, type Row } from "./types.ts";
+
+/**
+ * People who are records of the workspace and have keys and devices of their own. A role with `of` and `signIn` says which records they are, and until when:
+ * there is no list of people beside the records, and no rights beside those of records. The owner, the AI that runs the workspace and programs stay in the
+ * table members. What makes this safe is decided here, in two places:
+ *
+ * - whoever hands somebody a way in, or changes what decides the roles of somebody who has one, may do all that those roles can ever do (`gives()`).
+ *   Otherwise the owner is asked.
+ * - what decides such a role stands in the record itself, so nobody gets one because something else changed (`local()`).
+ */
+
+/** What this needs of the workspace. */
+export interface Town {
+  readonly db: Db;
+  readonly blueprint: Blueprint;
+  time(): Date;
+  roles(actor: Actor): Role[];
+  runsWorkspace(actor: Actor): boolean;
+  invites(actor: Actor, collection: string): Grant[];
+  raw(collection: string, id: unknown): Row | null;
+  over(collection: string, now: Date, vars?: Record<string, Var>, alias?: string): Make;
+  evaluate(sources: (string | Node)[], make: Make, record?: Subject): SqlValue[];
+  /** Which of these conditions hold for each of these records. */
+  meets(collection: string, conditions: (string | Node)[], ids: string[]): Map<string, boolean[]>;
+  called(who: Actor, reader?: Actor | null): string;
+  put(tx: Tx, collection: string, id: string, before: Row | null, after: Data | null): number;
+  /** The ids of those with a way in whom a condition holds for, 200 at most. */
+  fits(collection: string, where: string | undefined): string[];
+}
+
+type Named = [name: string, role: Role];
+const YES: Node = { t: "lit", v: true };
+const NO: Node = { t: "lit", v: false };
+const SAFE = new Set(["id", "createdAt", "createdBy"]);
+
+const mine = (bp: Blueprint, collection?: string): Named[] => Object.entries(bp.roles ?? {}).filter(([, r]) => r.signIn && r.of && (collection === undefined || r.of === collection));
+
+/** The stored fields of a record that a condition goes by, through its formulas too. A path that leads out of the record is given back as it is. */
+function restsOn(bp: Blueprint, collection: string, source: string | Node, seen = new Set<string>()): { fields: Set<string>; out: string[] } {
+  const fields = new Set<string>(), out: string[] = [];
+  const known = bp.collections[collection]?.fields ?? {};
+  for (const path of pathsOf(source)) {
+    const [name] = path as [string];
+    const field = Object.hasOwn(known, name) ? known[name]! : null;
+    if (path.length > 1 || (!field && !SAFE.has(name)) || (field && (field.type === "rollup" || isFound(field)))) out.push(path.join("."));
+    else if (field && isComputed(field)) {
+      if (seen.has(name)) continue;
+      seen.add(name);
+      const more = restsOn(bp, collection, String((field as { expr?: string }).expr), seen);
+      for (const f of more.fields) fields.add(f);
+      out.push(...more.out);
+    } else if (field) fields.add(name);
+  }
+  return { fields, out };
+}
+
+/** Roles whose condition looks out of the record: somebody would get one without anybody having changed them. */
+export const local = (bp: Blueprint): Problem[] => mine(bp).flatMap(([name, { of, where }]) => {
+  const out = where && bp.collections[of!] ? restsOn(bp, of!, where).out : [];
+  return out.length ? [{ field: `roles.${name}.where`, message: `goes by ${out.join(", ")}, which is not in the record itself. A role people sign in with depends on fields of ${of} only, so that whoever gives it is known. Write it into a field, and let \`when\` keep it if it follows from something else` }] : [];
+});
+
+/** Whether an expression goes by the time. */
+function timely(bp: Blueprint, collection: string, n: Node, seen = new Set<string>()): boolean {
+  switch (n.t) {
+    case "lit": return false;
+    case "list": return n.items.some((i) => timely(bp, collection, i, seen));
+    case "unary": return timely(bp, collection, n.arg, seen);
+    case "binary": return timely(bp, collection, n.left, seen) || timely(bp, collection, n.right, seen);
+    case "call": return n.name === "now" || n.name === "today" || n.args.some((a) => timely(bp, collection, a, seen));
+    case "path": {
+      const field = bp.collections[collection]?.fields[n.path[0]!];
+      if (!field || field.type !== "formula" || seen.has(n.path[0]!)) return false;
+      seen.add(n.path[0]!);
+      return timely(bp, collection, parse(String((field as { expr?: string }).expr)), seen);
+    }
+  }
+}
+
+/** A condition that holds wherever the first one holds at any time: what goes by the clock counts as met. So a role that begins tomorrow is given today. */
+export function ever(bp: Blueprint, collection: string, n: Node, met = true): Node {
+  if (n.t === "binary" && (n.op === "and" || n.op === "or")) return { ...n, left: ever(bp, collection, n.left, met), right: ever(bp, collection, n.right, met) };
+  if (n.t === "unary" && n.op === "not") return { ...n, arg: ever(bp, collection, n.arg, !met) };
+  return timely(bp, collection, n) ? (met ? YES : NO) : n;
+}
+
+/** What is put in the place of a field. undefined leaves it. */
+type Put = (name: string) => Node | undefined;
+function replaced(n: Node, put: Put): Node {
+  switch (n.t) {
+    case "lit": return n;
+    case "list": return { ...n, items: n.items.map((i) => replaced(i, put)) };
+    case "unary": return { ...n, arg: replaced(n.arg, put) };
+    case "binary": return { ...n, left: replaced(n.left, put), right: replaced(n.right, put) };
+    case "call": return { ...n, args: n.args.map((a) => replaced(a, put)) };
+    case "path": return (n.path.length === 1 && put(n.path[0]!)) || n;
+  }
+}
+const literal = (v: unknown): Node => (Array.isArray(v) ? { t: "list", items: v.map(literal) } : { t: "lit", v: (v ?? null) as never });
+
+/** The conditions of the roles people sign in with, by collection and role, with their formulas written out, so that they can be asked without this blueprint. */
+type Terms = Record<string, Record<string, Node | null>>;
+function terms(bp: Blueprint): Terms {
+  const out: Terms = {};
+  for (const [name, { of, where }] of mine(bp)) {
+    const known = bp.collections[of!]?.fields ?? {};
+    const open = (n: Node): Node => replaced(n, (f) => (Object.hasOwn(known, f) && known[f]!.type === "formula" ? open(parse(String((known[f] as { expr?: string }).expr))) : undefined));
+    (out[of!] ??= {})[name] = where ? open(parse(where)) : null;
+  }
+  return out;
+}
+
+const decidedBy = (bp: Blueprint, collection: string): string[] => [...new Set(mine(bp, collection).flatMap(([, r]) => (r.where ? [...restsOn(bp, collection, r.where).fields] : [])))];
+
+/** What decides the roles of those who have a way in, as it is. decides is null when their record is gone. then is the same by the names the fields had before. */
+export interface Standing {
+  people: { collection: string; id: string; decides: Data | null; then?: Data }[];
+  terms: Terms;
+}
+/** For going back to an earlier moment, where only the database is at hand. renames are those since that moment. */
+export function standing(db: Db, renames: Rename[]): Standing {
+  const body = db.all("SELECT body FROM blueprints ORDER BY rev DESC LIMIT 1")[0]?.body;
+  const bp = body ? (JSON.parse(String(body)) as Blueprint) : null;
+  if (!bp) return { people: [], terms: {} };
+  return { terms: terms(bp), people: [...new Set(mine(bp).map(([, r]) => r.of!))].flatMap((collection) => {
+    const fields = decidedBy(bp, collection);
+    const other = renames.filter((r) => r.collection === collection).map((r) => [r.from, r.to] as [string, string]);
+    return db.all(`SELECT id, data, deleted_at FROM ${table(collection)} WHERE id IN (SELECT member FROM keys WHERE revoked_at IS NULL UNION SELECT member FROM passkeys)`).map((r) => {
+      const data = JSON.parse(String(r.data)) as Data;
+      const decides = r.deleted_at ? null : Object.fromEntries(fields.map((f) => [f, data[f] ?? null]));
+      return { collection, id: String(r.id), decides, ...(decides && other.length ? { then: namedBefore(decides, other) } : {}) };
+    });
+  }) };
+}
+
+export class Persons {
+  private readonly home: Town;
+  constructor(home: Town) {
+    this.home = home;
+  }
+
+  /** Which of these roles each of these records has. always counts the clock as met. */
+  private met(roles: Named[], collection: string, ids: string[], always = false): Map<string, string[]> {
+    const { blueprint: bp } = this.home;
+    const met = this.home.meets(collection, roles.map(([, { where }]) => (!where ? YES : always ? ever(bp, collection, parse(where)) : where)), ids);
+    return new Map(ids.map((id) => [id, roles.filter((_, i) => met.get(id)?.[i]).map(([name]) => name)]));
+  }
+
+  /** Where somebody's record is. */
+  place(id: string): string | null {
+    for (const c of new Set(mine(this.home.blueprint).map(([, r]) => r.of!))) {
+      const row = this.home.blueprint.collections[c] ? this.home.raw(c, id) : null;
+      if (row && !row.deletedAt) return c;
+    }
+    return null;
+  }
+
+  /** Whether this is the id of a record people sign in with, be it deleted. Nobody else gets such an id. */
+  taken = (id: string): boolean => [...new Set(mine(this.home.blueprint).map(([, r]) => r.of!))].some((c) => this.home.blueprint.collections[c] && this.home.raw(c, id));
+
+  /** Somebody with the roles they have at this moment, or null. */
+  who(id: string): Actor | null {
+    const of = this.place(id);
+    const roles = of ? this.met(mine(this.home.blueprint, of), of, [id]).get(id)! : [];
+    const actor = { id, name: id, role: roles[0]!, ...(roles.length > 1 ? { roles } : {}), kind: "person", of: of! } as const;
+    // Looked up each time and never written down, so that erasing the record is enough to forget them.
+    return roles.length ? { ...actor, name: this.home.called(actor) } : null;
+  }
+
+  /** The roles somebody has or can have as their record stands, whatever the day. */
+  held(id: string): string[] {
+    const of = this.place(id);
+    return of ? this.met(mine(this.home.blueprint, of), of, [id], true).get(id)! : [];
+  }
+
+  /** Who of those with a way in has these roles at this moment. Nobody else could answer or be told. */
+  having(names: string[]): string[] {
+    const { blueprint: bp } = this.home;
+    const found = new Set<string>();
+    for (const [name, { of, where }] of mine(bp)) if (names.includes(name)) for (const id of this.home.fits(of!, where)) found.add(id);
+    return [...found];
+  }
+
+  /** Who of these can get in, or is about to: with a key, a device, or an invitation that still works. */
+  private withWayIn = (ids: string[]): string[] => this.home.db.all(
+    "SELECT DISTINCT value AS id FROM json_each(?1) j WHERE EXISTS (SELECT 1 FROM keys WHERE member = j.value AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?2)) OR EXISTS (SELECT 1 FROM passkeys WHERE member = j.value)",
+    JSON.stringify(ids), this.home.time().toISOString()).map((r) => String(r.id));
+  /** Whether somebody has ever been in. Whoever gets a code for them now would pass for them. */
+  private entered = (id: string): boolean => this.home.db.all("SELECT 1 FROM keys WHERE member = ?1 AND scope NOT IN ('join','connect') UNION ALL SELECT 1 FROM passkeys WHERE member = ?1 LIMIT 1", id).length > 0;
+
+  /** Which of these roles somebody cannot give, since they may do more than any one role of their own. */
+  beyondOwn(actor: Actor, names: string[]): string[] {
+    const { blueprint: bp } = this.home;
+    const own = rolesOf(actor).flatMap((n) => (bp.roles?.[n] ? [[n, bare(bp.roles[n]!)] as Named] : []));
+    const named = Object.values({ ...bp.collections, ...bp.actions }).flatMap(({ approver }) => (approver ? [namesSaid(approver)] : []));
+    return names.filter((name) => !own.some(([mineName, role]) => !beyond([bp, role], [bp, bare(bp.roles![name]!)]).length && named.every((who) => !who.includes(name) || who.includes(mineName))));
+  }
+
+  /**
+   * Nobody gives more than they have, neither themselves nor others. Asked at the end of every change, when all that it set off is there. A job gives
+   * nothing by itself either: what it goes by may have been written by anybody, and the job by an AI.
+   */
+  gives(tx: Tx) {
+    const { blueprint: bp } = this.home;
+    if (tx.actor.role === "owner") return;
+    for (const collection of new Set(mine(bp).map(([, r]) => r.of!))) {
+      const decide = decidedBy(bp, collection);
+      const moved = [...tx.entries.values()].filter((e) => e.collection === collection && e.after && !(e.before && decide.every((f) => alike(e.before![f] ?? null, e.after![f] ?? null))));
+      const ids = moved.length ? this.withWayIn(moved.map((e) => e.record)) : [];
+      if (!ids.length) continue;
+      const known = new Map<string, string[]>();
+      for (const [id, held] of this.met(mine(bp, collection), collection, ids, true)) {
+        // What decides one's own roles is for somebody else to write, even where it stays below.
+        const more = id === tx.actor.id ? held : held.filter((name) => (known.has(name) || known.set(name, this.beyondOwn(tx.actor, [name])), known.get(name)!.length));
+        if (!more.length) continue;
+        if (tx.approver && !this.isBoss(tx.approver)) fail("refused", "Only the owner can give this role", "Ask for it by itself, so that the owner decides.");
+        const roles = more.map((r) => bp.roles![r]!.label ?? r);
+        tx.notes.push({ gives: id, roles });
+        if (!tx.approver) tx.asks.push({ why: `gives ${roles.join(", ")}`, by: null });
+      }
+    }
+  }
+  private isBoss = (id: string) => this.home.db.all("SELECT 1 FROM members WHERE id = ? AND role = 'owner'", id).length > 0;
+
+  /** Whether this actor may hand somebody a way in, and whether the owner has to be asked. */
+  mayInvite(actor: Actor, id: string, device: boolean): { ask: boolean } {
+    const of = this.place(id);
+    const may = of ? this.home.invites(actor, of) : [];
+    const wheres = may.flatMap((g) => g.where ?? []);
+    const ok = may.length > wheres.length || (wheres.length > 0 && this.home.evaluate(wheres, this.home.over(of!, this.home.time(), { actor: actorVar(actor) }), { collection: of!, id }).includes(1));
+    if (!ok) return fail("forbidden", "You may not invite this person", "can.<collection>.invite says whom a role invites.");
+    return { ask: device || this.entered(id) || this.beyondOwn(actor, this.held(id)).length > 0 };
+  }
+
+  /**
+   * Whether somebody is in because this one handed them the way in, or because one of those did in turn. They do not decide what this one asks for: nobody
+   * else may ever have seen them. Those the owner let in, or an AI of the owner, are known.
+   */
+  broughtIn(id: string, by: string): boolean {
+    if (!this.place(id)) return false;
+    return this.home.db.all(
+      `WITH RECURSIVE up(id) AS (SELECT made_by FROM keys WHERE member = ?1 AND made_by IS NOT NULL UNION SELECT k.made_by FROM keys k JOIN up ON k.member = up.id WHERE k.made_by IS NOT NULL)
+       SELECT 1 FROM up WHERE id = ?2 LIMIT 1`, id, by).length > 0;
+  }
+
+  /** The language they last used. */
+  speaks(id: string, accept?: string | null): string {
+    if (accept && accept.slice(0, 200) !== recall(this.home.db, `lang:${id}`)) remember(this.home.db, `lang:${id}`, accept.slice(0, 200));
+    return recall(this.home.db, `lang:${id}`) ?? "";
+  }
+
+  /** Takes away every way in of these. The owner stays the owner, also without a record. */
+  private shut(ids: string[]): string {
+    const some = JSON.stringify(ids.filter((id) => !this.home.db.all("SELECT 1 FROM members WHERE id = ?", id).length));
+    for (const t of ["keys", "passkeys", "devices", "sessions", "notices"]) this.home.db.all(`DELETE FROM ${t} WHERE member IN (SELECT value FROM json_each(?))`, some);
+    return some;
+  }
+
+  /** Before records are erased, or some of their fields. Where what decided a role goes, nothing says any more that somebody had left, so they are let in anew. */
+  erased(collection: string, ids: string[], fields?: Data) {
+    const { blueprint: bp, db } = this.home;
+    if (!mine(bp, collection).length) return;
+    if (fields) {
+      const gone = decidedBy(bp, collection).filter((f) => Object.hasOwn(fields, f));
+      const some = gone.length ? this.withWayIn(ids) : [];
+      return void (some.length && this.shut(some.filter((id) => { const data = this.home.raw(collection, id)?.data; return data && gone.some((f) => !alike(data[f] ?? null, fields[f] ?? null)); })));
+    }
+    const some = this.shut(ids);
+    db.all("DELETE FROM meta WHERE key IN (SELECT 'lang:' || value FROM json_each(?))", some);
+  }
+
+  /**
+   * After the whole workspace went back to an earlier moment: what decides people's roles stays as it was just before, like the members do. Otherwise
+   * whoever was let go since would be in again, with the key they had. Where the roles themselves went by something else then, whoever would have one now
+   * that they did not have just before is let in anew.
+   */
+  restore(tx: Tx, { people, terms: after }: Standing) {
+    const { blueprint: bp } = this.home;
+    const out: string[] = [];
+    const before = terms(bp);
+    for (const { collection, id, decides, then = decides } of people) {
+      const known = bp.collections[collection]?.fields;
+      const now = known ? this.home.raw(collection, id) : null;
+      if (!decides || !known || !now || now.deletedAt) { out.push(id); continue; }
+      const fields = Object.entries(then!).filter(([f, v]) => known[f] && !alike(now.data[f] ?? null, v));
+      if (fields.length) this.home.put(tx, collection, id, now, { ...now.data, ...Object.fromEntries(fields) });
+      if (alike(before[collection] ?? {}, after[collection] ?? {})) continue;
+      const had = (role: string) => {
+        const where = after[collection]?.[role];
+        if (!where) return where === null;
+        // What the later blueprint went by may mean nothing to this one. Then nobody can say that they had it.
+        try { return this.home.meets(collection, [replaced(where, (f) => (Object.hasOwn(decides, f) ? literal(decides[f]) : undefined))], [id]).get(id)![0]!; } catch { return false; }
+      };
+      if (!this.held(id).every(had)) out.push(id);
+    }
+    if (out.length) this.shut(out);
+  }
+
+  /** Those with a way in, for the list of the owner. */
+  list = (): string[] => this.home.db.all("SELECT member FROM keys WHERE revoked_at IS NULL UNION SELECT member FROM passkeys").map((r) => String(r.member)).filter((id) => this.place(id));
+}
+
+/** A role by what it may do alone. */
+const bare = ({ of: _, where: __, signIn: ___, ...r }: Role): Role => r;
