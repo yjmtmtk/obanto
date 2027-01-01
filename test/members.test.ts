@@ -4,7 +4,7 @@ import { openDb } from "../src/node.ts";
 import type { SqlRow } from "../src/sql.ts";
 import type { Data } from "../src/types.ts";
 import { Workspace } from "../src/workspace.ts";
-import { banto, joined, open, owner, refuses } from "./helpers.ts";
+import { banto, inUse, joined, open, owner, refuses } from "./helpers.ts";
 
 const shop = (): Data => ({
   name: "Shop", collections: { crew: { title: "name", fields: { name: { type: "text" }, until: { type: "date" } } }, jobs: { fields: { title: { type: "text" } } } },
@@ -75,4 +75,13 @@ test("one that waited since before 0.21 is not opened, rather than what was open
   new Workspace(db).people.open();
   db.all("CREATE TABLE asks (id TEXT)");
   assert.match(refuses("refused", () => new Workspace(db), /before 0\.21/).hint!, /0\.60\.2/);
+});
+
+test("what was asked with an end before does not become a role without one", () => {
+  const s = open(shop());
+  inUse(s.workspace);
+  const { change } = s.do(banto, "save_member", { id: "till", role: "till", kind: "agent" });
+  s.db.all("UPDATE changes SET steps = json_set(steps, '$[0].input.terms', json('{\"till\":{\"until\":\"2027-03-31\"}}')) WHERE id = ?", change);
+  refuses("refused", () => s.do(owner, "decide", { change, approve: true }), /no end any more/);
+  assert.equal(s.workspace.people.member("till"), null);
 });

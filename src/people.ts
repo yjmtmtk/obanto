@@ -185,6 +185,8 @@ export class People {
     if (!MEMBER_ID.test(id) || ["public", "system"].includes(id)) fail("invalid", "A member id uses lowercase letters, digits, - and _, up to 40 characters");
     const old = this.db.all("SELECT * FROM members WHERE id = ?", id)[0];
     if (input.role !== undefined && input.roles !== undefined) fail("invalid", "Send either role or roles", "Either one replaces every role the member has.");
+    // Asked with an earlier version, for a time only. Without its end it would be more than what somebody agreed to.
+    if (input.terms !== undefined) fail("refused", "A role of a member has no end any more", "People who work here are records: write the last day into theirs.");
     const was = old ? rolesIn(old) : [];
     const given = (input.roles as unknown[] | undefined) ?? (input.role === undefined && old ? was : [input.role ?? ""]);
     // Whoever runs the workspace does so first of all, whatever groups they are in.

@@ -597,7 +597,7 @@ How the app does it: [Sign-in for your own app](rest.md#sign-in-for-your-own-app
 
 - **Only the blueprint comes over.** Records made or changed in the copy stay there, and so do roles given to members. The real records never change by a trial.
 - **Nothing leaves the copy.** Messages to `hooks` and notices to phones are kept back; `messages` in the copy shows what would have been sent. `jobs` and `when` run there. Keys, invitations, exports, imports and links to files are not to be had there.
-- **Everybody is who they are here**, with the same key, device and AI. Someone who gets another role here gets it there too. To try another role, use `save_member` in the copy. A request there has a page of its own that says it is a trial.
+- **Everybody is who they are here**, with the same key, device and AI. Someone who gets another role here gets it there too. To try another role, change their record in the copy. A request there has a page of its own that says it is a trial.
 - **The contents are real.** To let more people look, leave fields out: `"blank": ["customers.name", "customers.phone"]`. A text becomes the name of the field and a number, such as `Name 12`. Anything else is empty, and names of files go too. It happens before anything is copied. A field that is `required` can be left out only when it is a text without `pattern`.
 - What `purge` or `erase` takes out here goes from the copy as well, and what somebody reads there counts toward the `limit` of `reads` here.
 - When both changed the blueprint, they come together. Where both changed the same thing differently, `apply` refuses and `details` has both. Decide which is meant, make it so in the copy, and try again.
