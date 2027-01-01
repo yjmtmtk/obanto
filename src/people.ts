@@ -1,5 +1,5 @@
 import { appName, PUBLIC, rolesOf, SYSTEM_ACTOR } from "./actors.ts";
-import { SESSION, SESSION_MAX } from "./blueprint.ts";
+import { connectedMs, invitedMs, SESSION, SESSION_MAX } from "./blueprint.ts";
 import type { Tx } from "./change.ts";
 import { fail, failTo } from "./errors.ts";
 import type { Events } from "./events.ts";
@@ -15,12 +15,10 @@ import type { Actor, Blueprint, Data, Kind, Role } from "./types.ts";
 
 const MEMBER_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 const INVITE_MAX = 20;
-/** How long an invitation works, and every link that registers a device. */
-export const INVITE_DAYS = 7;
 /** How long the code works that somebody's AI makes for their next one. They are sitting there, so it is short: whoever else gets hold of it has little time. */
 const NEXT_MS = HOUR;
-/** A connection ends when nobody has used it for this long. */
-export const UNUSED_DAYS = 90;
+/** For how long a use of a connection may go unnoted, so that not every call writes. */
+const unnoted = (ms: number) => Math.min(DAY, ms / 24);
 /** What the owner is called until somebody says their name. */
 export const UNNAMED = "Owner";
 /** How long a sign-in to an app lasts unless it says otherwise. */
@@ -249,7 +247,7 @@ export class People {
     if (ask || (host && device)) this.ask(tx, "invite");
     // A code that was made before and not used yet must not stay with whoever passes them on.
     else if (host || own) this.db.all("UPDATE keys SET revoked_at = ? WHERE member = ? AND scope = 'connect' AND revoked_at IS NULL", this.at, id);
-    const key = this.newKey(member.id, "invitation", device ? "join" : "connect", own ? NEXT_MS / DAY : INVITE_DAYS);
+    const key = this.newKey(member.id, "invitation", device ? "join" : "connect", own ? NEXT_MS / DAY : this.invitedMs / DAY);
     tx.notes.push({ invited: key.id, ...(device ? { device } : {}), member: member.id, name: member.name, role: [...new Set(all)].map(label).join(", "), ...(terms ? { terms: [...new Set(all)].flatMap((role) => [terms[role] ?? {}].flat().map((term) => ({ role: label(role), ...term }))) } : {}), ...(there ? {} : { added: true }) });
     return { ...key, member: member.id, name: member.name, invite: device ? "device" : "ai", ...(there ? {} : { added: true }),
       ...(own ? { message: "Show this code to your person: it connects one more AI of theirs, once, within an hour. They give it to that AI with the address in url, which says how. Never send it to anyone else." } : about()) };
@@ -379,7 +377,7 @@ export class People {
     return this.db.tx(() => {
       const member = "code" in who ? this.spend(who.code)?.id : who.member;
       if (!member) return null;
-      const key = this.newKey(member, label, scope, UNUSED_DAYS);
+      const key = this.newKey(member, label, scope, Number.isFinite(this.connectedMs) ? this.connectedMs / DAY : null);
       if ("code" in who) this.db.all("UPDATE keys SET used_by = ? WHERE hash = ?", key.id, who.code);
       return { ...key, member };
     });
@@ -437,12 +435,36 @@ export class People {
     const app = String(row?.scope).startsWith("app:") ? String(row!.scope).slice(4) : null;
     // An app that was taken out of the blueprint, or from this role, is out at once.
     if (!row || !actor || (app !== null && !this.mayEnter(actor, app))) return failTo("badKey", "unauthorized", "This key does not work", "Check that it is right and has not expired.");
-    // A connection goes on while it is used. Once a day is enough to know that.
-    const now = this.home.time().getTime();
-    if (["mcp", "cli"].includes(String(row.scope)) && row.expires_at && Date.parse(String(row.expires_at)) < now + (UNUSED_DAYS - 1) * DAY)
-      this.db.all("UPDATE keys SET expires_at = ? WHERE id = ?", new Date(now + UNUSED_DAYS * DAY).toISOString(), row.id!);
+    // A connection goes on while it is used. Once a day is enough to know that, and more often where the time is short.
+    if (["mcp", "cli"].includes(String(row.scope))) {
+      const now = this.home.time().getTime();
+      const ms = this.connectedMs;
+      const end = row.expires_at ? Date.parse(String(row.expires_at)) : Infinity;
+      if (end > now + ms || end < now + ms - unnoted(ms)) this.db.all("UPDATE keys SET expires_at = ? WHERE id = ?", Number.isFinite(ms) ? new Date(now + ms).toISOString() : null, row.id!);
+    }
     if (app !== null) return { actor: { ...actor, connection: String(row.id), app: appName(this.home.blueprint.apps![app]!.label ?? app) }, scope: String(row.scope) };
     return { actor: { ...actor, connection: String(row.id), ...(row.label ? { app: appName(String(row.label).replace(/ ?[(（]MCP[)）]$/, "")) } : {}) }, scope: String(row.scope) };
+  }
+
+  /** The time without use was changed: it counts for the connections there are, from when each was last used. */
+  spanConnections(before: string | undefined) {
+    const [old, ms] = [connectedMs(before), this.connectedMs];
+    if (old === ms) return;
+    const now = this.home.time().getTime();
+    const live = "scope IN ('mcp', 'cli') AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)";
+    if (!Number.isFinite(ms)) this.db.all(`UPDATE keys SET expires_at = NULL WHERE ${live}`, this.at);
+    // Nobody wrote down when those without an end were used, so they begin now.
+    else if (!Number.isFinite(old)) this.db.all(`UPDATE keys SET expires_at = ? WHERE ${live}`, new Date(now + ms).toISOString(), this.at);
+    // The last use may be a little later than what was noted. Nobody loses a connection for that.
+    else this.db.all(`UPDATE keys SET expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', expires_at, ?) WHERE ${live}`, `${(ms - old + (ms < old ? unnoted(old) : 0)) / 1000} seconds`, this.at);
+  }
+
+  get connectedMs(): number {
+    return connectedMs(this.home.blueprint.connections);
+  }
+
+  get invitedMs(): number {
+    return invitedMs(this.home.blueprint.invitations);
   }
 
   /** Whether this person may sign in to an app made elsewhere. */
@@ -468,7 +490,7 @@ export class People {
       if (this.db.all("SELECT 1 FROM members LIMIT 1").length) fail("refused", "This workspace is already open");
       this.put(null, { id: "owner", name: owner, role: "owner", kind: "person" });
       this.put(null, { id: "banto", name: "Banto", role: "banto", kind: "agent" });
-      return { owner: this.newKey("owner", "first key", "all", null).key, banto: this.newKey("banto", "first key", "all", null).key, invite: this.newKey("owner", "first invitation", "join", INVITE_DAYS).key };
+      return { owner: this.newKey("owner", "first key", "all", null).key, banto: this.newKey("banto", "first key", "all", null).key, invite: this.newKey("owner", "first invitation", "join", this.invitedMs / DAY).key };
     });
   }
 

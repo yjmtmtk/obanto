@@ -11,7 +11,7 @@ import { roles } from "./roles.ts";
 import { jobs, when } from "./triggers.ts";
 import { apps, hooks, inbox } from "./outside.ts";
 import { Params } from "./sql.ts";
-import { DAY, duration, offsetMinutes } from "./time.ts";
+import { DAY, duration, HOUR, offsetMinutes } from "./time.ts";
 import { checkLinks, linkScope } from "./links.ts";
 import { eventOf, happenedVar, kindOfWhen } from "./events.ts";
 import { checkLocks } from "./locks.ts";
@@ -29,7 +29,7 @@ export function validate(input: unknown, had?: Blueprint): Blueprint {
   const { bad, shape, entries } = shapes(problems);
   shape("", input, {
     name: "string", description: "string", timezone: "string", collections: "object",
-    actions: "object", roles: "object", hooks: "object", jobs: "object", when: "object", inbox: "object", apps: "object", plugins: "object", agentLimit: "string", session: "string", sessionMax: "string", keepFiles: "string", archive: "object",
+    actions: "object", roles: "object", hooks: "object", jobs: "object", when: "object", inbox: "object", apps: "object", plugins: "object", agentLimit: "string", session: "string", sessionMax: "string", invitations: "string", connections: "string", keepFiles: "string", archive: "object",
   }, ["name", "collections"]);
   if (kindOf((input as Data | null)?.collections) !== "object") throwProblems(problems);
   const bp = structuredClone(input) as unknown as Blueprint;
@@ -63,6 +63,8 @@ export function validate(input: unknown, had?: Blueprint): Blueprint {
     const ms = typeof bp[key] === "string" ? duration(bp[key]) : 0;
     if (ms === null || ms < 0 || ms > SESSION_MAX_MS) bad(key, "is written like 8h, from 0m to 7d");
   }
+  if (typeof bp.invitations === "string" && !(invitedMs(bp.invitations) >= HOUR && invitedMs(bp.invitations) <= INVITED_MAX_MS)) bad("invitations", "is written like 7d, from 1h to 90d");
+  if (typeof bp.connections === "string" && !(connectedMs(bp.connections) >= DAY)) bad("connections", "is written like 90d, at least 1d, or forever");
   if (typeof bp.agentLimit === "string" && !parseLimit(bp.agentLimit)) bad("agentLimit", "is written like 1000/hour (second minute hour day)");
   hooks(check);
   jobs(check);
@@ -333,6 +335,14 @@ function walk(value: unknown, visit: (expression: string) => void) {
 export const SESSION = "8h";
 export const SESSION_MAX = "24h";
 const SESSION_MAX_MS = 7 * DAY;
+
+const INVITED = "7d";
+const INVITED_MAX_MS = 90 * DAY;
+/** How long an invitation works, and every link that registers a device. */
+export const invitedMs = (text: string | undefined) => duration(text ?? INVITED)!;
+const CONNECTED = "90d";
+/** A connection ends when nobody has used it for this long. */
+export const connectedMs = (text: string | undefined) => (text === "forever" ? Infinity : duration(text ?? CONNECTED)!);
 
 /** Values such as ask.url in the messages about a request. */
 export const ASK: Var = {

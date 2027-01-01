@@ -375,7 +375,7 @@ async function operate(call: Call, workspace: Connection) {
     if (name === "invite" && input.member === "owner") {
       // The link that would register a device to approve the invitation is already the invitation.
       await api(workspace.request, "withdraw", { change: result.change });
-      return print({ url, member: "owner", message: "No device is registered yet. This link registers the first one. It works once, within 7 days." });
+      return print({ url, member: "owner", message: "No device is registered yet. This link registers the first one. It works once, within 7 days unless the blueprint sets another time (invitations)." });
     }
     result.url = url.replace("/join#", `/join?next=/${workspace.trial ? "trial/" : ""}ask/${String(result.change)}#`);
   }

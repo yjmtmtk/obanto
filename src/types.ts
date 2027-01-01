@@ -269,6 +269,10 @@ export interface Blueprint {
   session?: string;
   /** It ends this long after the device check, however often the person answers. 24h unless set. */
   sessionMax?: string;
+  /** How long an invitation works, and every link that registers a device, such as "1d". 7d unless set. */
+  invitations?: string;
+  /** How long a connection of an AI lasts without use, such as "30d", or "forever". 90d unless set. */
+  connections?: string;
   /** How long a file stays after its last use ends, such as "90d", or "forever". */
   keepFiles?: string;
   /** What is old and moves out of the database into files. */

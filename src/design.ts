@@ -13,6 +13,7 @@ import type { Jobs } from "./jobs.ts";
 import { alike, mergePatch } from "./json.ts";
 import type { Links } from "./links.ts";
 import type { Locks } from "./locks.ts";
+import type { People } from "./people.ts";
 import type { Phones } from "./phones.ts";
 import type { Post } from "./post.ts";
 import { askNotes, holdsBack, silentTells, spelledOut, type Uses, usesOf } from "./reach.ts";
@@ -46,6 +47,7 @@ export interface Basis {
   readonly phones: Phones;
   readonly copy: Copy;
   readonly arrival: Arrival;
+  readonly people: People;
   member(id: string): Actor | null;
   /** Every role that somebody has or will have. */
   rolesGiven(): Set<string>;
@@ -329,6 +331,7 @@ export class Design {
     if (!this.home.isOwner(tx.actor) && !tx.approver) tx.asks.push(...lost.map((why) => ({ why: `blueprint: ${why}` })));
     this.home.shelf.useBlueprint(tx.now.toISOString());
     if (changes.some((c) => c.path.endsWith("keepFiles"))) this.home.shelf.weighFree(tx.now.toISOString());
+    this.home.people.spanConnections(old.connections);
     if (changes.some((c) => c.path === "archive")) this.home.stacks.replan(), this.home.cold.replan();
     this.home.expiry.replan(old);
     // Nobody is asked again when it happens, so whoever agrees has to see now what the rules would take.

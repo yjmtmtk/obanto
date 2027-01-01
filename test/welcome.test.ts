@@ -249,3 +249,45 @@ test("an invitation works for 7 days", async () => {
   t.advance(0.2 * 86_400_000);
   assert.ok((await redeem(t, late)).error);
 });
+
+test("the owner sets how long invitations work and how long connections last without use", async () => {
+  const t = start();
+  await t.enter();
+  const day = 86_400_000;
+  const set = (patch: Data) => t.do(banto, "apply", { patch });
+  const works = async (key: string) => (await t.at("/mcp", {}, { Authorization: `Bearer ${key}` })).status !== 401;
+  for (const patch of [{ invitations: "91d" }, { invitations: "0h" }, { invitations: "forever" }, { connections: "12h" }, { connections: "soon" }]) refuses("invalid", () => set(patch));
+  for (const patch of [{ invitations: "30d" }, { connections: "91d" }, { connections: "forever" }]) assert.equal(set(patch).state, "waiting", "longer asks");
+
+  const before = await t.invite({ member: "mori", name: "Mori", role: "staff" });
+  assert.match(before.text, /within 7 days/);
+  assert.notEqual(set({ invitations: "1d" }).state, "waiting");
+  const made = await t.invite(sato);
+  assert.match(made.text, /within 1 day\./);
+  assert.match((await t.invite({ member: "ota", name: "Ota", role: "staff" }, "ja")).text, /使えるのは1日以内/);
+  assert.match(await (await t.at("/join")).text(), /works once, within 1 day\./);
+  const { access_token: key } = await redeem(t, made.code);
+  const late = await t.invite({ member: "abe", name: "Abe", role: "staff" });
+  t.advance(1.1 * day);
+  assert.ok((await redeem(t, late.code)).error);
+  const { access_token: idle } = await redeem(t, before.code);
+  assert.ok(idle, "one that was sent keeps the time it says");
+
+  t.advance(40 * day);
+  assert.ok(await works(key));
+  assert.notEqual(set({ connections: "30d" }).state, "waiting");
+  assert.ok(await works(key), "used just now");
+  assert.equal(await works(idle), false, "not used for 40 days");
+  t.advance(29 * day);
+  assert.ok(await works(key));
+  t.do(owner, "apply", { patch: { connections: "forever" } });
+  t.advance(900 * day);
+  assert.ok(await works(key));
+  set({ connections: "1d" });
+  for (let i = 0; i < 30; i++) {
+    t.advance(0.9 * day);
+    assert.ok(await works(key), "going on from use to use");
+  }
+  t.advance(1.1 * day);
+  assert.equal(await works(key), false);
+});

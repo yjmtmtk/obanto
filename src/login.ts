@@ -150,7 +150,7 @@ const sentence = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1
 async function keep(url: string, known: Known | undefined, answer: Data, self: string): Promise<string> {
   if (known?.key) await send(url, "/oauth/revoke", { token: known.key }).catch(() => {});
   save(url, { key: String(answer.access_token) });
-  return `Logged in to ${url}, as an AI with the role this person may give. It goes on while it is used, and ends after 90 days without use, or with: ${self} logout ${url}
+  return `Logged in to ${url}, as an AI with the role this person may give. It goes on while it is used, and ends after 90 days without use unless the workspace sets another time, or with: ${self} logout ${url}
 Try it: ${self} describe${Object.keys(workspaces()).length > 1 ? ` --workspace ${url}` : ""}`;
 }
 

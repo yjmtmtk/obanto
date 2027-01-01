@@ -10,7 +10,6 @@ import { givenTo, keysOf, signedAs } from "./identity.ts";
 import { loopback, redirectable } from "./address.ts";
 import type { Actor, Data } from "./types.ts";
 import type { Workspace } from "./workspace.ts";
-import { UNUSED_DAYS } from "./people.ts";
 
 /**
  * The entrance for AIs whose settings take no key, such as claude.ai and ChatGPT.
@@ -98,7 +97,7 @@ function permission(workspace: Workspace, o: { app: string; about: string; actio
   return page(
     o.speak.t("connectTitle"),
     `<p class="workspace">${escape(workspace.blueprint.name)}</p><h1>${t("connectTitle")}</h1><p>${t("connectAsk", { app: o.app, workspace: workspace.blueprint.name })}</p>${o.about}
-     <ul><li>${t("connectRole")}</li><li>${t("connectNoApprove")}</li>${o.device && o.chats && workspace.people.sessionMs ? `<li>${t("connectSession", { time: lasting(workspace.people.sessionText, o.speak) })}</li>` : ""}<li>${t("connectDays", { days: lasting(`${UNUSED_DAYS}d`, o.speak) })}</li></ul>
+     <ul><li>${t("connectRole")}</li><li>${t("connectNoApprove")}</li>${o.device && o.chats && workspace.people.sessionMs ? `<li>${t("connectSession", { time: lasting(workspace.people.sessionText, o.speak) })}</li>` : ""}<li>${Number.isFinite(workspace.people.connectedMs) ? t("connectDays", { days: lasting(workspace.people.connectedMs, o.speak) }) : t("connectAlways")}</li></ul>
      <form class="foot" method="post" action="${o.action}">${o.keep}<input type="hidden" name="passkey"><input type="hidden" name="decision" value="yes"><p class="bad" role="alert">${o.notice}</p>
      ${o.device ? `<div class="row"><button name="decision" value="no">${t("decline")}</button>${proving(workspace, o.purpose, t("connectProve"))}</div><div class="or">` : ""}
      <label>${t("connectKeyLabel")}<input name="key" type="password" autocomplete="off" placeholder="obnt_…"></label>

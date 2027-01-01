@@ -12,6 +12,7 @@
 - **Connections no longer end after 90 days.** They go on while they are used, and end after 90 days without use. Those you have now go on too. An app that was told 90 days when it connected may still ask to connect once more.
 - **An invitation that somebody else used first is noticed.** Whoever tries a used one reads what that can mean and whom to tell, the journal notes it, and the list of members names the connection that came from it.
 - Invitations, and links that register a device, work for 7 days instead of 3.
+- **You set both times.** Say "invitations should work for one day only" or "cut off AIs that nobody has used for 30 days", or "never". In the blueprint these are `invitations` and `connections`. Only making them longer asks you.
 - `obanto init` takes the time zone of your computer. Until now a new workspace was on UTC until somebody changed it. A blueprint sent without `timezone` keeps the one there is.
 
 ## 0.54.0

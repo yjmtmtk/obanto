@@ -1,5 +1,5 @@
 import { EMPTY } from "./blueprint.ts";
-import { type Voice, voice } from "./messages.ts";
+import { lasting, type Voice, voice } from "./messages.ts";
 import { UNNAMED } from "./people.ts";
 import type { Actor, Data } from "./types.ts";
 import type { Workspace } from "./workspace.ts";
@@ -19,7 +19,7 @@ export function forAi(name: string, origin: string): string {
 
 ## What your person has
 
-- **An invitation code**, obnt_… . It connects one AI, once, within 7 days. Connecting is all it does. Use it for nothing but the ways below, and do not repeat it in your answers.
+- **An invitation code**, obnt_… . It connects one AI, once, and only for a time, which the message with it says. Connecting is all it does. Use it for nothing but the ways below, and do not repeat it in your answers.
 - **Or a registered device.** Then they need no code: the page that opens asks the device, with Face ID, a fingerprint or a PIN. They can connect as many AIs as they like that way, in any browser.
 - **Or a link ${origin}/join#… .** It registers a device and is for the person alone. Never open it for them or use what stands after the #. Ask whether they have opened it on their phone and registered. If not, they do that first.
 - **Or another AI of theirs that is connected here.** Asked for a code for one more AI, it makes one at once, which works for an hour.
@@ -57,7 +57,9 @@ function invitation(workspace: Workspace, invited: Data, by: Actor, speak: Voice
   const { name } = workspace.blueprint;
   const from = by.name === UNNAMED ? name : speak.t("inviteFrom", { workspace: name, name: by.name });
   const letter = invited.invite === "ai" ? "inviteText" : invited.added ? "inviteDevice" : "inviteLater";
-  return { ...invited, text: speak.t(letter, { name: String(invited.name), from, workspace: name, url: String(invited.url), code: String(invited.code) }) };
+  // A letter in Japanese has no spaces around numbers, as people write one.
+  const time = lasting(workspace.people.invitedMs, speak).replace(/(\d) (?=\p{Script=Han})/u, "$1");
+  return { ...invited, text: speak.t(letter, { name: String(invited.name), from, workspace: name, url: String(invited.url), code: String(invited.code), time }) };
 }
 
 /** To each invitation in an answer, the words to send it with. */
