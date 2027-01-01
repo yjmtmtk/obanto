@@ -4,6 +4,13 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.55.0
+
+2027-01-01
+
+- **A new workspace on Cloudflare is kept near the people who use it.** Before, it was kept near whoever first opened it, and an AI that does this may run on another continent, which makes every step slower. `obanto deploy` now goes by the time zone of the workspace and says what it chose; `--near` chooses another place. Workspaces that are there already stay where they are, since Cloudflare never moves them. See [On Cloudflare](README.md#on-cloudflare).
+- After an upgrade, a workspace in use changes to the new version at once. Cloudflare may otherwise let it run the one before for up to five minutes, and the upgrade would look as if it had failed.
+
 ## 0.54.0
 
 2027-01-01
