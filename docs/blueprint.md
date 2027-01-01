@@ -394,7 +394,7 @@ When someone says "let me know when …", a `tell` step sends a notice to the ph
 "when": { "too_hot": { "on": "ovens.update", "if": "temp > 200 and before.temp <= 200", "run": "too_hot" } }
 ```
 
-- `tell` is the id of a member, a role (everyone who has it), or an expression that gives an id, such as `=staff.account`, or several, such as `=target.team`, or chooses between such names in quotes. Each person is told once. Telling anyone but the owner asks a person once, when the blueprint changes, because the notice may show them what they cannot read.
+- `tell` is the id of a member, a role (everyone who has it), or an expression that gives an id, such as `=target.cook`, or several, such as `=target.team`, or chooses between such names in quotes. Each person is told once. Telling anyone but the owner asks a person once, when the blueprint changes, because the notice may show them what they cannot read.
 - **`once`** tells the same person only once for the same value, however often the job runs. For something that comes back, put the period in: `"=target.id & month(today())"`. A condition that compares with `before` tells only when a line is crossed.
 - `list` puts one line for each record into the notice, up to 50, in the order of its own `sort` or that of the collection. With nothing on the list, no notice goes out.
 - `"hidden": true` keeps the words off the lock screen. The phone then only says that there is a notice, and shows it after checking that it is them. Use it for health, money and the like.

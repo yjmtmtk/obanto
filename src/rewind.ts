@@ -2,7 +2,7 @@ import { notAgain } from "./changes.ts";
 import { fail } from "./errors.ts";
 import type { Rename } from "./merge.ts";
 import { type Standing, standing } from "./persons.ts";
-import { ACCESS } from "./schema.ts";
+import { ACCESS, rowFor } from "./schema.ts";
 import { stacksAfter } from "./stacks.ts";
 import { type Db, namedBefore, type SqlRow } from "./sql.ts";
 import { DAY } from "./time.ts";
@@ -126,7 +126,7 @@ export function keep(db: Db, how: Pick<Kept, "token" | "at" | "to" | "undo">): K
     ...how,
     seq: Number(db.all("SELECT max(seq) n FROM journal")[0]?.n ?? 0),
     rev: Number(db.all("SELECT max(rev) n FROM blueprints")[0]?.n ?? 0),
-    tables: Object.fromEntries(ACCESS.map((name) => [name, db.all(`SELECT * FROM ${name}`)])),
+    tables: Object.fromEntries(ACCESS.map((name) => [name, db.all(`SELECT * FROM ${name}`).map((row) => rowFor(name, row))])),
     meta: db.all("SELECT key, value FROM meta WHERE key IN (SELECT value FROM json_each(?))", list),
     erased: db.all("SELECT DISTINCT json_extract(after,'$.purged') what FROM journal WHERE seq > ? AND collection IS NULL AND json_extract(after,'$.purged') IS NOT NULL AND json_extract(after,'$.fields') IS NULL", after(db, from)).map((r) => String(r.what)),
     emptied: emptiedSince(db, after(db, from), after(db, how.to)),

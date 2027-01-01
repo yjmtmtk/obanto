@@ -1,8 +1,7 @@
 import type { Core } from "./core.ts";
-import { wellNamed } from "./blueprint.ts";
+import { stored, wellNamed } from "./blueprint.ts";
 import { fail } from "./errors.ts";
-import { writtenOut } from "./rights.ts";
-import { createCollections, LAST, SYSTEM_TABLES, TABLES, tooOld } from "./schema.ts";
+import { createCollections, LAST, rowFor, SYSTEM_TABLES, TABLES, tooOld } from "./schema.ts";
 import { rereadSearch } from "./search.ts";
 import { recall, remember, type SqlRow } from "./sql.ts";
 import { createTables } from "./tables.ts";
@@ -108,14 +107,15 @@ export class Arrival {
   /** The blueprint that comes along. */
   private coming(): Blueprint {
     const row = this.db.all("SELECT row->>'body' AS body FROM arriving WHERE name = 'blueprints' ORDER BY row->>'rev' DESC LIMIT 1")[0];
-    return row ? writtenOut(JSON.parse(String(row.body)) as Blueprint) : fail("invalid", "Records come after the blueprint", "Send the table blueprints first.");
+    return row ? stored(row.body) : fail("invalid", "Records come after the blueprint", "Send the table blueprints first.");
   }
 
   private insert(name: string, rows: SqlRow[]) {
     if (!rows.length) return;
     const known = new Set(this.db.all("SELECT name FROM pragma_table_info(?)", name).map((r) => String(r.name)));
-    for (const row of rows) {
-      const columns = Object.keys(row).filter((c) => !TABLES[name]?.former?.includes(c));
+    for (const given of rows) {
+      const row = TABLES[name] ? rowFor(name, given) : given;
+      const columns = Object.keys(row);
       if (columns.some((c) => !known.has(c))) fail("invalid", `${name} has an unknown column`);
       this.db.all(`INSERT OR REPLACE INTO "${name}"(${columns.map((c) => `"${c}"`).join(",")}) VALUES(${columns.map(() => "?").join(",")})`, ...columns.map((c) => row[c]!));
     }

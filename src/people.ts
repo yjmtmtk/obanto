@@ -25,6 +25,8 @@ const APP_STAY = "1d";
 const RUNS = ["owner", "banto"];
 /** The roles in a row of members. Until 0.60 a role could end there. Where it did, the row names none, and whoever it is stays out. */
 const rolesIn = ({ role, roles }: Data): string[] => (roles ? (JSON.parse(String(roles)) as string[]) : role ? [String(role)] : []);
+/** Asked with an earlier version, for a time only. Without its end it would be more than what somebody agreed to. */
+const endless = (input: Data) => void (input.terms !== undefined && fail("refused", "A role of a member has no end any more", "People who work here are records: write the last day into theirs."));
 const having = (roles: string[]) => ({ role: roles[0]!, ...(roles.length > 1 ? { roles } : {}) });
 
 /** What this needs of the workspace. */
@@ -148,6 +150,7 @@ export class People {
   }
 
   private inviteOne(tx: Noted, input: Data): Data {
+    endless(input);
     const id = String(input.member);
     const record = this.row(id) ? null : this.home.persons.place(id);
     const there = this.row(id) !== undefined || record !== null;
@@ -185,17 +188,18 @@ export class People {
     if (!MEMBER_ID.test(id) || ["public", "system"].includes(id)) fail("invalid", "A member id uses lowercase letters, digits, - and _, up to 40 characters");
     const old = this.db.all("SELECT * FROM members WHERE id = ?", id)[0];
     if (input.role !== undefined && input.roles !== undefined) fail("invalid", "Send either role or roles", "Either one replaces every role the member has.");
-    // Asked with an earlier version, for a time only. Without its end it would be more than what somebody agreed to.
-    if (input.terms !== undefined) fail("refused", "A role of a member has no end any more", "People who work here are records: write the last day into theirs.");
+    endless(input);
     const was = old ? rolesIn(old) : [];
     const given = (input.roles as unknown[] | undefined) ?? (input.role === undefined && old ? was : [input.role ?? ""]);
+    // Whoever has none from before (rolesIn) is still renamed and stopped.
+    const none = given === was && !was.length;
     // Whoever runs the workspace does so first of all, whatever groups they are in.
     const roles = [...new Set(given.map(String))].sort((a, b) => Number(RUNS.includes(b)) - Number(RUNS.includes(a)));
     const role = roles[0] ?? "";
     const kind = String(input.kind ?? old?.kind ?? "person");
     const disabled = input.disabled ?? Boolean(old?.disabled);
     if (!["person", "agent"].includes(kind)) fail("invalid", "kind is person, or agent for an AI or a program");
-    const unknown = roles.length ? roles.find((r) => !RUNS.includes(r) && !Object.hasOwn(this.home.blueprint.roles ?? {}, r)) : "";
+    const unknown = roles.length || none ? roles.find((r) => !RUNS.includes(r) && !Object.hasOwn(this.home.blueprint.roles ?? {}, r)) : "";
     if (unknown !== undefined)
       fail("invalid", `There is no role "${unknown}"`, `Roles you can use: ${["owner", "banto", ...Object.keys(this.home.blueprint.roles ?? {})].join(", ")}`);
     if (kind === "person" && !RUNS.includes(role) && !(old?.kind === "person" && roles.every((r) => was.includes(r)))) fail("refused", "A person among the members is owner or banto", this.place());
@@ -204,7 +208,7 @@ export class People {
     if (RUNS.includes(roles[1] ?? "")) fail("invalid", "Nobody is owner and banto at once");
     if (role === "owner" && kind === "agent") fail("invalid", "An AI cannot be owner", "The role of the AI that runs the workspace is banto.");
     const now = this.home.time();
-    const member = { id, name: String(input.name ?? old?.name ?? id).slice(0, 100), ...having(roles), kind, disabled: disabled === true };
+    const member = { id, name: String(input.name ?? old?.name ?? id).slice(0, 100), ...(none ? { role: null } : having(roles)), kind, disabled: disabled === true };
     this.db.all(
       `INSERT INTO members(id,name,role,roles,kind,disabled,created_at) VALUES(?,?,?,?,?,?,?)
        ON CONFLICT(id) DO UPDATE SET name=excluded.name, role=excluded.role, roles=excluded.roles, kind=excluded.kind, disabled=excluded.disabled`,

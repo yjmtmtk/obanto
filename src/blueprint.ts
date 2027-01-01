@@ -3,7 +3,7 @@ import { JOURNAL_MIN } from "./stacks.ts";
 import { ObantoError, fail } from "./errors.ts";
 import { actorVar, compile, computeAll, daysOf, namesNobody, scope, type Scope, sentVar, type Var } from "./expr.ts";
 import { type Problem, record } from "./fields.ts";
-import { parseLimit } from "./rights.ts";
+import { parseLimit, writtenOut } from "./rights.ts";
 import { type Check, FIELD_NAME, kindOf, NAME, shapes } from "./shape.ts";
 import { collections } from "./collections.ts";
 import { actions } from "./actions.ts";
@@ -13,12 +13,31 @@ import { apps, hooks, inbox } from "./outside.ts";
 import { Params } from "./sql.ts";
 import { DAY, duration, HOUR, offsetMinutes } from "./time.ts";
 import { checkLinks, linkScope } from "./links.ts";
-import { eventOf, happenedVar, kindOfWhen } from "./events.ts";
+import { eventOf, happenedVar, happens, kindOfWhen } from "./events.ts";
 import { checkLocks } from "./locks.ts";
 import { alike } from "./json.ts";
 import { type Action, type Blueprint, type Collection, type Data, type Field, type Grant, isComputed, isExpression, isFound, type Trigger } from "./types.ts";
 
 export const EMPTY: Blueprint = { name: "New workspace", collections: {} };
+
+/**
+ * A blueprint as it was stored, perhaps by an earlier version. What there is no more is left out here, so that nothing else has to know that it ever was:
+ * entries of when about something that does not happen any more, such as member.join, and invite of a role, both until 0.60. gone hears what that was.
+ */
+export function stored(body: unknown, gone: (path: string) => void = () => {}): Blueprint {
+  const bp = JSON.parse(String(body)) as Blueprint;
+  for (const [name, { on }] of Object.entries(bp.when ?? {}))
+    if (![on].flat().every((event) => happens(bp, event))) {
+      delete bp.when![name];
+      gone(`when.${name}`);
+    }
+  for (const [name, role] of Object.entries(bp.roles ?? {}) as [string, Data][])
+    if ("invite" in role) {
+      delete role.invite;
+      gone(`roles.${name}.invite`);
+    }
+  return writtenOut(bp);
+}
 
 /**
  * Checks a blueprint. Returns every mistake at once, because one at a time costs an AI many round trips.
@@ -283,8 +302,6 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
   for (const [name, when] of Object.entries(bp.when ?? {})) {
     const collection = [when.on].flat()[0]!.split(".")[0]!;
     const kind = kindOfWhen(when);
-    // One from before, about something that does not happen any more, such as member.join until 0.60. It stays as it is until somebody changes the blueprint.
-    if (kind === null && !bp.collections[collection]) continue;
     const make: Partial<Scope> = kind === null
       ? { vars: { actor: someone, before: earlierVar(bp, collection, null) }, ...row(collection) }
       // Only when all of them are about a record do its fields have a name here.

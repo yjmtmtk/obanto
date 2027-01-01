@@ -43,7 +43,7 @@ function stepShape({ bp, bad, shape }: Check, path: string, a: Action, step: unk
     for (const key of ["set", "create", "unless", "as", "update", "delete", "where", "find", "sort", "message"] as const)
       if (s[key] !== undefined) bad(`${path}.${key}`, "does not go with tell. Write another step");
     if (!s.title) bad(`${path}.title`, "is required with tell");
-    if (!s.tell) bad(`${path}.tell`, 'is the id of a member, a role, or an expression that gives the id, such as "=staff.account"');
+    if (!s.tell) bad(`${path}.tell`, 'is the id of a member, a role, or an expression that gives the id, such as "=target.cook"');
     if (s.list !== undefined && shape(`${path}.list`, s.list, { from: "string", where: "string", line: "string", sort: "string" }, ["from", "where", "line"]) && !bp.collections[s.list.from])
       bad(`${path}.list.from`, `there is no collection "${s.list.from}"`);
     return;

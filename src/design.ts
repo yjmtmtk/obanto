@@ -1,6 +1,6 @@
 import type { Core } from "./core.ts";
 import { agree } from "./assent.ts";
-import { validate } from "./blueprint.ts";
+import { stored, validate } from "./blueprint.ts";
 import { namesIn } from "./outside.ts";
 import type { Tx, WriteOptions } from "./change.ts";
 import { type Change, diff, loosensProof } from "./diff.ts";
@@ -10,7 +10,7 @@ import { local } from "./persons.ts";
 import { type Problem, record as checkRecord } from "./fields.ts";
 import { alike, mergePatch } from "./json.ts";
 import { askNotes, holdsBack, silentTells, spelledOut, type Uses, usesOf } from "./reach.ts";
-import { blindTo, cannotCreate, grantOf, readable, showTo, writtenOut } from "./rights.ts";
+import { blindTo, cannotCreate, grantOf, readable, showTo } from "./rights.ts";
 import { createCollections } from "./schema.ts";
 import { renameSearch } from "./search.ts";
 import { type Actor, type Blueprint, type Data, isComputed, isFound, isSystemField } from "./types.ts";
@@ -46,7 +46,10 @@ export class Design {
     idle.push(...Object.entries(bp.roles ?? {}).filter(([, role]) => role.shortcuts !== undefined).map(([name]) => `Obanto has no shortcuts any more, so roles.${name}.shortcuts does nothing. Take it out: { "patch": { "roles": { "${name}": { "shortcuts": null } } } }`));
     const nobody = Object.entries(bp.roles ?? {}).filter(([name, role]) => role.approve && !role.signIn && !this.home.peopleNamed(bp, name).length)
       .map(([name]) => `Nobody can have the role ${name}, which approves: programs cannot, and people who work here are records. Give it of and signIn, see the guide blueprint`);
-    return [...askNotes(bp), ...idle, ...nobody, ...unset, ...lost, ...silentTells(bp), ...new Set(silent)];
+    const gone: string[] = [];
+    const now = this.home.db.all("SELECT body FROM blueprints WHERE rev = ?", this.home.rev)[0];
+    if (now) stored(now.body, (path) => void gone.push(`${path} is left out: Obanto has no such thing any more, and it did nothing. People who work here are records, see the guide blueprint`));
+    return [...askNotes(bp), ...gone, ...idle, ...nobody, ...unset, ...lost, ...silentTells(bp), ...new Set(silent)];
   }
 
   /** The blueprint that is sent: all of it, a patch, or an earlier revision. As it will be stored, with what the roles read written out. */
@@ -113,7 +116,7 @@ export class Design {
   /** Whether a field of this name was in the blueprint before, and this role did not see it. Records and the journal can still hold what was in it. */
   private wasHidden = (collection: string, field: string, role: string) => {
     const row = this.home.db.all("SELECT body FROM blueprints WHERE json_type(body, ?) IS NOT NULL ORDER BY rev DESC LIMIT 1", `$.collections."${collection}".fields."${field}"`)[0];
-    const then = row && writtenOut(JSON.parse(String(row.body)) as Blueprint);
+    const then = row && stored(row.body);
     return !!then && !(then.roles?.[role] && readable(then.roles[role], collection, field));
   };
 
@@ -328,7 +331,7 @@ export class Design {
   revision(rev: number): Blueprint {
     const row = this.home.db.all("SELECT body FROM blueprints WHERE rev = ?", rev)[0];
     if (!row) return fail("not_found", `There is no revision ${rev} of the blueprint`);
-    return writtenOut(JSON.parse(String(row.body)) as Blueprint);
+    return stored(row.body);
   }
 }
 

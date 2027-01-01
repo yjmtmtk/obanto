@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { leading, rolesOf, viaOf, voiceOf, workOf } from "./actors.ts";
 import { Arrival, type Ledge } from "./arrival.ts";
 import { type Books, Imports } from "./batches.ts";
-import { beforeVar, DAY_FIELDS, earlierVar, EMPTY, listOf, sorted } from "./blueprint.ts";
+import { beforeVar, DAY_FIELDS, earlierVar, EMPTY, listOf, sorted, stored } from "./blueprint.ts";
 import { add, type Entry, changesOf, differing, type Glimpse, isChange, KEEP_REQUESTS_MS, type Need, type Places, reasons, type Tx, Undone, type WriteOptions } from "./change.ts";
 import { Changes } from "./changes.ts";
 import { Copy, type Hull } from "./copy.ts";
@@ -34,7 +34,7 @@ import { type House, People } from "./people.ts";
 import { type Home, LINES_MAX, NOTICE_MAX, Phones } from "./phones.ts";
 import { Post, type Sender } from "./post.ts";
 import { beforehand, restsOnHidden, usesOf } from "./reach.ts";
-import { AGENT_LIMIT, asksFree, BUILTIN_ROLES, grantOf, invitesOf, parseLimit, runOf, type Sight, showsWhen, sightOf, tightest, writtenOut } from "./rights.ts";
+import { AGENT_LIMIT, asksFree, BUILTIN_ROLES, grantOf, invitesOf, parseLimit, runOf, type Sight, showsWhen, sightOf, tightest } from "./rights.ts";
 import { createCollections, createSystem, formerly, namesOf, rowOf, stagesOf, SYSTEM_TABLES, TABLES } from "./schema.ts";
 import { type Counter, Requests, ROLE } from "./requests.ts";
 import { type Lookout, Similar } from "./similar.ts";
@@ -427,7 +427,7 @@ export class Workspace {
     const rev = this.rev;
     if (this.loaded?.rev !== rev) {
       const row = this.db.all("SELECT body FROM blueprints WHERE rev = ?", rev)[0];
-      this.loaded = { rev, blueprint: row ? writtenOut(JSON.parse(String(row.body)) as Blueprint) : EMPTY };
+      this.loaded = { rev, blueprint: row ? stored(row.body) : EMPTY };
     }
     return this.loaded.blueprint;
   }

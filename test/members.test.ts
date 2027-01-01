@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { hear } from "../src/hear.ts";
 import { openDb } from "../src/node.ts";
+import { call, callAndWait } from "../src/ops.ts";
+import { type Kept, keep, pieces } from "../src/rewind.ts";
 import type { SqlRow } from "../src/sql.ts";
-import type { Data } from "../src/types.ts";
+import type { Actor, Data } from "../src/types.ts";
 import { Workspace } from "../src/workspace.ts";
-import { banto, inUse, joined, open, owner, refuses } from "./helpers.ts";
+import { banto, open, owner, refuses } from "./helpers.ts";
 
 const shop = (): Data => ({
   name: "Shop", collections: { crew: { title: "name", fields: { name: { type: "text" }, until: { type: "date" } } }, jobs: { fields: { title: { type: "text" } } } },
@@ -30,37 +34,59 @@ test("only an owner, whoever runs the workspace, and programs become members. Ev
   assert.equal(s.do(owner, "invite", { member: mio, gives: { [mio]: ["helper"] } }).invite, "ai");
 });
 
-/** A workspace as 0.60 left it: people among the members, with an end and with whoever brought them in. */
-function from060() {
+/** A workspace that 0.60.2 made: people among the members, with an end too, entries of when about them, some of which still wait, and requests. */
+function from060(earlier = false) {
   const db = openDb(":memory:");
-  const before = new Workspace(db);
-  before.people.open();
-  const bp = { ...shop(), roles: { ...(shop().roles as Data), lead: { can: { jobs: true }, invite: { till: 3 } } }, when: { hello: { on: "member.join", run: "jot" } }, actions: { jot: { steps: [{ create: "jobs", set: { title: "x" } }] } } };
-  db.all("INSERT INTO blueprints(rev,at,by,body) VALUES(1,'2026-12-01T00:00:00.000Z','owner',?)", JSON.stringify(bp));
-  for (const column of ["terms", "turns_at", "invited_by"]) db.all(`ALTER TABLE members ADD COLUMN ${column} TEXT`);
-  const w = new Workspace(db);
-  joined(w, "lea", "lead");
-  joined(w, "ben", ["till", "lead"]);
-  joined(w, "kim", "till");
-  db.all("UPDATE members SET role = '', terms = '[[\"till\",null,\"2099-01-01T00:00:00.000Z\"]]', turns_at = '2026-12-02T00:00:00.000Z', invited_by = 'lea' WHERE id = 'kim'");
-  return w;
+  for (const statement of readFileSync(new URL("from-0.60.sql", import.meta.url), "utf8").trimEnd().split(/;\n(?=CREATE |INSERT INTO ")/)) db.all(statement);
+  // Before 0.42 there were none of these.
+  if (earlier) for (const change of ["DROP INDEX members_turn", ...["terms", "turns_at", "invited_by"].map((column) => `ALTER TABLE members DROP COLUMN ${column}`)]) db.all(change);
+  const clock = { now: new Date("2027-01-01T09:20:00.000Z") };
+  const w = new Workspace(db, () => new Date(clock.now));
+  return { w, clock, do: (actor: Actor, op: string, input: Data = {}) => call(w, actor, op, input) as any, lea: w.people.member("lea")! };
 }
 
 test("people from before go on as they were, and nobody has more than they had", () => {
-  const w = new Workspace(from060().db);
-  assert.deepEqual([w.people.member("lea")?.role, w.people.member("ben")?.roles], ["lead", ["till", "lead"]]);
+  const s = from060();
+  const { w, lea } = s;
+  assert.deepEqual([lea.role, w.people.member("ben")?.roles, w.people.member("bot")?.role, w.people.member("ann")], ["lead", ["till", "lead"], "till", null]);
   assert.equal(w.people.member("kim"), null, "a role with an end is not one without");
-  assert.ok((w.create(w.people.member("lea")!, { collection: "jobs", data: { title: "a" } }, {}) as Data).record, "an event there is no more stops nothing");
-  w.tick();
-  refuses("forbidden", () => w.invite(w.people.member("lea")!, { member: "new", name: "New", role: "till" }, {}));
-  const apply = (patch: Data) => w.design.apply(owner, { patch }, {});
-  const e = refuses("invalid", () => apply({ name: "B" }));
-  assert.match(JSON.stringify(e.details), /roles\.lead\.invite.*is gone.*when\.hello\.on.*no event|when\.hello\.on.*no event.*roles\.lead\.invite.*is gone/);
-  assert.ok(apply({ name: "B", roles: { lead: { invite: null } }, when: { hello: null } }));
+  refuses("forbidden", () => s.do(lea, "invite", { member: "new", name: "New", role: "till" }));
+  for (const id of ["lea", "kim"]) {
+    assert.equal(s.do(owner, "save_member", { id, name: "K", disabled: true }).member.disabled, true);
+    assert.equal(w.people.member(id), null);
+  }
+  s.do(owner, "save_member", { id: "kim", disabled: false });
+  assert.equal(w.people.member("kim"), null);
+  refuses("refused", () => s.do(owner, "save_member", { id: "kim", role: "till" }), /owner or banto/);
+});
+
+test("what happened to members and is no more stands in the way of nothing", () => {
+  const s = from060();
+  assert.ok(s.do(s.lea, "create", { collection: "jobs", data: { title: "a" } }).record);
+  s.w.tick();
+  assert.deepEqual(s.w.db.all("SELECT 1 FROM inbox WHERE state = 'waiting'"), []);
+  s.clock.now = new Date("2027-01-02T03:00:01.000Z");
+  s.w.tick();
+  assert.equal(s.do(owner, "find", { collection: "jobs", where: "title == 'night'" }).records.length, 1, "what is due runs");
+  const gone = ["roles.lead.invite", "when.bye", "when.hello"];
+  const left = (notes: string[] = []) => notes.filter((n) => n.includes("is left out")).map((n) => n.split(" ")[0]).sort();
+  assert.deepEqual(left(s.do(owner, "plan", { patch: { name: "B" } }).notes), gone);
+  assert.deepEqual(left(s.do(owner, "apply", { patch: { name: "B" } }).notes), gone, "the next change says what went");
+  assert.deepEqual(left(s.do(owner, "apply", { patch: { name: "C" } }).notes), []);
+  assert.equal(s.do(owner, "apply", { revision: 1 }).revision, 4, "and it goes back to what was written then");
+  refuses("invalid", () => s.do(owner, "apply", { patch: { roles: { lead: { invite: { till: 1 } } } } }), /./);
+});
+
+test("what was asked with an end before does not become a role without one", () => {
+  const s = from060();
+  const waiting = s.w.db.all("SELECT id, steps FROM changes WHERE state = 'waiting' ORDER BY n");
+  assert.equal(waiting.length, 4);
+  for (const { id, steps } of waiting) refuses("refused", () => s.do(owner, "decide", { change: id, approve: true }), String(steps).includes("terms") ? /no end any more/ : /owner or banto/);
+  assert.deepEqual(s.w.db.all("SELECT id FROM members WHERE id GLOB 'w*'"), []);
 });
 
 test("it moves into a new workspace, where the old columns are left behind", () => {
-  const w = from060();
+  const { w } = from060();
   const tables = Object.fromEntries((w.dump(owner, {}) as { tables: string[] }).tables.map((table) => [table, (w.dump(owner, { table }) as { rows: SqlRow[] }).rows]));
   assert.ok("terms" in tables.members![0]!);
   const s = new Workspace(openDb(":memory:"));
@@ -70,18 +96,28 @@ test("it moves into a new workspace, where the old columns are left behind", () 
   refuses("refused", () => other.load(owner, { tables: { ...tables, asks: [{ id: "a" }] } }), /before 0\.21/);
 });
 
+test("a trial can be made of it, and it goes back to before the old columns were there", async () => {
+  const s = from060();
+  const copies = new Map<string, Workspace>();
+  s.w.trial.place = (token) => ({
+    hear: (message) => {
+      if (!copies.has(token)) copies.set(token, new Workspace(openDb(":memory:"), () => new Date(s.clock.now)));
+      return hear(copies.get(token)!, message, undefined);
+    },
+    end: async () => void copies.delete(token),
+  });
+  await callAndWait(s.w, owner, "start_trial", { reason: "x" }, true);
+  for (const who of [owner, s.lea]) assert.match(JSON.stringify(await callAndWait(s.w, who, "in_trial", { op: "create", input: { collection: "jobs", data: { title: "a" } } }, true)), /"record"/);
+
+  const kept = JSON.parse(pieces(keep(s.w.db, { token: "t", at: s.clock.now.toISOString(), to: "2027-01-01T09:18:00.000Z", undo: "u" })).join("")) as Kept;
+  const then = from060(true);
+  then.w.eraser.afterReturn(kept);
+  assert.deepEqual([then.w.people.member("lea")?.role, then.w.people.member("kim")], ["lead", null]);
+});
+
 test("one that waited since before 0.21 is not opened, rather than what was open in it being lost", () => {
   const db = openDb(":memory:");
   new Workspace(db).people.open();
   db.all("CREATE TABLE asks (id TEXT)");
   assert.match(refuses("refused", () => new Workspace(db), /before 0\.21/).hint!, /0\.60\.2/);
-});
-
-test("what was asked with an end before does not become a role without one", () => {
-  const s = open(shop());
-  inUse(s.workspace);
-  const { change } = s.do(banto, "save_member", { id: "till", role: "till", kind: "agent" });
-  s.db.all("UPDATE changes SET steps = json_set(steps, '$[0].input.terms', json('{\"till\":{\"until\":\"2027-03-31\"}}')) WHERE id = ?", change);
-  refuses("refused", () => s.do(owner, "decide", { change, approve: true }), /no end any more/);
-  assert.equal(s.workspace.people.member("till"), null);
 });

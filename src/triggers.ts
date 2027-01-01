@@ -1,4 +1,4 @@
-import { EVERY, eventOf, KINDS } from "./events.ts";
+import { EVERY, eventOf, happens, KINDS } from "./events.ts";
 import { scheduleProblems } from "./schedule.ts";
 import { type Check, NAME, targeted } from "./shape.ts";
 import { DAY, duration, MINUTE } from "./time.ts";
@@ -28,9 +28,9 @@ export function when(check: Check) {
     const places: string[] = [];
     const sorts = new Set<string>();
     for (const event of [on].flat()) {
-      const [collection, verb, more] = String(event).split(".");
+      const [collection, verb] = String(event).split(".");
       const other = eventOf(String(event));
-      if (other ? other.collection !== undefined && other.collection !== EVERY && !bp.collections[other.collection] : !bp.collections[collection!] || !["create", "update", "delete"].includes(verb!) || more) {
+      if (!happens(bp, String(event))) {
         bad(`${at}.on`, `there is no event "${event}" (such as bookings.create, bookings.export, *.export for every collection, ${Object.values(KINDS).flatMap((k) => ("within" in k ? [] : k.events)).join(", ")})`);
         continue;
       }

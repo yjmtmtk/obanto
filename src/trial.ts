@@ -8,6 +8,7 @@ import { newId, newSecret } from "./ids.ts";
 import { closes } from "./locks.ts";
 import { type Clash, merge, moves, type Rename } from "./merge.ts";
 import { renamesSince } from "./rewind.ts";
+import { rowFor } from "./schema.ts";
 import { mentions } from "./shelf.ts";
 import { namedBefore, PAGE_MAX, recall, remember, type SqlRow } from "./sql.ts";
 import { DAY } from "./time.ts";
@@ -300,7 +301,7 @@ export class Trial {
       const { token, since, until, rev } = t;
       await this.say(token, {
         do: "begin", about: { token, since, until, rev }, base: `${this.home.base}/trial`,
-        blueprint: this.db.all("SELECT * FROM blueprints WHERE rev = ?", rev)[0], members: this.db.all("SELECT * FROM members ORDER BY rowid"),
+        blueprint: this.db.all("SELECT * FROM blueprints WHERE rev = ?", rev)[0], members: this.db.all("SELECT * FROM members ORDER BY rowid").map((row) => rowFor("members", row)),
       });
       return next();
     }
@@ -460,10 +461,13 @@ export class Trial {
 
   private guest(actor: Actor, input: unknown): Guest {
     const { visit: _, ...who } = actor;
-    const row = (sql: string, id: string | undefined) => (id === undefined ? null : (this.db.all(sql, id)[0] ?? null));
+    const row = (table: string, column: string, id: string | undefined) => {
+      const there = id === undefined ? undefined : this.db.all(`SELECT * FROM ${table} WHERE ${column} = ?`, id)[0];
+      return there ? rowFor(table, there) : null;
+    };
     const files = mentions(input);
     return {
-      who, member: row("SELECT * FROM members WHERE id = ?", actor.id), session: row("SELECT * FROM sessions WHERE connection = ?", actor.connection),
+      who, member: row("members", "id", actor.id), session: row("sessions", "connection", actor.connection),
       reads: this.home.reads.today(actor.id),
       files: files.length ? this.db.all("SELECT id, name, type, size, by, at FROM files WHERE gone = 0 AND id IN (SELECT value FROM json_each(?))", JSON.stringify(files.slice(0, 1000))) : [],
     };

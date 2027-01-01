@@ -1,6 +1,7 @@
 import type { Core } from "./core.ts";
 import { agree } from "./assent.ts";
 import { rolesOf } from "./actors.ts";
+import { stored } from "./blueprint.ts";
 import type { Entry, Tx } from "./change.ts";
 import { fail } from "./errors.ts";
 import { actorVar, namesSaid, type Node, parse, pathsOf, table } from "./expr.ts";
@@ -121,7 +122,7 @@ export interface Standing {
 /** For going back to an earlier moment, where only the database is at hand. renames are those since that moment. */
 export function standing(db: Db, renames: Rename[]): Standing {
   const body = db.all("SELECT body FROM blueprints ORDER BY rev DESC LIMIT 1")[0]?.body;
-  const bp = body ? (JSON.parse(String(body)) as Blueprint) : null;
+  const bp = body ? stored(body) : null;
   if (!bp) return { people: [], terms: {} };
   return { terms: terms(bp), people: [...new Set(mine(bp).map(([, r]) => r.of!))].flatMap((collection) => {
     const fields = decidedBy(bp, collection);

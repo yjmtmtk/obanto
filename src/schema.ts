@@ -15,7 +15,7 @@ import { type Blueprint, type Data, isSystemField, type Row } from "./types.ts";
  * - words: whether it keeps words of records besides the records themselves. A number says that it does, and that purge clears it, in this order. Otherwise why nothing of a record gets there.
  * - moves: whether it goes along when the workspace moves. "last" are those with which the new place would no longer be the empty one it is (arrival.ts). Otherwise why it stays.
  * - back: what becomes of it when the whole database goes back to an earlier moment (rewind.ts).
- * - former: columns it had once. A workspace from then may still have them, and nothing reads them.
+ * - former: columns it had once. A workspace from then may still have them, nothing reads them, and rowFor() leaves them behind.
  * - order: the columns that put its rows in order, where it has no rowid.
  */
 interface Table { words: number | string; moves: "last" | "along" | { stays: string }; back: string; order?: string; former?: string[]; sql: string }
@@ -166,6 +166,12 @@ export const COPIES = named((t) => typeof t.words === "number").sort((a, b) => N
 export const SYSTEM_TABLES = named((t) => typeof t.moves === "string");
 export const LAST = named((t) => t.moves === "last");
 export const ACCESS = named((t) => t.back === AS_IT_IS);
+
+/** A row of such a table as it goes to another place, which may never have had the columns from before. Whatever takes rows out of one and puts them into another asks this. */
+export function rowFor<T extends Record<string, unknown>>(name: string, row: T): T {
+  const { former } = TABLES[name]!;
+  return former ? (Object.fromEntries(Object.entries(row).filter(([column]) => !former.includes(column))) as T) : row;
+}
 
 /** Until 0.20.0 requests, prepared changes and imports had a table each. Versions 0.21 to 0.60 bring them together when they open a workspace. */
 export const tooOld = () => fail("refused", "This workspace was last used with a version of Obanto before 0.21", "Use it once with version 0.60.2, then with this one: obanto upgrade --to 0.60.2");

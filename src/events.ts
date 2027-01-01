@@ -2,7 +2,7 @@ import type { Core } from "./core.ts";
 import { actorVar, scope, type Scope, type Var } from "./expr.ts";
 import type { Params } from "./sql.ts";
 import { duration } from "./time.ts";
-import type { Actor, Data, Field, When } from "./types.ts";
+import type { Actor, Blueprint, Data, Field, When } from "./types.ts";
 
 /**
  * What can set off an action beside a change to a record. Each event is one line of KINDS, and what an expression may ask about it is in happened.
@@ -45,6 +45,13 @@ export function eventOf(event: string): { kind: KindName; collection?: string; r
   for (const [name, kind] of Object.entries(kinds) as [KindName, Kind][])
     if (kind.within ? kind.events.includes(verb!) && more === undefined : kind.events.includes(event)) return { kind: name, ...(kind.within ? { collection: head! } : {}), record: head !== EVERY && !!kind.record?.includes(verb!) };
   return null;
+}
+/** Whether anything of this name happens in a workspace with this blueprint, a change to a record or something else. */
+export function happens(bp: Blueprint, event: string): boolean {
+  const [collection, verb, more] = event.split(".");
+  const other = eventOf(event);
+  if (other) return other.collection === undefined || other.collection === EVERY || Object.hasOwn(bp.collections, other.collection);
+  return Object.hasOwn(bp.collections, collection!) && ["create", "update", "delete"].includes(verb!) && more === undefined;
 }
 /** Whether an entry of when is about this event. */
 const isAbout = (when: When, event: string) => [when.on].flat().some((on) => on === event || (on.startsWith(`${EVERY}.`) && !!eventOf(event)?.collection && on.slice(EVERY.length) === event.slice(event.indexOf("."))));
