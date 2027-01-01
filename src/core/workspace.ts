@@ -4,7 +4,7 @@ import { leading, rolesOf, viaOf, voiceOf, workOf } from "../common/actors.ts";
 import { Arrival, type Ledge } from "./arrival.ts";
 import { type Books, Imports } from "./batches.ts";
 import { beforeVar, DAY_FIELDS, earlierVar, EMPTY, listOf, sorted, stored } from "../blueprint/blueprint.ts";
-import { add, type Entry, changesOf, differing, type Glimpse, isChange, KEEP_REQUESTS_MS, type Need, type Places, reasons, type Tx, Undone, type WriteOptions } from "./change.ts";
+import { add, type Entry, changesOf, differing, type Glimpse, isChange, KEEP_REQUESTS_MS, type Need, type Places, reasons, type Tx, undone, type WriteOptions } from "./change.ts";
 import { Changes } from "./changes.ts";
 import { Copy, type Hull } from "./copy.ts";
 import { Persons, type Town } from "./persons.ts";
@@ -2578,20 +2578,13 @@ export class Workspace {
    */
   private peek<T>(fn: () => T, at?: Date): T {
     const { clock } = this;
-    let out: { value: T } | undefined;
     try {
-      this.db.tx(() => {
-        if (at) this.clock = () => new Date(at);
-        out = { value: fn() };
-        throw new Undone();
-      });
-    } catch (e) {
-      if (!(e instanceof Undone)) throw e;
+      if (at) this.clock = () => new Date(at);
+      return undone(this.db, fn);
     } finally {
       this.clock = clock;
       this.forget();
     }
-    return out!.value;
   }
 
   // ---- Requests ----

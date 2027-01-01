@@ -3,7 +3,7 @@ import { fail } from "../common/errors.ts";
 import type { Rename } from "../blueprint/merge.ts";
 import { type Standing, standing } from "./persons.ts";
 import { ACCESS, rowFor } from "./schema.ts";
-import { stacksAfter } from "./stacks.ts";
+import { filesAfter } from "./vault.ts";
 import { type Db, namedBefore, type SqlRow } from "../sql/sql.ts";
 import { DAY } from "../common/time.ts";
 import type { Data } from "../common/types.ts";
@@ -159,8 +159,8 @@ export function putBack(db: Db, kept: Kept) {
 
   insert("files", kept.files, "INSERT OR IGNORE");
   for (const { id, gone, gone_at, name } of kept.gone) db.all("UPDATE files SET gone = ?1, gone_at = ?2, name = CASE WHEN ?3 = '' THEN '' ELSE name END, due_at = NULL WHERE id = ?4", gone!, gone_at!, name!, id!);
-  if (kept.stacks) stacksAfter(db, kept.stacks, kept.at);
-  if (kept.cold) stacksAfter(db, kept.cold, kept.at, "cold");
+  if (kept.stacks) filesAfter(db, kept.stacks, kept.at, "stacks");
+  if (kept.cold) filesAfter(db, kept.cold, kept.at, "cold");
   // One that was to go then may have been put to use since. Nothing goes before there was time to think again.
   const later = new Date(Date.parse(kept.at) + 7 * DAY).toISOString();
   db.all("UPDATE files SET due_at = ?1 WHERE gone = 0 AND due_at < ?1", later);

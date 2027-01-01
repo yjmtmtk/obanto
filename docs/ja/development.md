@@ -5,7 +5,7 @@
 これは、本体を直す人と AI のための決まりです。ワークスペースを作ったり使ったりするときは、[README](../../README.ja.md) の「AI へ」に従い、ワークスペースのフォルダで作業してください。
 
 - 設計図の書き方は [blueprint.md](blueprint.md)、設計の理由は [design.md](design.md)。
-- AI が賢く速くなるほど意味の無くなるもの（出来合いの画面など）は、置かない。AI が良くなるほど良くなる仕組み（守られる決まり、確認、帳簿、取り消しなど）を作る。何かを足すときは、いつもこれを問う（[design.md](design.md) の「何を作り、何を作らないか」）。
+- AI が賢く速くなるほど意味の無くなるもの（出来合いの画面など）は、置かない。AI が良くなるほど良くなる仕組み（守られる決まり、確認、変更履歴、取り消しなど）を作る。何かを足すときは、いつもこれを問う（[design.md](design.md) の「何を作り、何を作らないか」）。
 - 実行時の依存パッケージは増やさない。Node の型はがしで直接動くので、enum や parameter properties は使わない。
 - 書き込みは必ず `Workspace.write()`、読み取りは必ず `Workspace.select()` を通す。権限の判定を別の場所に書かない。
 - 式を評価する方法は SQL への変換だけ。JavaScript の評価器を足さない。
@@ -14,14 +14,14 @@
 - 芯（src/core/ とそれより下）は、サイトなど特定の使い道を知らない。サイトやアプリは外に作り、API を使う。プラグインはない。
 - src/core/workspace.ts から node: のうち Workers にないものを読み込まない。
 - web/、docs/blueprint.md、docs/rest.md、docs/guides/ を直したら `npm run assets`。
-- 速さを保つ。1 つの操作がデータベースに尋ねる回数は少なく、1 行ごとに尋ねない。増えていく表を端から端まで読まない。test/speed.test.ts が実行計画で確かめるので、操作を足したらそこにも足す。10 万件で測る。索引は、測って効いたときだけ足す。裏の仕事は小分けにする。速さのために、権限の確認や帳簿を省かない。
+- 速さを保つ。1 つの操作がデータベースに尋ねる回数は少なく、1 行ごとに尋ねない。増えていく表を端から端まで読まない。test/speed.test.ts が実行計画で確かめるので、操作を足したらそこにも足す。10 万件で測る。索引は、測って効いたときだけ足す。裏の仕事は小分けにする。速さのために、権限の確認や変更履歴を省かない。
 - 直すのは、見つかった場所ではなく原因。同じ原因がほかにもないか探し、それを決めている 1 か所で直し、次に同じものを自分で見つけるテストを足す。
 - src/core/workspace.ts には、切り離せないもの（権限、読み取り、取引、伺い）だけを置く。ほかは、部品として別のファイルに分ける（一覧は [design.md](design.md) の「形」）。部品は、ワークスペースの何を使うかをインターフェースに書き、src/core/workspace.ts の `own` から受け取る。新しく足すものも同じにする。
 - CLI の言葉の読み取りは src/cli/args.ts、ワークスペースへの接続は src/cli/connect.ts。コマンドを足すときは、src/cli.ts に関数を 1 つ書き、表に 1 つ足す。
 - 次のものは、1 か所だけで決める。ほかで決め直さない（全部の一覧は [CLAUDE.md](../../CLAUDE.md)）。
   - 何が変わったか: `tx.entries`。変化と数えるか: src/core/change.ts の `isChange()`。
   - 呼び出し 1 回で終わらない変更が、いまどの状態か: src/core/changes.ts。状態を変えるのは `move()` だけ。
-  - 役割が台帳や操作をどこまで使えるか: src/blueprint/rights.ts の `grantOf()` と `runOf()`。
+  - 役割がコレクションや操作をどこまで使えるか: src/blueprint/rights.ts の `grantOf()` と `runOf()`。
   - 役割の `true` が何を指すか: src/blueprint/rights.ts の `writtenOut()`（読むとき）と src/blueprint/reach.ts の `spelledOut()`（保存するとき）。
   - 読めないはずの項目が、誰に出ていくか: src/blueprint/reach.ts の `reaches()`。
   - 2 つの値が同じか: src/common/json.ts の `alike()`。

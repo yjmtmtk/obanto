@@ -11,6 +11,7 @@ import { spellAgain, spelled } from "../sql/search.ts";
 import { mentions } from "./shelf.ts";
 import { commonStart, hasOne, namesOne, remember, stripped } from "../sql/sql.ts";
 import type { Actor, Data } from "../common/types.ts";
+import { inArchive } from "./vault.ts";
 
 /** How many records one purge erases. A person looks through them before approving. */
 const PURGE_MAX = 100;
@@ -42,7 +43,7 @@ export class Eraser {
 
   dropFile(tx: Tx, id: string): Data {
     this.home.shelf.info(id);
-    if (this.home.stacks.uses(id)) fail("refused", "This file is the archive of the journal", "It holds what was done to many records. purge erases single records from it too.");
+    if (inArchive(this.home.db, id)) fail("refused", "This file is the archive of the journal", "It holds what was done to many records. purge erases single records from it too.");
     const links = this.home.db.all("SELECT DISTINCT collection, record FROM links WHERE file = ? AND collection != ''", id);
     let removed = 0;
     for (const { collection: c, record } of links) {

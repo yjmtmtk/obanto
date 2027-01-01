@@ -6,7 +6,8 @@ import { test } from "node:test";
 import { openDb } from "../src/hosts/node.ts";
 import { call, callAndWait } from "../src/entry/ops.ts";
 import { keep } from "../src/core/rewind.ts";
-import { filter, mayHold, shelve } from "../src/core/stacks.ts";
+import { shelve } from "../src/core/stacks.ts";
+import { filter, mayHold } from "../src/core/vault.ts";
 import type { Blobs } from "../src/core/store.ts";
 import { DAY } from "../src/common/time.ts";
 import type { Actor, Data } from "../src/common/types.ts";
@@ -202,7 +203,7 @@ test("nothing moves without a rule or a store, and nothing goes before the file 
     const load = t.workspace.stacks.next()!;
     call(t.workspace, owner, "delete", { collection: "secrets", id });
     call(t.workspace, owner, "purge", { collection: "secrets", id });
-    assert.equal(t.workspace.stacks.settle(load, { id: "file_x", size: 1 }, "own"), false);
+    assert.equal(t.workspace.stacks.move(load, { id: "file_x", size: 1 }, "own"), false);
     await t.shelve();
     assert.ok(rowsIn(t.db, "journal") < all / 2);
     // The rest goes once it has waited long enough, and the workspace knows when to look.

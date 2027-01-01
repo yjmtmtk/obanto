@@ -1,15 +1,15 @@
 import type { Core } from "./core.ts";
-import { change } from "./change.ts";
+import { change, undone } from "./change.ts";
 import { ObantoError, fail } from "../common/errors.ts";
 import { newId, sha256 } from "../common/ids.ts";
-import { type Db, hasOne, namedBefore, packed, recall, remember, strip, stripped, type SqlRow, type SqlValue } from "../sql/sql.ts";
+import { hasOne, namedBefore, packed, recall, remember, strip, stripped, type SqlRow, type SqlValue } from "../sql/sql.ts";
 import type { Cold } from "./cold.ts";
 import { namesOf } from "./schema.ts";
 import type { Shelf } from "./shelf.ts";
-import { type Blobs, type Content } from "./store.ts";
+import type { Blobs } from "./store.ts";
 import { DAY, duration, HOUR } from "../common/time.ts";
 import type { Data } from "../common/types.ts";
-import { ARCHIVED, MOVED } from "../version.ts";
+import { filter, type Kept, type Line, linesIn, mark, mayHold, pack, renameIn, textOf, unpack, Vault, type Written } from "./vault.ts";
 
 /**
  * The archive: old rows of the journal, moved out of the database into files. Where the journal ends, whoever asks for the history of a record goes on in
@@ -33,8 +33,6 @@ const STACK_TEXT = 4_000_000;
 const STAY = 100;
 /** Old rows that do not fill a file wait this long for more. */
 const PATIENCE = 30 * DAY;
-/** After the whole database went back in time, files it does not know wait this long, because it may go forth again. */
-const HOLD = 31 * DAY;
 /** Files looked into at once, and at most for one answer. */
 const AT_ONCE = 8;
 const MOST = 32;
@@ -42,42 +40,6 @@ const MOST = 32;
 export const JOURNAL_MIN = 90 * DAY;
 
 export const COLUMNS = ["seq", "tx", "at", "actor", "approver", "op", "collection", "record", "version", "before", "after", "reason", "agent", "proof", "via", "work", "undoes"] as const;
-type Line = SqlRow;
-
-// ---- What may be in a file ----
-
-const PROBES = 7;
-const hashes = (key: string): [number, number] => {
-  let [a, b] = [0x811c9dc5, 0x9747b28c];
-  for (let i = 0; i < key.length; i++) {
-    const c = key.charCodeAt(i);
-    a = Math.imul(a ^ c, 0x01000193);
-    b = Math.imul(b ^ c, 0x5bd1e995) ^ (b >>> 15);
-  }
-  a = Math.imul(a ^ (a >>> 15), 0x85ebca6b);
-  return [(a ^ (a >>> 13)) >>> 0, (b | 1) >>> 0];
-};
-/** One bit in ten for each key. It says no for certain, and yes wrongly for one in a hundred. */
-export function filter(keys: Iterable<string>): string {
-  const all = [...new Set(keys)];
-  const bytes = Buffer.alloc(Math.max(8, Math.ceil((all.length * 10) / 8)));
-  for (const key of all) {
-    const [a, b] = hashes(key);
-    for (let i = 0; i < PROBES; i++) {
-      const bit = (a + i * b) % (bytes.length * 8);
-      bytes[bit >> 3]! |= 1 << (bit & 7);
-    }
-  }
-  return bytes.toString("base64");
-}
-export function mayHold(marks: Uint8Array, key: string): boolean {
-  const [a, b] = hashes(key);
-  for (let i = 0; i < PROBES; i++) {
-    const bit = (a + i * b) % (marks.length * 8);
-    if (!(marks[bit >> 3]! & (1 << (bit & 7)))) return false;
-  }
-  return true;
-}
 
 /** When an id was made, from its first characters. null for one that was not made here. */
 function madeAt(id: string): number | null {
@@ -85,37 +47,18 @@ function madeAt(id: string): number | null {
   return text ? [...text].reduce((n, c) => n * 32 + "0123456789abcdefghjkmnpqrstvwxyz".indexOf(c), 0) : null;
 }
 
-async function through(body: Content, how: GenericTransformStream): Promise<Uint8Array> {
-  const stream = body instanceof ReadableStream ? body : new Response(body as BodyInit).body!;
-  return new Uint8Array(await new Response(stream.pipeThrough(how as ReadableWritablePair)).arrayBuffer());
-}
-type GenericTransformStream = { readable: ReadableStream; writable: WritableStream };
-export const pack = (text: string) => through(new TextEncoder().encode(text), new CompressionStream("gzip"));
-export const unpack = async (body: Content) => new TextDecoder().decode(await through(body, new DecompressionStream("gzip")));
-export const textOf = (lines: Line[]) => lines.map((r) => JSON.stringify(COLUMNS.map((c) => r[c] ?? null))).join("\n");
 /** Only what concerns the matter. Most lines are passed over without reading them. */
 const linesOf = (text: string, about: About = {}): Line[] => {
   const found: Line[] = [];
-  const mark = about.tx ?? about.id;
-  for (let from = 0; from < text.length; ) {
-    const end = text.indexOf("\n", from);
-    const line = text.slice(from, end < 0 ? text.length : end);
-    from = end < 0 ? text.length : end + 1;
-    if (mark !== undefined && !line.includes(mark)) continue;
-    const row = Object.fromEntries((JSON.parse(line) as SqlValue[]).map((v, i) => [COLUMNS[i]!, v]));
-    if (concerns(about, row)) found.push(row);
-  }
+  for (const line of linesIn(text, COLUMNS, about.tx ?? about.id)) if (concerns(about, line)) found.push(line);
   return found;
 };
 
 // ---- The table ----
 
-interface Stack {
-  id: string;
-  file: string;
+interface Stack extends Kept {
   first: number;
   last: number;
-  hash: string;
   /** Fields that got another name since it was written: collection, from, to. */
   renames: [string, string, string][];
   /** What was erased for good and the file still has: records, or only these fields of them, by the names they have in the file. */
@@ -163,18 +106,18 @@ export type Cellar = Pick<Core, "db" | "blueprint" | "shelf" | "cold" | "time" |
 
 /** A file about to be written: what it says and what the table will say of it. */
 export interface Load {
-  first: number;
-  last: number;
   lines: Line[];
   text: string;
 }
 
 export class Stacks {
   private readonly home: Cellar;
+  private readonly vault: Vault<Stack>;
   /** Tests make smaller files. */
   limits = { rows: STACK, stay: STAY };
   constructor(home: Cellar) {
     this.home = home;
+    this.vault = new Vault(home, "stacks", stackOf);
   }
   private get db() {
     return this.home.db;
@@ -192,14 +135,17 @@ export class Stacks {
     return this.open !== null;
   }
 
-  /** What files say, by the names the asker gave it. When some of it was not read yet, everything stops here and begins again once it was. */
-  read(places: string[], get: (missing: Set<string>) => Get): Line[] {
+  /**
+   * What find sees in these files. What was read for an earlier try stands at its place, which names the file as it is now and what was looked for. When
+   * something was not read yet, everything stops here and begins again once it was. heed hears how many files have to be read, and may refuse.
+   */
+  read<F extends Kept>(vault: Vault<F>, files: F[], place: (f: F) => string, find: (f: F, text: string) => Line[], heed?: (files: number) => void): Line[] {
     const { open } = this;
     if (!open) return notHere();
-    const missing = places.filter((p) => !open.has(p));
-    if (missing.length) throw new Fetch(missing, get(new Set(missing)));
-    return places.flatMap((p) => {
-      const lines = open.get(p)!;
+    const missing = files.filter((f) => !open.has(place(f)));
+    if (missing.length) throw new Fetch(missing.map(place), async (put) => (heed?.(missing.length), vault.each(missing, (f, text) => put(place(f), find(f, text)))));
+    return files.flatMap((f) => {
+      const lines = open.get(place(f))!;
       if (lines instanceof ObantoError) throw lines;
       return lines;
     });
@@ -243,12 +189,6 @@ export class Stacks {
     }
   }
 
-  private content = (stack: Stack) => this.home.shelf.content(this.home.shelf.info(stack.file));
-  private async checked(stack: Stack, body: Content): Promise<string> {
-    const text = await unpack(body);
-    return sha256(text) === stack.hash ? text : fail("internal", `The archive file ${stack.file} is damaged`);
-  }
-
   /** The rows as the workspace has them now: with the names fields have now, and without what was erased. */
   private asNow(stack: Stack, lines: Line[]): Line[] {
     this.blank(stack.erase, lines);
@@ -258,7 +198,7 @@ export class Stacks {
           const moves = line[col] === null ? [] : stack.renames.filter(([c]) => c === line.collection);
           if (!moves.length) continue;
           const data = JSON.parse(String(line[col])) as Data;
-          for (const [, from, to] of moves) if (Object.hasOwn(data, from)) (data[to] = data[from]), delete data[from];
+          renameIn(data, moves.map(([, from, to]) => [from, to]));
           line[col] = JSON.stringify(data);
         }
     return lines;
@@ -328,13 +268,8 @@ export class Stacks {
     const step = about.id === undefined && about.tx === undefined ? 1 : AT_ONCE;
     for (let count = step; ; count += step) {
       const some = there.slice(0, count);
-      const lines = this.read(some.map((s) => placeOf(about, s)), (missing) => async (put) => {
-        const wanted = some.filter((s) => missing.has(placeOf(about, s)));
-        // They arrive together, but are unpacked one after the other, because all of them would not fit into memory.
-        const bodies = await Promise.all(wanted.map(async (s) => new Uint8Array(await new Response((await this.content(s)) as BodyInit).arrayBuffer())));
-        for (const [i, s] of wanted.entries()) put(placeOf(about, s), this.asNow(s, linesOf(await this.checked(s, bodies[i]!), about)));
-      });
-      const { answer, enough } = this.laid(lines, () => ask(there[count]?.last ?? 0));
+      const lines = this.read(this.vault, some, (s) => placeOf(about, s), (s, text) => this.asNow(s, linesOf(text, about)));
+      const { answer, enough } = undone(this.db, () => (this.put(lines), ask(there[count]?.last ?? 0)));
       if (enough || count >= Math.min(there.length, step * AT_ONCE)) return answer;
     }
   }
@@ -347,22 +282,6 @@ export class Stacks {
 
   /** The undo that took a change back, where that undo is in the archive itself. */
   undoneBy = (tx: string): string[] => this.db.all("SELECT u.value->>1 AS tx FROM stacks s, json_each(s.undoes) u WHERE s.back IS NULL AND u.value->>0 = ? ORDER BY s.last DESC", tx).map((r) => String(r.tx));
-
-  /** Puts rows back into the journal for as long as run takes. */
-  private laid<T>(lines: Line[], run: () => T): T {
-    let out: { value: T } | undefined;
-    const done = new Error("laid");
-    try {
-      this.db.tx(() => {
-        this.put(lines);
-        out = { value: run() };
-        throw done;
-      });
-    } catch (e) {
-      if (e !== done) throw e;
-    }
-    return out!.value;
-  }
 
   private put(lines: Line[]) {
     for (const part of packed(lines, (l) => JSON.stringify(l).length))
@@ -420,21 +339,22 @@ export class Stacks {
     return whole.length ? whole : lines;
   }
 
-  private load = (lines: Line[]): Load => ({ first: Number(lines[0]!.seq), last: Number(lines.at(-1)!.seq), lines, text: textOf(lines) });
+  private load = (lines: Line[]): Load => ({ lines, text: textOf(lines, COLUMNS) });
 
   /** Looks again, because the rule is another one now. */
   replan = () => void this.db.all("DELETE FROM meta WHERE key = 'stacks_next'");
 
   /** The file is written and was read again. Now the rows go, unless something changed them meanwhile. false: then nothing happened. */
-  settle(load: Load, file: { id: string; size: number }, store: string): boolean {
+  move(load: Load, file: Written, store: string): boolean {
     return this.db.tx(() => {
-      const { first, last, lines } = load;
-      const text = textOf(this.db.all(`SELECT ${COLUMNS.join()} FROM journal WHERE seq BETWEEN ? AND ? ORDER BY seq`, first, last));
+      const { lines } = load;
+      const [first, last] = [Number(lines[0]!.seq), Number(lines.at(-1)!.seq)];
+      const text = textOf(this.db.all(`SELECT ${COLUMNS.join()} FROM journal WHERE seq BETWEEN ? AND ? ORDER BY seq`, first, last), COLUMNS);
       if (text !== load.text) return false;
       const at = this.home.time().toISOString();
       const id = newId("stack", this.home.time().getTime());
       const [txs, collections, actors] = ["tx", "collection", "actor"].map((c) => [...new Set(lines.flatMap((l) => (l[c] === null ? [] : [String(l[c])])))]) as [string[], string[], string[]];
-      this.keep(id, { ...file, name: `journal-${String(lines[0]!.at).slice(0, 10)}-${String(lines.at(-1)!.at).slice(0, 10)}.jsonl.gz` }, store, at);
+      this.vault.keep(id, file, `journal-${String(lines[0]!.at).slice(0, 10)}-${String(lines.at(-1)!.at).slice(0, 10)}.jsonl.gz`, store, at);
       const marks = filter([...txs, ...lines.flatMap((l) => (l.record ? [String(l.record)] : []))]);
       this.db.all("INSERT INTO stacks(id,file,first,last,since,until,count,hash,collections,actors,undoes,marks) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
         id, file.id, first, last, lines[0]!.at!, lines.at(-1)!.at!, lines.length, sha256(text), JSON.stringify(collections), JSON.stringify(actors), JSON.stringify(lines.flatMap((l) => (l.undoes ? [[l.undoes, l.tx]] : []))), marks);
@@ -454,16 +374,6 @@ export class Stacks {
     });
   }
 
-  /** Puts a file on record. The link keeps it from being cleared as unused. */
-  private keep(id: string, file: { id: string; name: string; size: number }, store: string, at: string) {
-    this.db.all("INSERT INTO files(id,name,type,size,by,at,store,used) VALUES(?,?,'application/gzip',?,'system',?,?,1)", file.id, file.name, file.size, at, store);
-    this.db.all("INSERT INTO links(collection,record,field,file) VALUES('',?,'~archive',?)", id, file.id);
-    this.home.shelf.endUpload(file.id);
-  }
-
-  /** The archive needs this file. Whoever deletes files has to leave it. */
-  uses = (file: string) => this.db.all("SELECT 1 FROM links WHERE file = ? AND collection = '' AND field = '~archive'", file).length > 0;
-
   // ---- What has to reach the files too ----
 
   /** A field has another name. The files stay as they are, and whoever reads them hears the new one. */
@@ -478,76 +388,36 @@ export class Stacks {
     const list = JSON.stringify(ids);
     this.db.all(`DELETE FROM former WHERE collection = ?1 AND record IN (SELECT value FROM json_each(?2))${fields ? " AND field IN (SELECT key FROM json_each(?3))" : ""}`, collection, list, ...(fields ? [JSON.stringify(fields)] : []));
     if (fields) this.db.all(`UPDATE former SET before = ${stripped("before", fields, "?3")} WHERE collection = ?1 AND record IN (SELECT value FROM json_each(?2)) AND ${hasOne("before", "?3")}`, collection, list, JSON.stringify(fields));
-    let found = false;
-    for (const r of this.db.all("SELECT id, renames, erase, marks FROM stacks WHERE EXISTS (SELECT 1 FROM json_each(collections) WHERE value = ?)", collection)) {
-      const marks = Buffer.from(String(r.marks), "base64");
-      const there = ids.filter((id) => mayHold(marks, id));
-      if (!there.length) continue;
-      const names = fields && namedBefore(fields, (JSON.parse(String(r.renames)) as Stack["renames"]).flatMap(([c, from, to]) => (c === collection ? [[from, to]] : [])));
-      this.db.all("UPDATE stacks SET erase = ? WHERE id = ?", JSON.stringify([...(JSON.parse(String(r.erase)) as Stack["erase"]), ...there.map((id) => (names ? [collection, id, names] : [collection, id]))]), r.id!);
-      found = true;
-    }
-    if (found) this.home.wake();
-  }
-
-  /** The next file that still has something that was erased. */
-  stained(): Stack | null {
-    const r = this.db.all("SELECT * FROM stacks WHERE erase != '[]' LIMIT 1")[0];
-    return r ? stackOf(r) : null;
-  }
-
-  /** What the file says without it. Its old names stay, because the rest of the table goes by them. */
-  async cleaned(stack: Stack): Promise<string> {
-    const lines = linesOf(await this.checked(stack, await this.content(stack)));
-    this.blank(stack.erase, lines);
-    return textOf(lines);
-  }
-
-  /** Another file stands for this one now, and the old one goes. */
-  replace(stack: Stack, text: string, file: { id: string; size: number }, store: string) {
-    this.db.tx(() => {
-      const old = this.db.all("SELECT name FROM files WHERE id = ?", stack.file)[0];
-      this.db.all("DELETE FROM links WHERE file = ?", stack.file);
-      this.db.all("UPDATE files SET gone = 1 WHERE id = ?", stack.file);
-      this.keep(stack.id, { ...file, name: String(old?.name ?? "journal.jsonl.gz") }, store, this.home.time().toISOString());
-      // Something else may have been erased meanwhile.
-      const left = (JSON.parse(String(this.db.all("SELECT erase FROM stacks WHERE id = ?", stack.id)[0]!.erase)) as Stack["erase"]).slice(stack.erase.length);
-      this.db.all("UPDATE stacks SET file = ?, hash = ?, erase = ? WHERE id = ?", file.id, sha256(text), JSON.stringify(left), stack.id);
+    this.vault.spoil("EXISTS (SELECT 1 FROM json_each(collections) WHERE value = ?)", collection, ids, (row, there) => {
+      const { id, renames, erase } = stackOf(row);
+      const names = fields && namedBefore(fields, renames.flatMap(([c, from, to]) => (c === collection ? [[from, to]] : [])));
+      this.db.all("UPDATE stacks SET erase = ? WHERE id = ?", JSON.stringify([...erase, ...there.map((r) => (names ? [collection, r, names] : [collection, r]))]), id);
     });
   }
 
-  /** Files from before the database went back, once it can no longer go forth again. */
-  sweep(now: Date) {
-    for (const { id, file } of this.db.all("SELECT id, file FROM stacks WHERE back < ? LIMIT 50", new Date(now.getTime() - HOLD).toISOString())) {
-      this.db.all("DELETE FROM stacks WHERE id = ?", id!);
-      this.db.all("DELETE FROM links WHERE file = ?", file!);
-      this.db.all("UPDATE files SET gone = 1 WHERE id = ?", file!);
-    }
+  stained = () => this.vault.stained();
+  /** What the file says without it. Its old names stay, because the rest of the table goes by them. */
+  async cleaned(stack: Stack): Promise<string> {
+    const lines = linesOf(await this.vault.text(stack));
+    this.blank(stack.erase, lines);
+    return textOf(lines, COLUMNS);
   }
+
+  replace = (stack: Stack, text: string, file: Written, store: string) => this.db.tx(() => {
+    const old = this.db.all("SELECT name FROM files WHERE id = ?", stack.file)[0];
+    this.vault.replace(stack, text, file, String(old?.name ?? "journal.jsonl.gz"), store);
+  });
+
+  sweep = (now: Date) => this.vault.sweep(now);
 }
 
-/** From here on only an engine that knows the archive, or that records can be in it, may open this workspace. */
-export const mark = (db: Db, format: typeof ARCHIVED | typeof MOVED = ARCHIVED) => remember(db, "format", String(Math.max(format, Number(recall(db, "format") ?? 0))));
-
-/**
- * The database went back in time, the store did not. What files written since hold is in the journal again, so they only wait. One that was
- * written anew because something was erased takes the place of the old one, which is gone.
- */
-export function stacksAfter(db: Db, now: SqlRow[], at: string, name: "stacks" | "cold" = "stacks") {
-  for (const row of now) {
-    if (db.all(`SELECT 1 FROM ${name} WHERE id = ?`, row.id!).length) {
-      // What the file has for smallest and largest may be a word of what was erased.
-      if (name === "cold") db.all("UPDATE cold SET ranges = CASE WHEN renames = ? THEN ? ELSE '{}' END WHERE id = ? AND ranges != ?", row.renames!, row.ranges!, row.id!, row.ranges!);
-      db.all(`UPDATE ${name} SET file = ?, hash = ?, erase = ? WHERE id = ?`, row.file!, row.hash!, row.erase!, row.id!);
-    } else {
-      const names = Object.keys(row);
-      db.all(`INSERT INTO ${name}(${names.join()}) VALUES(${names.map(() => "?").join()})`, ...names.map((n) => (n === "back" ? row.back ?? at : row[n]!)));
-    }
-    db.all("DELETE FROM links WHERE collection = '' AND record = ? AND field = '~archive'", row.id!);
-    db.all("INSERT INTO links(collection,record,field,file) VALUES('',?,'~archive',?)", row.id!, row.file!);
-  }
-  db.all("DELETE FROM meta WHERE key = 'stacks_next' OR key LIKE 'cold!_%' ESCAPE '!'");
-  if (now.length) mark(db, name === "cold" ? MOVED : ARCHIVED);
+/** What both parts of the archive can do: move the next file, and write one anew that has something that was erased. */
+interface Part<L extends { text: string }, F> {
+  next(): L | null;
+  move(load: L, file: Written, store: string): boolean;
+  stained(): F | null;
+  cleaned(f: F): Promise<string>;
+  replace(f: F, text: string, file: Written, store: string): void;
 }
 
 /** Moves what is old enough, one file after the other, and rewrites files that have something that was erased. Whoever runs the workspace calls it regularly. */
@@ -564,39 +434,30 @@ export async function shelve({ stacks, cold, shelf, time }: { stacks: Stacks; co
     if (!back || (await unpack(back)) !== text) throw new Error("The file store gave back something else than was written");
     return file;
   };
+  const clean = async <L extends { text: string }, F>(part: Part<L, F>) => {
+    const stained = part.stained();
+    if (!stained) return false;
+    const text = await part.cleaned(stained);
+    part.replace(stained, text, await write(text), blobs.name);
+    return true;
+  };
+  const move = async <L extends { text: string }, F>(part: Part<L, F>) => {
+    const load = part.next();
+    if (!load) return false;
+    const file = await write(load.text);
+    if (part.move(load, file, blobs.name)) return true;
+    await blobs.delete(file.id);
+    shelf.endUpload(file.id);
+    return true;
+  };
+  const bring = async () => {
+    const unwanted = cold.unwanted();
+    if (unwanted) await cold.bring(unwanted);
+    return !!unwanted;
+  };
   try {
     do {
-      const stained = stacks.stained();
-      if (stained) {
-        const text = await stacks.cleaned(stained);
-        stacks.replace(stained, text, await write(text), blobs.name);
-        continue;
-      }
-      const spoilt = cold.stained();
-      if (spoilt) {
-        const text = await cold.cleaned(spoilt);
-        cold.replace(spoilt, text, await write(text), blobs.name);
-        continue;
-      }
-      const unwanted = cold.unwanted();
-      if (unwanted) {
-        await cold.bring(unwanted);
-        continue;
-      }
-      const batch = cold.next();
-      if (batch) {
-        const file = await write(batch.text);
-        if (cold.move(batch, file, blobs.name)) continue;
-        await blobs.delete(file.id);
-        shelf.endUpload(file.id);
-        continue;
-      }
-      const load = stacks.next();
-      if (!load) break;
-      const file = await write(load.text);
-      if (stacks.settle(load, file, blobs.name)) continue;
-      await blobs.delete(file.id);
-      shelf.endUpload(file.id);
+      if (!((await clean(stacks)) || (await clean(cold)) || (await bring()) || (await move(cold)) || (await move(stacks)))) break;
     } while (Date.now() < until);
   } catch (e) {
     console.error(e);

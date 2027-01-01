@@ -2,7 +2,7 @@ import { alike, canonical } from "../common/json.ts";
 import type { Basis } from "./changes.ts";
 import type { Broke } from "./worse.ts";
 import type { Later } from "./since.ts";
-import type { SqlRow } from "../sql/sql.ts";
+import type { Db, SqlRow } from "../sql/sql.ts";
 import { DAY } from "../common/time.ts";
 import type { Actor, Data, Row } from "../common/types.ts";
 
@@ -167,6 +167,20 @@ export const changesOf = (tx: Tx) => [...tx.entries.values()].filter(isChange);
 
 /** Ends a transaction that was only to look. */
 export class Undone extends Error {}
+/** What run finds. Whatever it writes for that is taken back. */
+export function undone<T>(db: Db, run: () => T): T {
+  const end = new Undone();
+  let out: { value: T } | undefined;
+  try {
+    db.tx(() => {
+      out = { value: run() };
+      throw end;
+    });
+  } catch (e) {
+    if (e !== end) throw e;
+  }
+  return out!.value;
+}
 
 /** A change as one reader sees it. */
 export interface Glimpse { before: Data | null; after: Data | null; changed: string[]; /** Something else changed too, which this reader may not read. */ partly: boolean; title: string; reason: string | null }

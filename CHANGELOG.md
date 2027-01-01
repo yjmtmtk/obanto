@@ -4,6 +4,13 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.61.3
+
+2027-01-02
+
+- Nothing changes in what Obanto does. What the two parts of the archive, for the journal and for records, did alike with their files is written once now. Files made before are read as before, and an earlier version reads the new ones.
+- In Japanese the journal is called 変更履歴 now, on the pages people see and in the documents.
+
 ## 0.61.2
 
 2027-01-02

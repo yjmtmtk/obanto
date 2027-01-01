@@ -371,6 +371,7 @@ HTTP    MCP    CLI
           │     arrival.ts  moving into an empty workspace, part by part
           │     stacks.ts   old journal entries in files
           │     cold.ts     records that are done with in files
+          │     vault.ts    what both do with their files
    blueprint.ts → what may be written · rights.ts → who may · reach.ts → what comes out to whom
      its parts: shape.ts (what they share, fields) · collections.ts · actions.ts · roles.ts · triggers.ts · outside.ts
    fold.ts, search.ts → words, however they are written

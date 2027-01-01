@@ -1,12 +1,13 @@
 import type { Core } from "./core.ts";
+import { undone } from "./change.ts";
 import { fail } from "../common/errors.ts";
 import { columnsOf, condition, keptOf, scope, staysOf, SYSTEM_COLUMNS, table } from "../sql/expr.ts";
 import { newId, sha256 } from "../common/ids.ts";
 import { spell, spelled } from "../sql/search.ts";
 import { namedBefore, packed, Params, recall, remember, strip, type SqlRow, type SqlValue } from "../sql/sql.ts";
-import { filter, mark, mayHold, unpack } from "./stacks.ts";
 import { DAY, duration } from "../common/time.ts";
 import { carry } from "../sql/totals.ts";
+import { filter, type Kept, type Line, linesIn, mark, mayHold, renameIn, textOf, Vault, type Written } from "./vault.ts";
 import { MOVED } from "../version.ts";
 import { type Blueprint, type Data, type Field, isFound, isSystemField, SYSTEM_FIELDS } from "../common/types.ts";
 
@@ -31,15 +32,12 @@ export const RECORDS_MIN = 30 * DAY;
 const MOST = 80;
 /** Files read at once where the first ones may do. */
 const STEP = 4;
-/** After a file has no use any more it stays this long, because the database may go back to when it had. */
-const HOLD = 31 * DAY;
 /** Where records of the archive stand while a question looks through all of them. */
 const BESIDE = '"c:beside"';
 /** How long after everything was looked through it begins again. */
 const AGAIN = DAY;
 
 const COLUMNS = SYSTEM_COLUMNS;
-type Line = SqlRow;
 
 /** What a condition demands of one field of the record itself, with what it is compared to worked out. Any of the values will do. */
 export interface Limit { field: string; op: string; values: SqlValue[] }
@@ -102,10 +100,7 @@ const givenTo = (bp: Blueprint, collection: string) =>
     return [name, JSON.stringify([field.via, field.op, parts])];
   }));
 
-interface File {
-  id: string;
-  file: string;
-  hash: string;
+interface File extends Kept {
   ranges: Record<string, [string | number, string | number] | null>;
   renames: [string, string][];
   /** Records that are back in the database. The file still has them. */
@@ -121,7 +116,8 @@ const fileOf = (r: SqlRow): File => ({
 
 /** A file about to be written. */
 export interface Batch { collection: string; lines: Line[]; text: string }
-const textOf = (lines: Line[]) => lines.map((l) => JSON.stringify(COLUMNS.map((c) => l[c] ?? null))).join("\n");
+
+const nameOf = (collection: string, at: string) => `${collection}-${at.slice(0, 10)}.jsonl.gz`;
 
 /** The value of a field as its column has it. */
 const valueOf = (line: Line, data: Data, field: string): SqlValue => {
@@ -133,7 +129,6 @@ const isKey = (field: string, def: Field | undefined) => field === "id" || def?.
 
 /** What each record of a file has lost of its fields. */
 const lessIn = (f: File) => f.erase.reduce<Map<string, Data>>((all, e) => (typeof e === "string" ? all : all.set(e[0], { ...all.get(e[0]), ...e[1] })), new Map());
-const renameIn = (data: Data, renames: File["renames"]) => { for (const [was, is] of renames) if (Object.hasOwn(data, was)) (data[is] = data[was]), delete data[was]; };
 
 /** The smallest and the largest value of every field, and the ids that a question may name. */
 function sumUp(bp: Blueprint, collection: string, lines: (readonly [Line, Data])[]): { ranges: File["ranges"]; keys: Set<string> } {
@@ -155,10 +150,12 @@ export type Store = Pick<Core, "db" | "blueprint" | "shelf" | "stacks" | "archiv
 
 export class Cold {
   private readonly home: Store;
+  private readonly vault: Vault<File>;
   /** Tests make smaller files. */
   limits = { rows: ROWS };
   constructor(home: Store) {
     this.home = home;
+    this.vault = new Vault(home, "cold", fileOf);
   }
   private get db() {
     return this.home.db;
@@ -224,21 +221,8 @@ export class Cold {
   /** What these files have of the matter. Whoever cannot wait for them is refused. */
   private lines(collection: string, files: File[], limits: Limit[], heed?: (files: number) => void): Line[] {
     if (files.length > MOST) return fail("too_large", `This needs too much of the archive of ${collection}: ${files.length} files, and at most ${MOST} are read at once`, "Ask for less at once, such as a shorter time, by comparing a date or a reference of the record itself in where.");
-    // What was read for an earlier try is only good while the file has the same records.
     const place = (f: File) => JSON.stringify([f.id, f.hash, f.out.size, f.erase.length, f.renames.length, limits]);
-    return this.home.stacks.read(files.map(place), (missing) => async (put) => {
-      const wanted = files.filter((f) => missing.has(place(f)));
-      heed?.(wanted.length);
-      // They arrive together, but are unpacked one after the other, because all of them would not fit into memory.
-      const bodies = await Promise.all(wanted.map(async (f) => new Uint8Array(await new Response((await this.content(f)) as BodyInit).arrayBuffer())));
-      for (const [i, f] of wanted.entries()) put(place(f), this.asNow(f, await this.checked(f, bodies[i]!), limits));
-    });
-  }
-
-  private content = (f: File) => this.home.shelf.content(this.home.shelf.info(f.file));
-  private async checked(f: File, body: Uint8Array): Promise<string> {
-    const text = await unpack(body);
-    return sha256(text) === f.hash ? text : fail("internal", `The archive file ${f.file} is damaged`);
+    return this.home.stacks.read(this.vault, files, place, (f, text) => this.asNow(f, text, limits), heed);
   }
 
   /** The records of a file that the limits let through, with the names fields have now. */
@@ -246,12 +230,7 @@ export class Cold {
     const found: Line[] = [];
     const less = lessIn(f);
     const words = limits.find((l) => l.op === "==" && l.values.length === 1 && typeof l.values[0] === "string" && /^[\w-]+$/.test(l.values[0]))?.values[0] as string | undefined;
-    for (let from = 0; from < text.length; ) {
-      const end = text.indexOf("\n", from);
-      const raw = text.slice(from, end < 0 ? text.length : end);
-      from = end < 0 ? text.length : end + 1;
-      if (words && !raw.includes(words)) continue;
-      const line = Object.fromEntries((JSON.parse(raw) as SqlValue[]).map((v, i) => [COLUMNS[i]!, v]));
+    for (const line of linesIn(text, COLUMNS, words)) {
       if (f.out.has(String(line.id))) continue;
       const data = JSON.parse(String(line.data)) as Data;
       const gone = less.get(String(line.id));
@@ -266,22 +245,7 @@ export class Cold {
   /** Puts rows into the table of the collection for as long as run takes. */
   private laid<T>(collection: string, lines: Line[], run: () => T): T {
     if (!lines.length) return run();
-    return this.passing(() => (this.put(collection, lines), run()));
-  }
-
-  /** What is written meanwhile is taken back. */
-  private passing<T>(run: () => T): T {
-    let out: { value: T } | undefined;
-    const done = new Error("laid");
-    try {
-      this.db.tx(() => {
-        out = { value: run() };
-        throw done;
-      });
-    } catch (e) {
-      if (e !== done) throw e;
-    }
-    return out!.value;
+    return undone(this.db, () => (this.put(collection, lines), run()));
   }
 
   /**
@@ -296,7 +260,7 @@ export class Cold {
     const files = this.files(collection, demands);
     const lines = files.length ? this.lines(collection, files, demands, heed) : [];
     if (!lines.length) return run(from);
-    return this.passing(() => {
+    return undone(this.db, () => {
       const sql = String(this.db.all("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", from.slice(1, -1))[0]!.sql);
       this.db.all(sql.replace(/^CREATE TABLE \S+ \(id TEXT PRIMARY KEY/, `CREATE TABLE ${BESIDE} (id TEXT`));
       this.insert(BESIDE, collection, lines);
@@ -392,11 +356,11 @@ export class Cold {
           remember(this.db, `cold_next:${collection}`, String(now.getTime() + AGAIN));
           remember(this.db, `cold_at:${collection}`, "0");
           if (lines.length < this.limits.rows / 5) break;
-          return { collection, lines, text: textOf(lines) };
+          return { collection, lines, text: textOf(lines, COLUMNS) };
         }
         if (lines.length === this.limits.rows || size > TEXT) {
           remember(this.db, `cold_at:${collection}`, String(at));
-          return { collection, lines, text: textOf(lines) };
+          return { collection, lines, text: textOf(lines, COLUMNS) };
         }
       }
     }
@@ -404,16 +368,16 @@ export class Cold {
   }
 
   /** The file is written and was read again. Now the records go, unless one of them changed meanwhile. */
-  move({ collection, lines, text }: Batch, file: { id: string; size: number }, store: string): boolean {
+  move({ collection, lines, text }: Batch, file: Written, store: string): boolean {
     const { blueprint: bp } = this.home;
     return this.db.tx(() => {
       const ids = lines.map((l) => String(l.id));
       const now = this.db.all(`SELECT ${COLUMNS.join()} FROM ${table(collection)} WHERE id IN (SELECT value FROM json_each(?)) ORDER BY rowid`, JSON.stringify(ids));
-      if (textOf(now) !== text) return false;
+      if (textOf(now, COLUMNS) !== text) return false;
       const { ranges, keys } = sumUp(bp, collection, lines.map((l) => [l, JSON.parse(String(l.data)) as Data] as const));
       const at = this.home.time().toISOString();
       const id = newId("cold", this.home.time().getTime());
-      this.keep(id, collection, file, store, at);
+      this.vault.keep(id, file, nameOf(collection, at), store, at);
       this.db.all("INSERT INTO cold(id,file,collection,at,count,hash,ranges,marks) VALUES(?,?,?,?,?,?,?,?)", id, file.id, collection, at, lines.length, sha256(text), JSON.stringify(ranges), filter(keys));
       carry(this.db, bp, collection, ids, 1);
       this.quietly(() => this.db.all(`DELETE FROM ${table(collection)} WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify(ids)));
@@ -421,12 +385,6 @@ export class Cold {
       this.home.forget();
       return true;
     });
-  }
-
-  private keep(id: string, collection: string, file: { id: string; size: number }, store: string, at: string) {
-    this.db.all("INSERT INTO files(id,name,type,size,by,at,store,used) VALUES(?,?,'application/gzip',?,'system',?,?,1)", file.id, `${collection}-${at.slice(0, 10)}.jsonl.gz`, file.size, at, store);
-    this.db.all("INSERT INTO links(collection,record,field,file) VALUES('',?,'~archive',?)", id, file.id);
-    this.home.shelf.endUpload(file.id);
   }
 
   // ---- What has to reach the files too ----
@@ -454,62 +412,44 @@ export class Cold {
 
   /** Records are erased for good, or some fields of them. From now on no answer has that, and soon neither has the file. */
   without(collection: string, ids: string[], fields?: Data) {
-    let found = false;
-    for (const r of this.db.all("SELECT * FROM cold WHERE collection = ?", collection)) {
-      const marks = Buffer.from(String(r.marks), "base64");
-      const there = ids.filter((id) => mayHold(marks, id));
-      if (!there.length) continue;
-      const f = fileOf(r);
+    this.vault.spoil("collection = ?", collection, ids, (row, there) => {
+      const f = fileOf(row);
       const names = fields && namedBefore(fields, f.renames);
       // Whoever went back in time may find a record in the file that was back in the database when this was erased. So the file keeps the rest of it.
       const out = fields ? f.out : new Set([...f.out, ...there]);
       this.db.all("UPDATE cold SET erase = ?, out = ? WHERE id = ?", JSON.stringify([...f.erase, ...there.map((id) => (names ? [id, names] : id))]), JSON.stringify([...out]), f.id);
-      found = true;
-    }
-    if (found) this.home.wake();
+    });
   }
 
-  /** The next file that has something that was erased. */
-  stained = (): File | null => { const r = this.db.all("SELECT * FROM cold WHERE erase != '[]' LIMIT 1")[0]; return r ? fileOf(r) : null; };
+  stained = () => this.vault.stained();
 
   /** What such a file says without it. Records that are only back in the database stay, because the database may go back to when they were not. */
   async cleaned(f: File): Promise<string> {
-    const text = await this.checked(f, new Uint8Array(await new Response((await this.content(f)) as BodyInit).arrayBuffer()));
     const [erase, less] = [new Set(f.erase), lessIn(f)];
-    return text.split("\n").flatMap((l) => {
-      if (!l) return [];
-      const values = JSON.parse(l) as SqlValue[];
-      const id = String(values[0]);
-      if (erase.has(id)) return [];
-      if (!less.has(id)) return [l];
-      const at = COLUMNS.indexOf("data");
-      const data = JSON.parse(String(values[at])) as Data;
-      strip(data, less.get(id)!);
-      values[at] = JSON.stringify(data);
-      return [JSON.stringify(values)];
-    }).join("\n");
+    const left = [...linesIn(await this.vault.text(f), COLUMNS)].filter((l) => !erase.has(String(l.id)));
+    for (const line of left) {
+      const gone = less.get(String(line.id));
+      if (!gone) continue;
+      const data = JSON.parse(String(line.data)) as Data;
+      strip(data, gone);
+      line.data = JSON.stringify(data);
+    }
+    return textOf(left, COLUMNS);
   }
 
-  replace(f: File, text: string, file: { id: string; size: number }, store: string) {
-    this.db.tx(() => {
-      const r = this.db.all("SELECT collection, erase, renames FROM cold WHERE id = ?", f.id)[0]!;
-      this.db.all("DELETE FROM links WHERE file = ?", f.file);
-      this.db.all("UPDATE files SET gone = 1 WHERE id = ?", f.file);
-      this.keep(f.id, String(r.collection), file, store, this.home.time().toISOString());
-      // Something else may have been erased meanwhile.
-      const left = (JSON.parse(String(r.erase)) as File["erase"]).slice(f.erase.length);
-      // The smallest or the largest value may have been that of what is gone. Without any, the file counts as one that may have everything.
-      const renames = JSON.parse(String(r.renames)) as File["renames"];
-      const lines = text.split("\n").filter(Boolean).map((l) => {
-        const line = Object.fromEntries((JSON.parse(l) as SqlValue[]).map((v, i) => [COLUMNS[i]!, v])) as Line;
-        const data = JSON.parse(String(line.data)) as Data;
-        renameIn(data, renames);
-        return [line, data] as const;
-      });
-      const ranges = Object.hasOwn(this.home.blueprint.collections, String(r.collection)) ? sumUp(this.home.blueprint, String(r.collection), lines).ranges : {};
-      this.db.all("UPDATE cold SET file = ?, hash = ?, ranges = ?, erase = ? WHERE id = ?", file.id, sha256(text), JSON.stringify(ranges), JSON.stringify(left), f.id);
+  replace = (f: File, text: string, file: Written, store: string) => this.db.tx(() => {
+    const r = this.db.all("SELECT collection, renames FROM cold WHERE id = ?", f.id)[0]!;
+    const collection = String(r.collection);
+    this.vault.replace(f, text, file, nameOf(collection, this.home.time().toISOString()), store);
+    // The smallest or the largest value may have been that of what is gone. Without any, the file counts as one that may have everything.
+    const lines = [...linesIn(text, COLUMNS)].map((line) => {
+      const data = JSON.parse(String(line.data)) as Data;
+      renameIn(data, JSON.parse(String(r.renames)) as File["renames"]);
+      return [line, data] as const;
     });
-  }
+    const ranges = Object.hasOwn(this.home.blueprint.collections, collection) ? sumUp(this.home.blueprint, collection, lines).ranges : {};
+    this.db.all("UPDATE cold SET ranges = ? WHERE id = ?", JSON.stringify(ranges), f.id);
+  });
 
   /** A file whose records belong into the database again: the rule is gone. */
   unwanted = (): { collection: string; file: File } | null => {
@@ -519,7 +459,7 @@ export class Cold {
     return r ? { collection: String(r.collection), file: fileOf(r) } : null;
   };
   async bring(what: { collection: string; file: File }) {
-    const text = await this.checked(what.file, new Uint8Array(await new Response((await this.content(what.file)) as BodyInit).arrayBuffer()));
+    const text = await this.vault.text(what.file);
     this.db.tx(() => {
       // Something may have come back meanwhile, or the rule.
       const now = this.unwanted();
@@ -530,11 +470,5 @@ export class Cold {
     this.home.forget();
   }
 
-  sweep(now: Date) {
-    for (const { id, file } of this.db.all("SELECT id, file FROM cold WHERE back < ? LIMIT 50", new Date(now.getTime() - HOLD).toISOString())) {
-      this.db.all("DELETE FROM cold WHERE id = ?", id!);
-      this.db.all("DELETE FROM links WHERE file = ?", file!);
-      this.db.all("UPDATE files SET gone = 1 WHERE id = ?", file!);
-    }
-  }
+  sweep = (now: Date) => this.vault.sweep(now);
 }
