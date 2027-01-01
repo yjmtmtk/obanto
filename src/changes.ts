@@ -46,6 +46,8 @@ export interface Basis {
   still?: Data[];
   /** The revision of the blueprint. */
   rev?: number;
+  /** Whom it gives which roles. */
+  given?: Record<string, string[]>;
 }
 
 export interface Change {

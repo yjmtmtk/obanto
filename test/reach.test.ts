@@ -132,7 +132,7 @@ async function world({ journal, own, approve = false, several = false }: { journ
     drop: [[1]], at: ["2027-01-01T00:00"], round: [1], path: ["/", "roles"], days: [2], topic: ["start", "blueprint", "rest"], part: [1, 2], unused: [true], largest: [true],
     file: files, header: [1], delimiter: [","], encoding: ["utf-8"], columns: [{ code: "code", note: "note" }, { t: "title" }, { note: "note", who: "person.name" }], member: ["me", "boss"], device: [true], role: ["staff"], roles: [["staff"]], terms: [{ staff: { until: "2099-01-01" } }], people: [[{ member: "boss" }]], key: ["code"], skip: [true], create: [false], clear: [true], dates: ["ymd"], decimal: [","], hooks: [true],
     guide: [false], title: ["n"],
-    leaveChanged: [true], preview: [true], reason: ["r"], requestId: ["r1"], person: [person],
+    leaveChanged: [true], preview: [true], gives: [{}], reason: ["r"], requestId: ["r1"], person: [person],
   };
   return { ...s, me, go, values };
 }

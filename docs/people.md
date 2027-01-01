@@ -70,6 +70,7 @@ A workspace often has a list of its people anyway: staff, teachers, volunteers. 
 
 - **You invite somebody on the list** by saying "invite Mio". If you allowed it, a leader does that for the people of their own shop.
 - **Nobody gives more than they have**, here too. If somebody changes the list so that a person could do more than they may themselves, it waits for you, and the page says which role it is.
+- **Nobody gets a role by surprise.** If something you do would give somebody a role because of what another person wrote, your AI hears of it first and can tell you. The same holds for an invitation: it says which role it lets in with.
 - **You stay the owner**, whatever the list says. So do the members you have already: both ways work side by side.
 
 How it is written: [People who work here as records](blueprint.md#people-who-work-here-as-records-signin).

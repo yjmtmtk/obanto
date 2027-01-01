@@ -1,3 +1,4 @@
+import { agree } from "./assent.ts";
 import { appName, PUBLIC, rolesOf, SYSTEM_ACTOR } from "./actors.ts";
 import { connectedMs, invitedMs, SESSION, SESSION_MAX } from "./blueprint.ts";
 import type { Tx } from "./change.ts";
@@ -46,7 +47,7 @@ export interface House {
 }
 
 /** What a change of people adds to: the notes in the journal. */
-type Noted = Pick<Tx, "notes" | "asks" | "now" | "id" | "actor">;
+type Noted = Pick<Tx, "notes" | "asks" | "now" | "id" | "actor" | "approver" | "gives" | "given">;
 
 /** Members, their keys and devices, and which conversations of theirs are open. Who may change them is decided by the workspace. */
 export class People {
@@ -222,10 +223,7 @@ export class People {
   private row = (id: string): Data | undefined => this.db.all("SELECT * FROM members WHERE id = ?", id)[0];
 
   /** The owner has to say yes to this one. */
-  private ask(tx: Noted, op: string) {
-    const why = this.home.opName(op);
-    if (!tx.asks.some((n) => n.why === why)) tx.asks.push({ why });
-  }
+  private ask = (tx: Noted, op: string) => agree(tx, this.home.opName(op), { may: false, said: true });
 
   /** One person, or several with one approval. Each gets a link of their own. */
   invite(tx: Noted, input: Data): Data {
@@ -261,6 +259,7 @@ export class People {
     if (ask || (host && device)) this.ask(tx, "invite");
     // A code that was made before and not used yet must not stay with whoever passes them on.
     else if (host || own || record) this.db.all("UPDATE keys SET revoked_at = ? WHERE member = ? AND scope = 'connect' AND revoked_at IS NULL", this.at, id);
+    if (record && !own) this.home.persons.admits(tx, id);
     const key = this.newKey(member.id, "invitation", device ? "join" : "connect", own ? NEXT_MS / DAY : this.invitedMs / DAY);
     if (!own && !this.home.runsWorkspace(tx.actor)) this.db.all("UPDATE keys SET made_by = ? WHERE id = ?", tx.actor.id, key.id);
     // Of a record the name is not written down, so that it goes with the record. previewOf() puts it in.
@@ -306,6 +305,7 @@ export class People {
 
   issue(tx: Noted, input: Data): Data {
     const days = input.days === undefined ? null : Number(input.days);
+    if (this.home.persons.place(String(input.member))) this.home.persons.admits(tx, String(input.member));
     const key = this.newKey(String(input.member), (input.label as string) ?? null, "all", days);
     tx.notes.push({ issuedKey: key.id, member: input.member });
     return { ...key, message: "This key is shown only now." };

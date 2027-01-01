@@ -16,15 +16,15 @@ test("people as records on workerd, over HTTP, from the invitation to the last d
     const keys = ok(await post("open", {}, "0123456789abcdef-setup")); ok(await post("apply", { blueprint: B }, keys.owner));
     const make = async (c: string, data: any, k: string) => ok(await post("create", { collection: c, data }, k)).record.id;
     const d = await make("depts", { name: "Sales" }, keys.owner), h = await make("staff", { name: "Aoi", dept: d, rank: "head" }, keys.owner); ok(await post("update", { collection: "depts", id: d, data: { head: h } }, keys.owner));
-    const hk = ok(await post("issue_key", { member: h }, keys.owner)).key;
+    const hk = ok(await post("issue_key", { member: h, gives: { [h]: ["head"] } }, keys.owner)).key;
     // The owner's phone, so that the workspace is in use.
     const phone = device(url), inv = keys.join.split("#")[1]; await at("/join", { key: inv, passkey: phone.create((await at("/join", { key: inv })).challenge) });
     const today = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), t = await make("staff", { name: "Mio", dept: d, rank: "temp", until: today }, hk);
-    const code = ok(await post("invite", { member: t }, hk)); assert.ok(code.code, JSON.stringify(code)); assert.match(code.text, /This is Aoi at Co/); assert.equal(code.name, "Mio");
-    const tk = ok(await post("issue_key", { member: t }, keys.owner)).key; assert.equal(ok(await post("describe", {}, tk)).you.name, "Mio");
+    const code = ok(await post("invite", { member: t, gives: { [t]: ["temp"] } }, hk)); assert.ok(code.code, JSON.stringify(code)); assert.match(code.text, /This is Aoi at Co/); assert.equal(code.name, "Mio");
+    const tk = ok(await post("issue_key", { member: t, gives: { [t]: ["temp"] } }, keys.owner)).key; assert.equal(ok(await post("describe", {}, tk)).you.name, "Mio");
     assert.ok(ok(await post("update", { collection: "staff", id: t, data: { rank: "books" } }, hk)).change); assert.equal(ok(await post("get", { collection: "staff", id: t }, keys.owner)).record.rank, "temp");
     // Aoi's own phone: a link from the owner, then a claim of Mio's decided on it.
-    const link = ok(await post("invite", { member: h, device: true }, keys.owner)).url.split("#")[1], mine = device(url); const joined = await at("/join", { key: link, passkey: mine.create((await at("/join", { key: link })).challenge) }); assert.ok(!joined.error, JSON.stringify(joined));
+    const link = ok(await post("invite", { member: h, device: true, gives: { [h]: ["head"] } }, keys.owner)).url.split("#")[1], mine = device(url); const joined = await at("/join", { key: link, passkey: mine.create((await at("/join", { key: link })).challenge) }); assert.ok(!joined.error, JSON.stringify(joined));
     const claim = await make("claims", { sum: 7 }, tk), ask = ok(await post("approve_claim", { id: claim }, tk)).change; assert.ok(ask);
     const done = await at(`/ask/${ask}`, { answer: "approve", passkey: mine.get((await at(`/ask/${ask}`, {})).challenges.approve) }); assert.equal(done.state, "done", JSON.stringify(done));
     assert.equal(ok(await post("get", { collection: "claims", id: claim }, tk)).record.ok, true);

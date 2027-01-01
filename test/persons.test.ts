@@ -7,22 +7,22 @@ import { callAndWait } from "../src/ops.ts";
 import { view } from "../src/view.ts";
 import { Workspace } from "../src/workspace.ts";
 import { banto, inUse, open, owner, refuses } from "./helpers.ts";
-import { B, company, now } from "./persons.ts";
+import { B, company, now, sure } from "./persons.ts";
 
-const upd = (w: any, a: any, id: string, data: any) => w.do(a, "update", { collection: "staff", id, data });
+const upd = (w: any, a: any, id: string, data: any) => sure(w, a, "update", { collection: "staff", id, data });
 
 test("a head brings in people of their own department only", async () => {
   const { w, mk, id, d1, d2, h2, aoi, useCode, ask } = company();
   const t = id(mk(aoi(), "staff", { name: "Mio", dept: d1, rank: "temp", until: "2027-01-31" }));
   assert.throws(() => mk(aoi(), "staff", { name: "X", dept: d2, rank: "temp" }));
-  const made = w.do(aoi(), "invite", { member: t });
+  const made = sure(w, aoi(), "invite", { member: t });
   assert.ok(made.key, JSON.stringify(made)); assert.equal(made.name, "Mio");
-  refuses("forbidden", () => w.do(aoi(), "invite", { member: h2 }));
+  refuses("forbidden", () => sure(w, aoi(), "invite", { member: h2 }));
   const mio = (await useCode(made.key))!;
   assert.equal(await useCode(made.key), null, "the code works once");
   assert.equal(mio().role, "temp");
   assert.equal(w.do(mio(), "describe", {}).you.name, "Mio");
-  assert.ok(ask(w.do(aoi(), "invite", { member: t })), "a second way in for somebody who is in asks the owner");
+  assert.ok(ask(sure(w, aoi(), "invite", { member: t })), "a second way in for somebody who is in asks the owner");
   const own = w.do(mio(), "invite", {}); assert.ok(own.key, "their own next AI");
   assert.deepEqual(w.do(aoi(), "describe", {}).collections.staff.can.invite, { where: "dept.head == actor.id" }); assert.equal(w.do(mio(), "describe", {}).collections.staff.can.invite, undefined);
   w.clock.now = new Date("2027-02-01T00:00:00Z");
@@ -45,9 +45,9 @@ test("nobody gives more than they have", async () => {
   assert.deepEqual(page.sections[0]!.rows.map((r: any) => r.after), ["「Mio」", "books"]);
   // One who has no way in yet: nothing is given, and the invitation asks.
   const n = id(mk(aoi(), "staff", { name: "New", dept: d1, rank: "books" }));
-  assert.ok(ask(w.do(aoi(), "invite", { member: n })));
+  assert.ok(ask(sure(w, aoi(), "invite", { member: n })));
   // With a code out already, it is as if they were in.
-  upd(w, aoi(), n, { rank: "temp" }); const code = w.do(aoi(), "invite", { member: n }).key;
+  upd(w, aoi(), n, { rank: "temp" }); const code = sure(w, aoi(), "invite", { member: n }).key;
   assert.ok(ask(upd(w, aoi(), n, { rank: "books" })), "after the code went out");
   assert.equal((await useCode(code))!().role, "temp");
 });
@@ -74,7 +74,7 @@ test("who answers", () => {
 });
 test("those one brought in do not decide for them, nor those who came in through them", async () => {
   const { w, mk, id, d1, h1, aoi, P, useCode } = company();
-  const bring = async (by: any, name: string) => { const made = id(mk(by, "staff", { name, dept: d1, rank: "head" })); return [made, (await useCode(w.do(by, "invite", { member: made }).key))!] as const; };
+  const bring = async (by: any, name: string) => { const made = id(mk(by, "staff", { name, dept: d1, rank: "head" })); return [made, (await useCode(sure(w, by, "invite", { member: made }).key))!] as const; };
   const lead = (head: string) => w.do(owner, "update", { collection: "depts", id: d1, data: { head } });
   const refused = (made: string) => {
     lead(h1); const c = id(mk(aoi(), "claims", { sum: 5 })); lead(made);
@@ -86,7 +86,7 @@ test("those one brought in do not decide for them, nor those who came in through
   lead(puppet); const [third] = await bring(second(), "Puppet of the puppet");
   w.workspace.requests.decide(P.member("owner"), { change: refused(third), round: 1, approve: true }, "faceId");
   // Whom the owner let in is known, also when somebody else wrote their record.
-  lead(h1); const known = id(mk(aoi(), "staff", { name: "Known", dept: d1, rank: "head" })); await useCode(w.do(owner, "invite", { member: known }).key);
+  lead(h1); const known = id(mk(aoi(), "staff", { name: "Known", dept: d1, rank: "head" })); await useCode(sure(w, owner, "invite", { member: known }).key);
   const c = id(mk(aoi(), "claims", { sum: 6 })); lead(known);
   w.workspace.requests.decide(P.member(known), { change: w.do(aoi(), "approve_claim", { id: c }).change, round: 1, approve: true }, "faceId");
 });
@@ -100,7 +100,7 @@ test("purge, delete, undo", () => {
   const { w, mk, id, d1, aoi, enter } = company();
   const t = id(mk(aoi(), "staff", { name: "Mio", dept: d1, rank: "temp" })); const mio = enter(t); mio();
   const del = w.do(aoi(), "delete", { collection: "staff", id: t }); assert.throws(() => mio());
-  w.do(owner, "undo", { change: del.change ?? del.tx }); mio();
+  sure(w, owner, "undo", { change: del.change ?? del.tx }); mio();
   w.do(owner, "delete", { collection: "staff", id: t }); w.do(owner, "purge", { collection: "staff", id: t });
   assert.equal(w.db.all("SELECT count(*) n FROM keys WHERE member = ?", t)[0].n, 0);
   assert.ok(w.do(owner, "members", {}).people.every((p: any) => p.id !== t));
@@ -117,13 +117,13 @@ test("notices to a role and to a person", () => {
 
 test("after a purge nothing says who somebody was", () => {
   const c = company(), { w } = c; const t = c.id(c.mk(owner, "staff", { name: "Zyxwvu", dept: c.d1, rank: "temp", phone: "0900-777" })); const me = c.enter(t);
-  assert.equal(w.do(me(), "describe", {}).you.name, "Zyxwvu"); const made = w.do(owner, "invite", { member: t }); void made;
-  const head = w.do(c.aoi(), "invite", { member: c.id(c.mk(c.aoi(), "staff", { name: "New", dept: c.d1, rank: "temp" })) }); assert.equal(head.name, "New");
+  assert.equal(w.do(me(), "describe", {}).you.name, "Zyxwvu"); const made = sure(w, owner, "invite", { member: t }); void made;
+  const head = sure(w, c.aoi(), "invite", { member: c.id(c.mk(c.aoi(), "staff", { name: "New", dept: c.d1, rank: "temp" })) }); assert.equal(head.name, "New");
   const cl = c.id(c.mk(me(), "claims", { sum: 1 })), cl2 = c.id(c.mk(me(), "claims", { sum: 2 })); w.do(me(), "approve_claim", { id: cl2 }); const q = w.do(me(), "approve_claim", { id: cl, reason: "please" }).change;
   w.workspace.requests.decide(c.P.member(c.h1), { change: q, round: 1, approve: true }, "faceId");
   // Roles that the owner was asked about, one decided and one still waiting, and an invitation that waits.
   const more = w.do(c.aoi(), "update", { collection: "staff", id: t, data: { rank: "books" } }).change; w.workspace.requests.decide(c.P.member("owner"), { change: more, round: 1, approve: true }, "faceId");
-  w.do(owner, "update", { collection: "staff", id: t, data: { rank: "temp" } }); w.do(c.aoi(), "update", { collection: "staff", id: t, data: { rank: "books" } }); w.do(c.aoi(), "invite", { member: t, device: true });
+  sure(w, owner, "update", { collection: "staff", id: t, data: { rank: "temp" } }); w.do(c.aoi(), "update", { collection: "staff", id: t, data: { rank: "books" } }); sure(w, c.aoi(), "invite", { member: t, device: true });
   w.workspace.people.speaks(t, "ja");
   for (const x of [cl, cl2]) w.do(owner, "delete", { collection: "claims", id: x });
   w.do(owner, "delete", { collection: "staff", id: t }); w.do(owner, "purge", { collection: "staff", id: t });
@@ -146,7 +146,7 @@ test("the owner's own record gives nobody the way in of the owner", () => {
   // The owner is known by their record from now on, as migrate.ts does it.
   for (const t of ["keys", "passkeys"]) w.db.all(`UPDATE ${t} SET member = ? WHERE member = 'owner'`, o); w.db.all("UPDATE members SET id = ? WHERE id = 'owner'", o);
   const me: any = { id: o, name: "Boss", role: "owner", kind: "person" }; assert.equal(c.P.member(o).role, "owner");
-  assert.throws(() => w.do(aoi(), "invite", { member: o }));
+  assert.throws(() => sure(w, aoi(), "invite", { member: o }));
   w.do(aoi(), "update", { collection: "staff", id: o, data: { left: true } }); w.do(aoi(), "delete", { collection: "staff", id: o }); assert.equal(c.P.member(o).role, "owner", "nobody shuts the owner out");
   w.do(me, "purge", { collection: "staff", id: o }); assert.ok(w.db.all("SELECT 1 FROM passkeys WHERE member = ?", o).length, "the owner keeps their device"); assert.equal(c.P.member(o).role, "owner");
 });
@@ -171,7 +171,9 @@ test("a total that moves gives nobody a role unasked", () => {
   const set = (to: string) => w.do(owner, "update", { collection: "depts", id: c.d1, data: { next: t, to } });
   set("books"); const r = c.mk(aoi(), "staff", { name: "New", dept: c.d1, rank: "temp" });
   assert.ok(c.ask(r), JSON.stringify(r).slice(0, 300)); assert.equal(rank(c, t), "temp"); assert.equal(mio().role, "temp");
-  set("books"); const o = c.mk(owner, "staff", { name: "New", dept: c.d1, rank: "temp" }); assert.ok(o.record); assert.equal(rank(c, t), "books", "the owner may");
+  set("books"); const fresh = { collection: "staff", data: { name: "New", dept: c.d1, rank: "temp" } };
+  refuses("refused", () => w.do(owner, "create", fresh)); assert.equal(rank(c, t), "temp", "the owner hears of it first");
+  assert.ok(sure(w, owner, "create", fresh).record); assert.equal(rank(c, t), "books");
   assert.equal(mio().role, "books");
 });
 test("a role that goes by fold() or last() of the record", () => {
@@ -181,7 +183,7 @@ test("a role that goes by fold() or last() of the record", () => {
   assert.equal(mio().role, "temp"); assert.deepEqual(w.workspace.persons.having(["temp"]), [t]);
   const own = w.do(mio(), "update", { collection: "staff", id: t, data: { phone: "090-20" } }); assert.ok(c.ask(own), "what decides one's own role asks");
   w.do(aoi(), "update", { collection: "staff", id: t, data: { phone: "1" } }); assert.throws(() => mio());
-  w.do(aoi(), "update", { collection: "staff", id: t, data: { phone: "10" } }); assert.equal(mio().role, "temp");
+  sure(w, aoi(), "update", { collection: "staff", id: t, data: { phone: "10" } }); assert.equal(mio().role, "temp");
 });
 test("everything that goes out is heard of people who are records too", () => {
   const bp = copy(); bp.collections.log = { fields: { from: { type: "text" }, by: { type: "text" } } }; bp.actions.jot = { input: { from: { type: "text" } }, steps: [{ create: "log", set: { from: "=input.from", by: "=actor.id" } }] };

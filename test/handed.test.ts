@@ -7,9 +7,9 @@ import { openDb } from "../src/node.ts";
 import { keep, pieces } from "../src/rewind.ts";
 import { Workspace } from "../src/workspace.ts";
 import { banto, inUse, open, owner } from "./helpers.ts";
-import { B, company } from "./persons.ts";
+import { B, company, sure } from "./persons.ts";
 
-const upd = (w: any, a: any, id: string, data: any) => w.do(a, "update", { collection: "staff", id, data });
+const upd = (w: any, a: any, id: string, data: any) => sure(w, a, "update", { collection: "staff", id, data });
 const hire = (c: any, name: string, more: any = {}) => c.id(c.mk(owner, "staff", { name, dept: c.d1, rank: "temp", ...more }));
 
 test("going back in time lets nobody in who was let go since", () => {

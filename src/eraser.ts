@@ -1,3 +1,4 @@
+import { agree } from "./assent.ts";
 import { SYSTEM_ACTOR, sender } from "./actors.ts";
 import type { Persons } from "./persons.ts";
 import { add, type Places, type Tx, type WriteOptions } from "./change.ts";
@@ -65,7 +66,7 @@ export class Eraser {
       const slip = row?.by === sender(actor) && !row.used;
       if (!row || (!slip && !this.home.runsWorkspace(actor))) return fail("not_found", `There is no file "${id}"`);
       // Something sent by mistake and never used can go without asking.
-      if (!slip && !this.home.isOwner(actor)) tx.asks.push({ why: "deleting for good" });
+      if (!slip) agree(tx, "deleting for good", { may: this.home.isOwner(actor), said: true });
       return this.dropFile(tx, id);
     });
   }
@@ -106,7 +107,7 @@ export class Eraser {
   records(actor: Actor, input: Data, options: WriteOptions) {
     if (!this.home.runsWorkspace(actor)) fail("forbidden", "You may not purge");
     return this.home.write(actor, "purge", input, options, (tx) => {
-      if (!this.home.isOwner(actor)) tx.asks.push({ why: "deleting for good" });
+      agree(tx, "deleting for good", { may: this.home.isOwner(actor), said: true });
       return this.all(tx, input);
     });
   }

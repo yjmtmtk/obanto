@@ -350,6 +350,7 @@ const en = {
   error_away: "The person who asked is away. You can approve this from {day}, or decline it now.",
   error_tooLate: "This was meant for a time that has passed before it was approved. Nothing changed.",
   error_changed: "The data changed after this was asked, so the result would differ from what you approved. Nothing changed.",
+  error_gives: "This would also give somebody the role {roles}. To do it, that has to be said along with it.",
   error_inUse: "This can’t be deleted, because other records still refer to it.",
   // What each kind of error means to a person, when nothing more was written for the case.
   code_invalid: "This couldn’t be accepted as it was sent. Please tell the person who made it.",
@@ -759,6 +760,7 @@ const ja: Messages = {
   error_away: "頼んだ人は今お休みです。{day}から認められます。断るのは今でもできます。",
   error_tooLate: "認める前に、予定の時刻が過ぎました。何も変えていません。",
   error_changed: "頼まれた後にデータが変わり、認めた内容と違う結果になります。何も変えていません。",
+  error_gives: "これをすると、「{roles}」の役割が人に渡ります。そのことを、あわせて伝えてください。",
   error_inUse: "ほかの記録で使われているので、消せません。",
   code_invalid: "送られた内容のままでは受け付けられません。これを作った人に伝えてください。",
   code_unauthorized: "本人の確認が切れています。このページを開き直してください。",

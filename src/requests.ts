@@ -78,6 +78,8 @@ const about = (c: Change): Waiting => ({ actor: c.asker ?? c.actor, op: opOf(c),
 /** Rows of a preview without their titles, which may change by themselves. */
 const bare = (rows: Data[]) => rows.map(({ title: _, ...row }) => (row.stillBroken ? { stillBroken: (row.stillBroken as Data[]).map(({ title: __, ...one }) => one) } : row));
 
+const changed = () => failTo("changed", "conflict", "The data changed after this was asked, so the result would differ from what was approved");
+
 /** What waits for a person: who may decide it, what they see of it, and what happens then. */
 export class Requests {
   private readonly home: Counter;
@@ -155,7 +157,7 @@ export class Requests {
   wait(tx: Tx, op: string, input: Data, shown: Data[]): Data {
     const { origin: _, ...who } = tx.actor;
     const at = tx.now.toISOString();
-    const basis: Basis = { ...(tx.plan ?? { now: at, entries: changesOf(tx), still: [...tx.still.values()] }), rev: this.home.rev };
+    const basis: Basis = { ...(tx.plan ?? { now: at, entries: changesOf(tx), still: [...tx.still.values()] }), rev: this.home.rev, given: tx.given ?? {} };
     const asked = {
       asker: who, askedAt: at, reason: tx.reason, subject: [...tx.subjects], why: reasons(tx.asks), shown, basis, due: tx.plan?.now ?? null,
       named: tx.asks.some((n) => n.by !== undefined) ? distinct(tx.asks.map((n) => ({ why: "", by: n.by === undefined ? ANY_ROLE : n.by }))).map((n) => n.by!) : null,
@@ -448,6 +450,8 @@ export class Requests {
    */
   assertSame(basis: Basis, tx: Tx) {
     const then = new Date(basis.now);
+    // Which role it gives can go by fields that it does not change, and that somebody else did since.
+    if (basis.given && Object.entries(tx.given ?? {}).some(([id, roles]) => roles.some((role) => !basis.given![id]?.includes(role)))) changed();
     if (basis.rows) {
       const rows = this.home.net(tx);
       const ids = (list: Data[]) => list.filter((r) => r.kind === "create").map((r) => String(r.record));
@@ -475,8 +479,7 @@ export class Requests {
       const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
       return Array.isArray(a) === Array.isArray(b) && [...keys].every((k) => equal((a as Data)[k], (b as Data)[k]));
     };
-    if (!equal(before, after))
-      failTo("changed", "conflict", "The data changed after this was asked, so the result would differ from what was approved");
+    if (!equal(before, after)) changed();
   }
 
   // ---- Taking it back ----

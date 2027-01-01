@@ -1,3 +1,4 @@
+import { agree } from "./assent.ts";
 import { validate } from "./blueprint.ts";
 import { namesIn } from "./outside.ts";
 import type { Tx, WriteOptions } from "./change.ts";
@@ -296,8 +297,8 @@ export class Design {
     const notes = [...seen, ...left, ...cannotCreate(next).filter((n) => !stuck.has(n)), ...this.unfilled(changes, next), ...this.notesOn(next)];
     if (!changes.length) return { revision: this.home.rev, changes, misfits: [], ...shown, ...(notes.length ? { notes } : {}) };
     const old = this.renamed(this.home.blueprint, rename);
-    if (!this.home.isOwner(tx.actor) && !tx.approver && this.needsOwner(changes))
-      tx.asks.push(...changes.filter((c) => c.careful).map((c) => ({ why: `blueprint: ${c.kind} ${c.path}` })));
+    const own = { may: this.home.isOwner(tx.actor), said: true };
+    if (this.needsOwner(changes)) for (const c of changes) if (c.careful) agree(tx, `blueprint: ${c.kind} ${c.path}`, own);
     for (const [from, to] of Object.entries(rename)) {
       const [collection, field] = from.split(".") as [string, string];
       const move = (col: string) =>
@@ -329,7 +330,7 @@ export class Design {
     const { closed, notes: kept, lost } = this.home.locks.renew(tx, old, opened);
     notes.push(...kept);
     // What was closed shows something else from here on, and going back to the earlier blueprint does not bring it back.
-    if (!this.home.isOwner(tx.actor) && !tx.approver) tx.asks.push(...lost.map((why) => ({ why: `blueprint: ${why}` })));
+    for (const why of lost) agree(tx, `blueprint: ${why}`, own);
     this.home.shelf.useBlueprint(tx.now.toISOString());
     if (changes.some((c) => c.path.endsWith("keepFiles"))) this.home.shelf.weighFree(tx.now.toISOString());
     this.home.people.spanConnections(old.connections);

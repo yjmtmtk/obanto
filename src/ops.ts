@@ -58,6 +58,7 @@ const WRITE: Record<string, Schema> = {
   reason: text("Why, in one line. Kept in the journal"),
   requestId: text("A mark for this call, so that sending it again does not run it twice"),
   preview: flag("true returns what would change without changing it"),
+  gives: object("Only when an answer asks for it: whom this gives which roles, as it says"),
 };
 /** What may also be asked with GET, because it changes nothing and shows no secret. */
 export const SAFE = new Set(["describe", "openapi", "find", "get", "summarize", "free_time", "changes", "blueprint", "members", "messages", "file_link", "files", "history", "reads", "erasures"]);
@@ -586,18 +587,20 @@ function carryOut(workspace: Workspace, actor: Actor, name: string, sent: unknow
     if (found.effect === "read") return workspace.reads.during(actor, false, () => ({ ...(call(workspace, other, name, own) as Data), seenAs }));
     return workspace.reads.during(actor, false, () => ({ ...(call(workspace, other, name, { ...own, preview: true }, viaMcp, actor) as Data), seenAs, message: "Only tried. Nothing was saved." }));
   }
-  const { reason, requestId, preview, ...rest } = input as Data;
+  const { reason, requestId, preview, gives, ...rest } = input as Data;
   if (found.effect === "read") {
     const late = FIGURES.has(name) && actor.kind !== "public" ? workspace.jobs.overdue() : [];
     const result = workspace.reads.during(actor, false, () => found.run(workspace, actor, input as Data, {}));
     return late.length ? { ...(result as Data), overdue: `Scheduled work that was due has not run yet${keeper(workspace, actor) ? ` (${late.join(", ")})` : ""}, so this may still change. Ask again in a moment.` } : result;
   }
   if (typeof reason === "string" && reason.length > 500) return fail("invalid", "reason can have at most 500 characters");
+  if (gives !== undefined && !Object.values(gives as Data).every((roles) => Array.isArray(roles))) return fail("invalid", 'gives looks like {"<id>": ["<role>"]}');
   if (requestId !== undefined && !/^[\w.:-]{1,128}$/.test(requestId as string)) return fail("invalid", "requestId uses letters, digits and . _ : -, up to 128 characters");
   return workspace.reads.during(actor, !preview, () => found.run(workspace, actor, rest, {
     ...(reason ? { reason: (reason as string).replace(/\s+/g, " ").trim() } : {}),
     ...(requestId ? { requestId: requestId as string } : {}),
     ...(preview ? { preview: true } : {}),
+    ...(gives ? { gives: gives as Record<string, string[]> } : {}),
     ...(triedBy ? { triedBy } : {}),
   }));
 }

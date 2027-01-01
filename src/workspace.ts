@@ -1,3 +1,4 @@
+import { agree } from "./assent.ts";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { leading, rolesOf, viaOf, voiceOf, workOf } from "./actors.ts";
 import { Arrival, type Ledge } from "./arrival.ts";
@@ -457,8 +458,9 @@ export class Workspace {
     return rolesOf(actor).flatMap((name) => (Object.hasOwn(roles, name) ? roles[name]! : []));
   }
 
-  private isOwner = (actor: Actor) => actor.role === "owner" || actor.role === "system";
-  private runsWorkspace = (actor: Actor) => this.isOwner(actor) || actor.role === "banto";
+  /** Jobs and whatever else runs by itself see and write everything, but nobody is there who could have agreed to anything: they are not the owner. */
+  private isOwner = (actor: Actor) => actor.role === "owner";
+  private runsWorkspace = (actor: Actor) => this.isOwner(actor) || actor.role === "system" || actor.role === "banto";
 
   /** What each of their roles lets them do with a collection. Whatever writes needs one of these that allows it as a whole. */
   grants(actor: Actor, collection: string, verb: Verb): Grant[] {
@@ -740,10 +742,14 @@ export class Workspace {
     return this.query(sql, params).map((r) => String(r.id));
   }
 
-  private meets(collection: string, conditions: (string | Node)[], ids: string[]): Map<string, boolean[]> {
+  /** Which of these conditions hold for each of these records, as they are, or as they were where was says how. */
+  private meets(collection: string, conditions: (string | Node)[], ids: string[], was?: Map<string, Data>): Map<string, boolean[]> {
     const params = new Params();
-    const { values, needs, from } = computeAll(conditions, this.over(collection, this.clock())(params));
-    const rows = `(SELECT ${needs} FROM ${table(collection)} r WHERE id IN (SELECT value FROM json_each(${params.add(JSON.stringify(ids))})))`;
+    const { values, needs, from } = computeAll(conditions, { ...this.over(collection, this.clock())(params), ...(was ? { bare: "r" } : {}) });
+    const def = this.blueprint.collections[collection];
+    const rows = was
+      ? `(SELECT r.id, version, created_at, created_by, updated_at, updated_by, deleted_at, j.value->>1 AS data, j.value->>2 AS plain FROM json_each(${params.add(JSON.stringify(ids.map((id) => [id, was.get(id), needs.includes("r.plain") ? plainOf(def, was.get(id) ?? {}) : null])))}) j JOIN ${table(collection)} r ON r.id = j.value->>0)`
+      : `(SELECT ${needs} FROM ${table(collection)} r WHERE id IN (SELECT value FROM json_each(${params.add(JSON.stringify(ids))})))`;
     return new Map(this.query(`SELECT r.id, ${values.map((value, i) => `${value} AS v${i}`).join(", ")} FROM ${from(rows)} r`, params).map((r) => [String(r.id), conditions.map((_, i) => r[`v${i}`] === 1)]));
   }
 
@@ -1169,7 +1175,7 @@ export class Workspace {
     };
     try {
       return this.bearing((again) => this.db.tx(() => {
-        const tx = again({ ...this.begin(actor, op, options.reason, approver), input });
+        const tx = again({ ...this.begin(actor, op, options.reason, approver), input, ...(options.gives ? { gives: options.gives } : {}) });
         const { result, around } = this.concluded(tx, fn(tx));
         if (options.preview) {
           tx.answer = result.answer as Data | undefined;
@@ -2627,7 +2633,7 @@ export class Workspace {
   private entrust(actor: Actor, op: string, input: Data, options: WriteOptions, fn: (tx: Tx) => Data) {
     if (actor.role !== "banto") this.onlyOwner(actor);
     return this.write(actor, op, input, options, (tx) => {
-      if (actor.role === "banto") tx.asks.push({ why: this.opName(op) });
+      agree(tx, this.opName(op), { may: actor.role !== "banto", said: true });
       return fn(tx);
     });
   }
@@ -2648,7 +2654,7 @@ export class Workspace {
     if (typeof member === "string" && member !== actor.id && this.persons.place(member)) {
       const { ask } = this.persons.mayInvite(actor, member, device === true);
       return this.write(actor, "invite", input, rest, (tx) => {
-        if (ask) tx.asks.push({ why: this.opName("invite"), by: null });
+        agree(tx, this.opName("invite"), { may: !ask, said: true, by: null });
         return this.people.invite(tx, { member, ...(device === undefined ? {} : { device }) });
       });
     }
@@ -2656,7 +2662,7 @@ export class Workspace {
     if (member !== actor.id || Object.values(more).some((v) => v !== undefined)) return fail("forbidden", "Only the owner invites others", "You can ask for your own person: send only device: true, or nothing for another AI of theirs.");
     const own = { member, ...(device === undefined ? {} : { device }) };
     return this.write(actor, "invite", own, rest, (tx) => {
-      tx.asks.push({ why: this.opName("invite") });
+      agree(tx, this.opName("invite"), { may: false, said: true });
       const { attention: _, ...made } = this.people.invite(tx, own); // the owner hears of it, who can do something about it
       return made;
     });

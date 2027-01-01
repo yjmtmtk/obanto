@@ -17,6 +17,10 @@ export const B: any = { name: "Co", timezone: "Asia/Tokyo", collections: {
       staff: { read: { where: "id == actor.id or dept.head == actor.id" }, create: { where: "dept.head == actor.id", fields: ["name", "dept", "rank", "from", "until", "left"] }, update: { where: "id == actor.id or dept.head == actor.id", fields: ["name", "from", "until", "left", "rank", "phone"] }, delete: { where: "dept.head == actor.id" }, invite: { where: "dept.head == actor.id" } },
       depts: { read: { where: "head == actor.id" } } }, run: { approve_claim: { where: "who == actor.id" }, promote: { where: "dept.head == actor.id" } } },
     books: { of: "staff", signIn: true, where: "rank == 'books' and not left", can: { claims: "read", staff: "read" }, approve: true } } };
+/** Does it, and says along with it which role it gives once the answer names one, as an AI does that has read the answer. */
+export const sure = (w: any, actor: any, op: string, input: any) => {
+  try { return w.do(actor, op, input); } catch (e: any) { if (!e.details?.gives) throw e; return w.do(actor, op, { ...input, gives: e.details.gives }); }
+};
 export function company(bp: any = B) {
   const w: any = open(bp); inUse(w.workspace);
   const P = w.workspace.people;

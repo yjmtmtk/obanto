@@ -1,5 +1,6 @@
+import { agree } from "./assent.ts";
 import { rolesOf } from "./actors.ts";
-import type { Tx } from "./change.ts";
+import type { Entry, Tx } from "./change.ts";
 import { fail } from "./errors.ts";
 import { actorVar, namesSaid, type Node, parse, pathsOf, table, type Var } from "./expr.ts";
 import type { Problem } from "./fields.ts";
@@ -30,19 +31,23 @@ export interface Town {
   runsWorkspace(actor: Actor): boolean;
   invites(actor: Actor, collection: string): Grant[];
   raw(collection: string, id: unknown): Row | null;
+  sees(actor: Actor, collection: string, id: string): Set<string>;
   over(collection: string, now: Date, vars?: Record<string, Var>, alias?: string): Make;
   evaluate(sources: (string | Node)[], make: Make, record?: Subject): SqlValue[];
-  /** Which of these conditions hold for each of these records. */
-  meets(collection: string, conditions: (string | Node)[], ids: string[]): Map<string, boolean[]>;
+  /** Which of these conditions hold for each of these records, as they are or as they were. */
+  meets(collection: string, conditions: (string | Node)[], ids: string[], was?: Map<string, Data>): Map<string, boolean[]>;
   called(who: Actor, reader?: Actor | null): string;
   put(tx: Tx, collection: string, id: string, before: Row | null, after: Data | null): number;
   /** The ids of those with a way in whom a condition holds for, 200 at most. */
   fits(collection: string, where: string | undefined): string[];
 }
 
+type Giving = Pick<Tx, "notes" | "asks" | "actor" | "approver" | "gives" | "given"> & Partial<Pick<Tx, "input" | "due">>;
 type Named = [name: string, role: Role];
 const YES: Node = { t: "lit", v: true };
 const NO: Node = { t: "lit", v: false };
+/** For how many at once it is looked whether the actor may know of them. Of more the owner is asked. */
+const SEEN_MAX = 20;
 const SAFE = new Set(["id", "createdAt", "createdBy"]);
 
 const mine = (bp: Blueprint, collection?: string): Named[] => Object.entries(bp.roles ?? {}).filter(([, r]) => r.signIn && r.of && (collection === undefined || r.of === collection));
@@ -145,6 +150,25 @@ export function standing(db: Db, renames: Rename[]): Standing {
   }) };
 }
 
+/** Somebody who gets roles by a change: those the actor may not give, and those they may, but did not name. */
+interface Handed { collection: string; id: string; more: string[]; unsaid: string[] }
+
+/** What was sent for a record itself. What an action or an entry of when writes was not. */
+function sentIn({ op, input }: Tx, collection: string): (id: string) => Data | undefined {
+  if (!["create", "update"].includes(op) || input?.collection !== collection) return () => undefined;
+  const many = input.records as Data[] | undefined;
+  const all = new Map((Array.isArray(many) ? many : [input]).map((r) => [r.id, r.data as Data | undefined]));
+  return (id) => all.get(id);
+}
+
+/** Whether a role that somebody gets stands in what was sent: every field it goes by, or, where they had it before, those that changed. */
+function stands(bp: Blueprint, collection: string, sent: Data | undefined, { before, after }: Entry, name: string, had: boolean): boolean {
+  if (!sent) return false;
+  const { where } = bp.roles![name]!;
+  return [...(where ? restsOn(bp, collection, where).fields : [])].every((f) =>
+    Object.hasOwn(sent, f) ? alike(after![f] ?? null, sent[f] ?? null) : had && alike(after![f] ?? null, before![f] ?? null));
+}
+
 export class Persons {
   private readonly home: Town;
   constructor(home: Town) {
@@ -152,9 +176,9 @@ export class Persons {
   }
 
   /** Which of these roles each of these records has. always counts the clock as met. */
-  private met(roles: Named[], collection: string, ids: string[], always = false): Map<string, string[]> {
+  private met(roles: Named[], collection: string, ids: string[], always = false, was?: Map<string, Data>): Map<string, string[]> {
     const { blueprint: bp } = this.home;
-    const met = this.home.meets(collection, roles.map(([, { where }]) => (!where ? YES : always ? ever(bp, collection, parse(where)) : where)), ids);
+    const met = this.home.meets(collection, roles.map(([, { where }]) => (!where ? YES : always ? ever(bp, collection, parse(where)) : where)), ids, was);
     return new Map(ids.map((id) => [id, roles.filter((_, i) => met.get(id)?.[i]).map(([name]) => name)]));
   }
 
@@ -202,6 +226,7 @@ export class Persons {
 
   /** Which of these roles somebody cannot give, since they may do more than any one role of their own. */
   beyondOwn(actor: Actor, names: string[]): string[] {
+    if (actor.role === "owner") return [];
     const { blueprint: bp } = this.home;
     const own = rolesOf(actor).flatMap((n) => (bp.roles?.[n] ? [[n, bare(bp.roles[n]!)] as Named] : []));
     const named = Object.values({ ...bp.collections, ...bp.actions }).flatMap(({ approver }) => (approver ? [namesSaid(approver)] : []));
@@ -214,24 +239,60 @@ export class Persons {
    */
   gives(tx: Tx) {
     const { blueprint: bp } = this.home;
-    if (tx.actor.role === "owner") return;
+    const handed: Handed[] = [];
     for (const collection of new Set(mine(bp).map(([, r]) => r.of!))) {
       const decide = decidedBy(bp, collection);
-      const moved = [...tx.entries.values()].filter((e) => e.collection === collection && e.after && !(e.before && decide.every((f) => alike(e.before![f] ?? null, e.after![f] ?? null))));
-      const ids = moved.length ? this.withWayIn(moved.map((e) => e.record)) : [];
+      const moved = new Map([...tx.entries.values()].filter((e) => e.collection === collection && e.after && !(e.before && decide.every((f) => alike(e.before![f] ?? null, e.after![f] ?? null)))).map((e) => [e.record, e]));
+      const ids = moved.size ? this.withWayIn([...moved.keys()]) : [];
       if (!ids.length) continue;
-      const known = new Map<string, string[]>();
-      for (const [id, held] of this.met(mine(bp, collection), collection, ids, true)) {
+      const roles = mine(bp, collection);
+      const beyond = new Map(roles.map(([name]) => [name, this.beyondOwn(tx.actor, [name]).length > 0]));
+      const was = new Map(ids.flatMap((id) => { const { before } = moved.get(id)!; return before ? [[id, before] as const] : []; }));
+      const had = was.size ? this.met(roles, collection, [...was.keys()], true, was) : null;
+      const said = sentIn(tx, collection);
+      for (const [id, held] of this.met(roles, collection, ids, true)) {
+        const e = moved.get(id)!;
         // What decides one's own roles is for somebody else to write, even where it stays below.
-        const more = id === tx.actor.id ? held : held.filter((name) => (known.has(name) || known.set(name, this.beyondOwn(tx.actor, [name])), known.get(name)!.length));
-        if (!more.length) continue;
-        if (tx.approver && !this.isBoss(tx.approver)) fail("refused", "Only the owner can give this role", "Ask for it by itself, so that the owner decides.");
-        const roles = more.map((r) => bp.roles![r]!.label ?? r);
-        tx.notes.push({ gives: id, roles });
-        if (!tx.approver) tx.asks.push({ why: `gives ${roles.join(", ")}`, by: null });
+        const more = held.filter((name) => id === tx.actor.id || beyond.get(name));
+        handed.push({ collection, id, more, unsaid: held.filter((name) => !more.includes(name) && !stands(bp, collection, said(id), e, name, had?.get(id)?.includes(name) === true)) });
       }
     }
+    this.hands(tx, handed);
   }
+
+  /** Somebody gets a way in, with all the roles they have or can have. Whether this actor may hand it out was asked before: mayInvite(). */
+  admits(tx: Giving, id: string) {
+    const held = this.held(id);
+    // Whoever is asked for the invitation reads the roles there.
+    if (tx.asks.length || tx.approver) (tx.given ??= {})[id] = held;
+    else this.hands(tx, [{ collection: this.place(id)!, id, more: [], unsaid: held }]);
+  }
+
+  /**
+   * People get roles. Whoever gives one and may do so says which, or the owner does: what it goes by can come from others, through an action, an entry of
+   * `when` or a field they filled in before.
+   */
+  private hands(tx: Giving, all: Handed[]) {
+    const label = (names: string[]) => [...new Set(names)].map((r) => this.home.blueprint.roles![r]!.label ?? r);
+    const silent = ({ id, unsaid }: Handed) => unsaid.filter((name) => !tx.gives?.[id]?.includes(name));
+    const serious = all.filter((h) => h.more.length || h.unsaid.length);
+    for (const { id, more, unsaid } of serious) (tx.given ??= {})[id] = [...more, ...unsaid];
+    if (tx.approver && !this.isBoss(tx.approver) && serious.some((h) => h.more.length)) fail("refused", "Only the owner can give this role", "Ask for it by itself, so that the owner decides.");
+    const quiet = serious.filter((h) => silent(h).length);
+    // Whoever is there and may know of it can say it. Otherwise nobody is, and the owner is asked.
+    if (quiet.length && !tx.approver && !tx.asks.length && tx.input && !tx.due && !serious.some((h) => h.more.length) 
+      && (this.home.runsWorkspace(tx.actor) || (quiet.length <= SEEN_MAX && quiet.every((h) => this.home.sees(tx.actor, h.collection, h.id).size)))) {
+      const gives = { ...tx.gives, ...Object.fromEntries(quiet.map((h) => [h.id, h.unsaid])) };
+      const roles = label(quiet.flatMap(silent)).join(", ");
+      fail("refused", `This gives ${quiet.length > 1 ? `${quiet.length} people` : `"${quiet[0]!.id}"`} the role ${roles}, which does not stand in what you sent`, "If that is meant, send the same again with gives as it is in details. If not, look at the record: somebody else may have written what the role goes by.", { gives }, { entry: "error_gives", values: { roles } });
+    }
+    for (const h of serious) {
+      const open = silent(h), roles = label([...h.more, ...h.unsaid]);
+      if (h.more.length || open.length) tx.notes.push({ gives: h.id, roles });
+      agree(tx, `gives ${roles.join(", ")}`, { may: !h.more.length, said: !open.length, by: null });
+    }
+  }
+
   private isBoss = (id: string) => this.home.db.all("SELECT 1 FROM members WHERE id = ? AND role = 'owner'", id).length > 0;
 
   /** Whether this actor may hand somebody a way in, and whether the owner has to be asked. */

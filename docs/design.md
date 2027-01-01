@@ -191,6 +191,7 @@ Most workspaces have a list of their people: who is in which shop, who leads, un
 A record is easier to change than a list of members, so two rules make it safe.
 
 - **Whoever gives a role needs all that it allows.** It is judged by what happens to the record at the end of a change, and not by who called which operation. So it does not matter whether it was an action, a file or an undo. Time counts as met: a role that begins next week is given today. Only the records of people with a way in count, so nobody is asked while a list is filled in.
+- **A yes counts for what was seen.** Who a change runs as says little about who wanted it. An action, an entry of `when` or a job carries on what others wrote, with the rights of whoever set it off. So to be allowed to do something serious is not enough: it has to stand in what was sent, or be named along with it (`gives`), or somebody who may do it saw it and agreed. Whoever may do it is not asked but told, and says it in a second call, since their AI can read and a person should not be held up. An approval holds for the roles that were shown, not for what the record says by then. The workspace itself, in a job, sees and writes everything but agrees to nothing. `agree()` in `src/assent.ts` decides it, for roles as for erasing, invitations and blueprints, and a test lets people write what they may into made-up companies and looks after every change who can do more than before, whatever the way was.
 - **A role goes by the record itself.** With a total or a reference in the condition, closing a project could make somebody a manager. Nobody would have given them that.
 
 Nobody decides a request of whoever handed them the way in, however many steps lie between. What an earlier version of Obanto finds of such a role is nobody who can sign in, so going back gives nobody more. The owner stays apart from the records: a mistake in a list must not shut out the one who can repair it.
@@ -339,6 +340,7 @@ HTTP    MCP    CLI
           │     hosts.ts    members who bring in others
           │     customers.ts  people from outside who are records
           │     persons.ts    people who work here and are records
+          │     assent.ts     whether somebody has to agree
           │     welcome.ts  the way in for people and their AIs
           │     shelf.ts    files on record
           │     jobs.ts     scheduled work                   post.ts      messages and the inbox

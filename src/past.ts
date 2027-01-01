@@ -1,3 +1,4 @@
+import { agree } from "./assent.ts";
 import type { Reads } from "./reads.ts";
 import { OUT } from "./events.ts";
 import type { Imports } from "./batches.ts";
@@ -252,7 +253,7 @@ export class Past {
       if (!this.home.isOwner(actor) && first.approver) {
         // Whoever alone could approve it is the one to ask before it is taken back.
         const asked = this.home.changes.of(id).find((c) => c.round && c.decidedBy);
-        for (const by of asked?.named ?? [ANY_ROLE]) tx.asks.push({ why: "undoing what a person approved", ...(by === ANY_ROLE ? {} : { by: by && this.home.unless(actor, by) }) });
+        for (const by of asked?.named ?? [ANY_ROLE]) agree(tx, "undoing what a person approved", { may: false, said: true, ...(by === ANY_ROLE ? {} : { by: by && this.home.unless(actor, by) }) });
       }
       // What people have read does not come back with the records, and they may act on it.
       const told = this.home.runsWorkspace(actor) ? this.home.db.all("SELECT member, title, state FROM notices WHERE tx = ? AND title IS NOT NULL ORDER BY at LIMIT 20", id) : [];

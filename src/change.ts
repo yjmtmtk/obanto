@@ -70,6 +70,9 @@ export interface Tx {
   unloads?: boolean;
   /** What was sent, where sending it again would make a second record. */
   input?: Data;
+  /** Whom it gives which roles, as whoever does it said, and as it turned out (persons.ts). */
+  gives?: Record<string, string[]>;
+  given?: Record<string, string[]>;
   /** The change put aside earlier that this carries out, or goes on with. */
   of?: string;
   /** What has to come out, because a person saw it. */
@@ -130,6 +133,8 @@ export const KEEP_REQUESTS_MS = 30 * DAY;
 export interface WriteOptions {
   reason?: string;
   requestId?: string;
+  /** Whom this gives which roles, said by whoever does it: the id of a record, and the names of the roles. */
+  gives?: Record<string, string[]>;
   preview?: boolean;
   /** Whoever tries this in the place of the actor. It counts as theirs. */
   triedBy?: Actor;
