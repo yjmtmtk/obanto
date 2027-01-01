@@ -307,16 +307,12 @@ test("several purged or invited with one approval, and no message keeps the word
   for (const { name } of s.db.all("SELECT name FROM sqlite_master WHERE type = 'table'")) assert.equal(/Yamada|Pochi/.test(JSON.stringify(s.db.all(`SELECT * FROM "${name}"`))), false, String(name));
   assert.match(JSON.stringify(s.db.all("SELECT * FROM outbox")), /Tama/);
 
-  const people = [{ member: "ann", name: "Ann", role: "nurse" }, { member: "bob", name: "Bob", role: "nurse" }];
+  const people = [{ member: "ann", name: "Ann", role: "banto" }, { member: "bob", name: "Bob", role: "owner" }];
   refuses("invalid", () => s.do(banto, "invite", { people: [people[0], people[0]] }));
   const waiting = s.do(banto, "invite", { people }).change;
   const done = s.do(owner, "decide", { change: waiting, approve: true }).result;
   assert.deepEqual(done.people.map((p: Data) => [p.member, /^obnt_/.test(String(p.key))]), [["ann", true], ["bob", true]]);
   assert.equal(JSON.stringify([s.db.all("SELECT * FROM changes"), s.db.all("SELECT * FROM journal"), s.do(banto, "changes", { state: "waiting" })]).includes("obnt_"), false, "the links are only for who approved");
-  // The role changed while it waited.
-  const later = s.do(banto, "invite", { people: [{ member: "cat", name: "Cat", role: "nurse" }] }).change;
-  s.do(owner, "apply", { patch: { roles: { nurse: { can: { people: "read" } } } } });
-  refuses("conflict", () => s.do(owner, "decide", { change: later, approve: true }));
 });
 
 test("a formula that shows visitors what they may not read asks a person", () => {

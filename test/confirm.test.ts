@@ -7,7 +7,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { localKeys, openLocal, serve } from "../src/node.ts";
 import { call } from "../src/ops.ts";
 import type { Data } from "../src/types.ts";
-import { device, owner, preset } from "./helpers.ts";
+import { device, owner, preset, joined } from "./helpers.ts";
 
 type Answer = { action: "accept" | "decline" | "cancel"; content?: Data };
 type Asked = { mode: string; message: string; url?: string };
@@ -88,7 +88,7 @@ test("the device once at the start, then answers in the conversation", () => sto
   assert.equal(t.seen.at(-1)!.mode, "url");
   assert.equal(JSON.stringify(invited).includes("obnt_"), false, "the AI does not get the invitation");
   // The first device ends the other links this member was given, and nobody else's.
-  call(t.workspace, owner, "save_member", { id: "mori", name: "Mori", role: "staff" });
+  joined(t.workspace, "mori", "staff", "Mori");
   const [one, two, other] = [t.workspace.people.newKey("mori", "a", "join", 1).key, t.workspace.people.newKey("mori", "b", "join", 1).key, t.workspace.people.newKey("owner", "c", "join", 1).key];
   await t.send("/join", { key: one, passkey: device(t.url).create((await t.send("/join", { key: one })).challenge) });
   assert.equal((await t.send("/join", { key: two })).challenge, undefined);

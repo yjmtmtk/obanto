@@ -56,6 +56,7 @@ test("who has a role is said in words too, with the days", () => {
   const bp = booking();
   bp.collections.people = { fields: { duty: { type: "select", label: "受け持ち", options: ["desk"], labels: { desk: "受付" } }, until: { type: "date", label: "最後の日" } } };
   const next = structuredClone(bp);
+  for (const key of ["of", "signIn", "where"] as const) delete bp.roles!.staff![key];
   next.roles!.staff = { ...next.roles!.staff, of: "people", signIn: true, where: "duty == 'desk' and (until == null or until >= today())" };
   const rows = (lang: string) => view(change("roles.staff", bp.roles!.staff, next.roles!.staff, bp, next), voice(lang)).sections[0]!.rows.map((r) => r.after);
   assert.deepEqual(rows("ja"), ["people", "はい", "受け持ちが「受付」である、かつ、（最後の日が空である、または、最後の日が今日以降である）とき"]);

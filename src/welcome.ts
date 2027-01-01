@@ -56,7 +56,7 @@ function invitation(workspace: Workspace, invited: Data, by: Actor, speak: Voice
   if (!invited.invite || invited.member === by.id || workspace.people.hasDevice(String(invited.member))) return invited;
   const { name } = workspace.blueprint;
   const from = by.name === UNNAMED ? name : speak.t("inviteFrom", { workspace: name, name: by.name });
-  const letter = invited.invite === "ai" ? "inviteText" : invited.added ? "inviteDevice" : "inviteLater";
+  const letter = invited.invite === "ai" ? "inviteText" : invited.added || !workspace.persons.entered(String(invited.member)) ? "inviteDevice" : "inviteLater";
   // A letter in Japanese has no spaces around numbers, as people write one.
   const time = lasting(workspace.people.invitedMs, speak).replace(/(\d) (?=\p{Script=Han})/u, "$1");
   return { ...invited, text: speak.t(letter, { name: String(invited.name), from, workspace: name, url: String(invited.url), code: String(invited.code), time }) };

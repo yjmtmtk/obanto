@@ -70,13 +70,12 @@ test("stock: if one line is short, neither order nor movement remains", () => {
 
 test("claims: see only your own, cannot approve them, and rules hold when the amount changes later", () => {
   const t = open(preset("approval"));
-  const hana = t.member("hana", "employee");
-  const taro = t.member("taro", "employee");
-  const boss = t.member("boss", "boss");
+  const on = (name: string, duty: string) => t.workspace.people.member(t.do(owner, "create", { collection: "staff", data: { name, duty } }).record.id)!;
+  const [hana, taro, boss] = [on("花", "employee"), on("太郎", "employee"), on("上野", "boss")];
   const mine = t.do(hana, "create", { collection: "expenses", data: { title: "文具", amount: 800 } }).record;
-  assert.equal(mine.applicant, "hana");
+  assert.equal(mine.applicant, hana.id);
   assert.equal(mine.usedOn, "2026-12-23");
-  refuses("forbidden", () => t.do(hana, "create", { collection: "expenses", data: { title: "x", amount: 1, applicant: "taro" } }));
+  refuses("forbidden", () => t.do(hana, "create", { collection: "expenses", data: { title: "x", amount: 1, applicant: taro.id } }));
   assert.equal(t.do(taro, "find", { collection: "expenses" }).records.length, 0);
   refuses("not_found", () => t.do(taro, "get", { collection: "expenses", id: mine.id }));
   refuses("not_found", () => t.do(taro, "submit", { id: mine.id }));
@@ -256,7 +255,7 @@ test("preview: shows the changes and makes none", () => {
   assert.equal(seen.changes[0].after.qty, 3);
   assert.equal(t.do(owner, "get", { collection: "products", id }).record.stock, 0);
   assert.equal(t.do(owner, "changes", { state: "done", collection: "moves" }).changes.length, 0);
-  assert.ok(t.do(banto, "save_member", { id: "x", role: "manager", preview: true }).needsApproval);
+  assert.ok(t.do(banto, "save_member", { id: "x", role: "banto", kind: "agent", preview: true }).needsApproval);
 });
 
 test("delete: not while in use; can be undone; purge leaves no trace", () => {
@@ -344,9 +343,9 @@ test("requests: only people approve, and never their own", () => {
 
 test("requests: do not run if the outcome differs from what was seen; a new day alone is fine", () => {
   const t = open(preset("approval"));
-  const boss = t.member("boss", "boss");
-  const hana = t.member("hana", "employee");
-  const ai = t.member("keiri", "accounting", "agent");
+  const on = (name: string, duty: string) => t.workspace.people.member(t.do(owner, "create", { collection: "staff", data: { name, duty } }).record.id)!;
+  const [boss, hana, keiri] = [on("上野", "boss"), on("花", "employee"), on("経子", "accounting")];
+  const ai = t.workspace.people.member(keiri.id, "agent")!;
   const file = "file_x";
   t.workspace.shelf.add(hana, { id: file, name: "r.pdf", type: "application/pdf", size: 1 });
   const make = () => {
@@ -365,7 +364,7 @@ test("requests: do not run if the outcome differs from what was seen; a new day 
   assert.equal(t.do(owner, "get", { collection: "expenses", id: b.id }).record.state, "approved");
   assert.equal(t.do(ai, "changes", { change: b.ask }).state, "failed");
   const c = make();
-  t.do(owner, "save_member", { id: "keiri", disabled: true });
+  t.do(owner, "update", { collection: "staff", id: keiri.id, data: { until: "2026-12-20" } });
   refuses("refused", () => t.do(owner, "decide", { change: c.ask, approve: true }), /no longer a member/);
 });
 
@@ -461,7 +460,7 @@ test("the page shows who is erased for good, without the request keeping it; a r
 test("people and keys: banto may ask, the owner always approves, and only they see the key", () => {
   const t = open(preset("booking"));
   const yes = (r: any) => t.do(owner, "decide", { change: r.change, approve: true }).result;
-  yes(t.do(banto, "save_member", { id: "hanako", name: "花子", role: "manager" }));
+  yes(t.do(banto, "save_member", { id: "hanako", name: "花子", role: "banto" }));
   const invited = t.do(banto, "invite", { member: "hanako" });
   const { key } = yes(invited);
   assert.equal(t.workspace.people.authenticate(key).scope, "connect");
@@ -841,16 +840,17 @@ test("unique: a condition, words of its own, and labels", () => {
 
 test("people: someone new is added and invited with one approval; an existing one is never changed that way", () => {
   const t = open(preset("booking"));
-  const asked = t.do(banto, "invite", { member: "sato", name: "佐藤", role: "staff" });
+  const asked = t.do(banto, "invite", { member: "sato", name: "佐藤", role: "banto" });
   assert.equal(t.do(banto, "members").members.some((m: Data) => m.id === "sato"), false, "nothing before the approval");
   const [note] = t.do(banto, "changes", { change: asked.change }).records;
-  assert.deepEqual([note.name, note.role, note.added], ["佐藤", preset("booking").roles!.staff!.label, true]);
+  assert.deepEqual([note.name, note.role, note.added], ["佐藤", "banto", true]);
   const { result } = t.do(owner, "decide", { change: asked.change, approve: true });
   assert.equal(t.workspace.people.authenticate(result.key).scope, "connect");
-  assert.equal(t.do(banto, "members").members.find((m: Data) => m.id === "sato").role, "staff");
-  refuses("refused", () => t.do(owner, "invite", { member: "sato", name: "佐藤", role: "manager" }), /already a member/);
-  refuses("refused", () => t.do(owner, "invite", { member: "nobody" }), /no member/);
+  assert.equal(t.do(banto, "members").members.find((m: Data) => m.id === "sato").role, "banto");
+  refuses("refused", () => t.do(owner, "invite", { member: "sato", name: "佐藤", role: "owner" }), /is there already/);
+  refuses("refused", () => t.do(owner, "invite", { member: "nobody" }), /nobody "nobody"/);
   refuses("invalid", () => t.do(owner, "invite", { member: "x", name: "x", role: "nope" }));
+  assert.match(refuses("refused", () => t.do(owner, "invite", { member: "x", name: "x", role: "staff" })).hint!, /are records/, "whoever works here is a record, and the answer says so");
   assert.equal(t.do(banto, "members").members.length, 3, "a refused invitation adds nobody");
   t.do(owner, "save_member", { id: "sato", disabled: true });
   refuses("refused", () => t.do(owner, "invite", { member: "sato" }));

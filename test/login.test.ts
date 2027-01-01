@@ -101,7 +101,7 @@ test("login: a link, a face, and the command line works as an AI", async () => {
   assert.equal(local.workspace.db.all("SELECT count(*) n FROM sessions")[0]!.n, 0);
 
   // The command line waits for a decision too.
-  const held = await run("save_member", "id=aya", "name=Aya", "role=staff");
+  const held = await run("save_member", "id=aya", "name=Aya", "role=banto");
   assert.equal(held.code, 2, "whoever chains commands stops here");
   const id = JSON.parse(held.out).change;
   assert.ok(held.err.includes(`wait ${id} --workspace ${web.url}`));

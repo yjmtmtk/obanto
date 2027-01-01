@@ -1,10 +1,7 @@
 import { alike } from "./json.ts";
 import { BUILTIN_ROLES, fileSize, parseLimit } from "./rights.ts";
 import { type Check, NAME } from "./shape.ts";
-import { type Collection, type Grant, isSystemField, type Role } from "./types.ts";
-
-/** How many people of one role somebody may have in. */
-const HOSTED_MAX = 1000;
+import { type Collection, type Data, type Grant, isSystemField, type Role } from "./types.ts";
 
 /** Whether the roles of a blueprint are written as they may be. */
 export function roles(check: Check) {
@@ -14,7 +11,7 @@ export function roles(check: Check) {
     if (BUILTIN_ROLES.includes(name)) bad(at, "owner, banto and system are built in and cannot be changed");
     if (!shape(at, value, {
       label: "string", description: "string", can: "object", run: "object", approve: "any",
-      journal: "boolean", undo: "boolean", upload: "any", limit: "string", invite: "object", of: "string", signIn: "boolean", where: "string", for: "string", shortcuts: "any",
+      journal: "boolean", undo: "boolean", upload: "any", limit: "string", invite: "any", of: "string", signIn: "boolean", where: "string", for: "string", shortcuts: "any",
     })) continue;
     const role = value as unknown as Role;
     for (const [c, grants] of Object.entries(role.can ?? {})) {
@@ -48,14 +45,7 @@ export function roles(check: Check) {
     if (role.upload !== undefined && typeof role.upload !== "boolean" && fileSize(role.upload) === null) bad(`${at}.upload`, "is true, or the largest file, such as 50mb or 2gb");
     for (const key of ["of", "for"] as const)
       if (role[key] !== undefined && !Object.hasOwn(bp.collections, role[key])) bad(`${at}.${key}`, "is the name of a collection, such as customers");
-    for (const [whom, most] of Object.entries(role.invite ?? {})) {
-      const to = Object.hasOwn(bp.roles ?? {}, whom) && whom !== "public" ? bp.roles![whom] : undefined;
-      if (!to) bad(`${at}.invite.${whom}`, "is no role of this blueprint that a member can have");
-      else if (to.of) bad(`${at}.invite.${whom}`, `is for the records of ${to.of}, not for members`);
-      else if (to.invite) bad(`${at}.invite.${whom}`, "may invite itself. Whoever was invited this way invites nobody, so give a role without invite");
-      if (!Number.isInteger(most) || most < 1 || most > HOSTED_MAX) bad(`${at}.invite.${whom}`, `is how many people each of them may have in, from 1 to ${HOSTED_MAX}, such as {"${whom}": 10}`);
-    }
-    if (role.invite && (role.of || name === "public")) bad(`${at}.invite`, "is for members");
+    if ((value as Data).invite !== undefined) bad(`${at}.invite`, "is gone. People who work here are records, and a role invites them with can.<collection>.invite. See the guide blueprint");
     if (name === "public" && (role.of || role.for)) bad(at, "is for visitors nobody knows, so of and for do not work here");
     if (role.of && role.for) bad(`${at}.for`, "does not go with of: whoever is a record here speaks only for themself");
     if (role.signIn && !role.of) bad(`${at}.signIn`, "goes with of: it lets the records of a collection sign in");

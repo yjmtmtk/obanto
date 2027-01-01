@@ -40,6 +40,16 @@
         },
         "state": { "type": "select", "label": "状態", "options": ["shipped", "returned"], "labels": {"shipped": "出荷済み", "returned": "返品"}, "default": "shipped", "locked": true }
       }
+    },
+    "staff": {
+      "label": "スタッフ",
+      "description": "ここで働く人。できることと、いつまでかは、受け持ちと最後の日で決まる。招くときは、invite に記録の id を渡す。",
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "お名前", "required": true, "maxLength": 80 },
+        "duty": { "type": "select", "label": "受け持ち", "options": ["warehouse", "manager"], "labels": {"warehouse": "倉庫", "manager": "責任者"}, "default": "warehouse", "required": true },
+        "until": { "type": "date", "label": "最後の日", "description": "この日の次の日から入れない。空なら続く。" }
+      }
     }
   },
   "actions": {
@@ -88,11 +98,12 @@
   },
   "roles": {
     "clerk": {
+      "of": "staff", "signIn": true, "where": "duty == 'warehouse' and (until == null or until >= today())",
       "label": "倉庫",
       "description": "入出庫を扱う。棚卸しの差が 10 を超えたら、人に伺う。",
       "can": { "*": "read" },
       "run": { "receive": true, "ship": true, "return_order": true, "adjust": true }
     },
-    "manager": { "label": "責任者", "can": { "*": true }, "run": { "*": true }, "approve": true, "journal": true, "undo": true }
+    "manager": { "of": "staff", "signIn": true, "where": "duty == 'manager' and (until == null or until >= today())", "label": "責任者", "can": { "*": true }, "run": { "*": true }, "approve": true, "journal": true, "undo": true }
   }
 }

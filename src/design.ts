@@ -6,7 +6,6 @@ import type { Tx, WriteOptions } from "./change.ts";
 import { type Change, diff, loosensProof } from "./diff.ts";
 import { ObantoError, fail } from "./errors.ts";
 import { namesSaid, table } from "./expr.ts";
-import { beyondHosts } from "./hosts.ts";
 import { local } from "./persons.ts";
 import { type Problem, record as checkRecord } from "./fields.ts";
 import { alike, mergePatch } from "./json.ts";
@@ -45,7 +44,9 @@ export class Design {
       namesSaid(approver).filter((who) => !this.home.peopleNamed(bp, who).length).map((who) => `The approver of ${name} is "${who}", but no person has this id or role, so only the owner can approve`));
     const idle = Object.keys(bp.plugins ?? {}).map((name) => `Obanto has no plugins any more, so plugins.${name} does nothing. Take it out: { "patch": { "plugins": { "${name}": null } } }`);
     idle.push(...Object.entries(bp.roles ?? {}).filter(([, role]) => role.shortcuts !== undefined).map(([name]) => `Obanto has no shortcuts any more, so roles.${name}.shortcuts does nothing. Take it out: { "patch": { "roles": { "${name}": { "shortcuts": null } } } }`));
-    return [...askNotes(bp), ...idle, ...unset, ...lost, ...silentTells(bp), ...new Set(silent)];
+    const nobody = Object.entries(bp.roles ?? {}).filter(([name, role]) => role.approve && !role.signIn && !this.home.peopleNamed(bp, name).length)
+      .map(([name]) => `Nobody can have the role ${name}, which approves: programs cannot, and people who work here are records. Give it of and signIn, see the guide blueprint`);
+    return [...askNotes(bp), ...idle, ...nobody, ...unset, ...lost, ...silentTells(bp), ...new Set(silent)];
   }
 
   /** The blueprint that is sent: all of it, a patch, or an earlier revision. As it will be stored, with what the roles read written out. */
@@ -64,7 +65,7 @@ export class Design {
         if (!showTo(role, collection, def, field)) return fail("invalid", `show: the role "${name}" does not read ${collection}`, `Give it can.${collection} first.`);
       }
     }
-    const wide = [...beyondHosts(next), ...local(next)];
+    const wide = local(next);
     if (wide.length) return fail("invalid", "A role would give more than it has", "Fix every place in details, then send it again.", wide);
     return { next, notes };
   }

@@ -5,7 +5,7 @@ import { csvStream } from "../src/imports.ts";
 import { available, call, callAndWait, type Op } from "../src/ops.ts";
 import type { Blobs } from "../src/store.ts";
 import type { Actor, Data } from "../src/types.ts";
-import { as, attempts, banto, inUse, open, owner } from "./helpers.ts";
+import { as, attempts, banto, inUse, open, owner, joined } from "./helpers.ts";
 
 /**
  * Everything the role may not read holds a word that begins with hush. The test calls every operation the role has, with every argument
@@ -63,7 +63,7 @@ async function world({ journal, own, approve = false, several = false }: { journ
     },
   });
   for (const id of ["me", "colleague", "boss", "judge"]) s.member(id, "staff");
-  if (several) s.do(owner, "save_member", { id: "me", name: "me", roles: me.roles });
+  if (several) joined(s.workspace, "me", me.roles!);
   const kept = new Map<string, Uint8Array>();
   s.workspace.shelf.places = [{ name: "own", get: async (id: string) => kept.get(id) ?? null } as unknown as Blobs];
   const file = (id: string, name: string, by = owner, content = "x") => {
@@ -88,7 +88,7 @@ async function world({ journal, own, approve = false, several = false }: { journ
   const gone = add("jobs", { title: "hushTitle", note: own ? "hushDeleted" : "gone", mine: "me" });
   s.do(owner, "delete", { collection: "jobs", id: gone, reason: "hushReason gone" });
   s.do(owner, "apply", { patch: { description: "A workspace" }, reason: "hushReason apply" });
-  s.do(owner, "save_member", { id: "boss", name: "hushBoss", role: "staff" });
+  joined(s.workspace, "boss", "staff", "hushBoss");
   // Work of the role itself: a change it could not fully see the result of.
   s.do(me, "update", { collection: "jobs", id: job, data: { note: "by me", title: "new" } });
   s.do(owner, "update", { collection: "jobs", id: job, data: { title: "hushTitle3" } });

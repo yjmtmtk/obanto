@@ -64,15 +64,6 @@ function value(def: Def | undefined, v: unknown, slip: Slip, speak: Voice): stri
 export const moment = (iso: string, timeZone: string, { locale }: Voice) =>
   new Intl.DateTimeFormat(locale, { timeZone, year: "numeric", month: "short", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
-type Term = { from?: string; until?: string } | undefined;
-/** A role with from when and until when it holds. Both are as the clock of the workspace shows them. */
-function termed(role: string, term: Term, { t, locale }: Voice): string {
-  const day = (text: string) => new Intl.DateTimeFormat(locale, { timeZone: "UTC", year: "numeric", month: "short", day: "numeric", weekday: "short", ...(text.length > 10 ? { hour: "numeric", minute: "2-digit" } : {}) } as Intl.DateTimeFormatOptions).format(new Date(text.length > 10 ? `${text.replace(" ", "T")}Z` : text));
-  const { from, until } = term ?? {};
-  const parts = [...(from ? [t("termFrom", { day: day(from) })] : []), ...(until ? [t(until.length > 10 ? "termUntil" : "termThrough", { day: day(until) })] : [])];
-  return parts.length ? t("termed", { role, term: parts.join(t("termJoin")) }) : role;
-}
-
 function row(name: string, def: Def | undefined, before: Data | null, after: Data | null, slip: Slip, speak: Voice): Row {
   return {
     label: named(name, def).label,
@@ -151,7 +142,6 @@ function blueprint(changes: { path: string; kind: string; careful: boolean; befo
     };
   };
   /** Whom a role may bring in, in words. */
-  const guests = (invite: Data, bp: Blueprint | undefined) => Object.entries(invite).map(([role, n]) => t("inviteMost", { role: show.label({ label: bp?.roles?.[role]?.label ?? role }), n: Number(n).toLocaleString(speak.locale) })).join(t("comma"));
   const rest = changes.filter((c) => !c.careful).length;
   const list = changes.filter((c) => c.careful).map((c) => {
     const at = c.path.split(".");
@@ -160,7 +150,7 @@ function blueprint(changes: { path: string; kind: string; careful: boolean; befo
     const label = (c.before as Def | null)?.label ?? (c.after as Def | null)?.label;
     const what = name.length ? t("part", { kind, label: label ? quote(label, speak) : "", name: safe(name.join(".")) }).replace(/ {2,}/g, " ") : kind;
     // Something new or removed is listed item by item too, not as one block of JSON.
-    const [before, after] = [c.before ?? (map(c.after) ? {} : null), c.after ?? (map(c.before) ? {} : null)].map((v, i) => (part === "collections" ? told(name, v, i ? next : old) : part === "roles" && map(v) && map(v.invite) ? { ...v, invite: guests(v.invite, i ? next : old) } : v));
+    const [before, after] = [c.before ?? (map(c.after) ? {} : null), c.after ?? (map(c.before) ? {} : null)].map((v, i) => (part === "collections" ? told(name, v, i ? next : old) : v));
     return { title: t(c.kind as Verb, { what }), rows: leaves(before, after).map(([path, a, b]) => {
       const row = line(at, path, a, b);
       return map(c.after) && c.before == null ? { ...row, before: null } : map(c.before) && c.after == null ? { ...row, after: null } : row;
@@ -213,11 +203,11 @@ function section(c: Data, slip: Slip, stamps: Row[], speak: Voice): View["sectio
   if (member?.id)
     return [{
       title: t("member"),
-      rows: [only("memberName", `${String(member.name)} (${String(member.id)})`), only("role", ((member.roles as string[] | undefined) ?? [member.role]).flatMap((role) => [(member.terms as Data | undefined)?.[String(role)]].flat().map((term) => termed(String(role), term as Term, speak))).join(", ")), only("kind", t(member.kind === "agent" ? "agent" : "person")), ...(member.disabled ? [only("state", t("disabled"))] : [])],
+      rows: [only("memberName", `${String(member.name)} (${String(member.id)})`), only("role", ((member.roles as string[] | undefined) ?? [member.role]).join(", ")), only("kind", t(member.kind === "agent" ? "agent" : "person")), ...(member.disabled ? [only("state", t("disabled"))] : [])],
     }];
   // Of an earlier version. Its title is all there is left to say.
   if (c.shortcut) return [{ title: "", rows: [only("memberName", (c.shortcut as Data).title)] }];
-  if (c.invited) return [{ title: t(c.added ? "invitedNew" : "invited"), rows: [only("memberName", c.name), only("role", c.terms ? (c.terms as { role: string; from?: string; until?: string }[]).map((one) => termed(safe(one.role), one, speak)).join(", ") : c.role)], note: t(c.device ? "invitedNote" : "invitedCode") }];
+  if (c.invited) return [{ title: t(c.added ? "invitedNew" : "invited"), rows: [only("memberName", c.name), only("role", c.role)], note: t(c.device ? "invitedNote" : "invitedCode") }];
   if (c.gives !== undefined) return [{ title: t("gives"), rows: [only("memberName", c.gives === null ? t("givesMore", { n: String(c.more) }) : quote(c.name, speak)), only("role", (c.roles as string[]).join(t("comma")))], note: t("givesNote") }];
   if (c.codeAgain) return [{ title: t("op_code_again"), rows: [only("keyFor", c.member), only("key", c.codeAgain)], note: t("connectUsed") }];
   if (c.issuedKey) return [{ title: t("newKey"), rows: [only("keyFor", c.member)], note: t("newKeyNote") }];

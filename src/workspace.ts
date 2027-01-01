@@ -1854,7 +1854,7 @@ export class Workspace {
   }
 
   private unless = (asker: Actor, by: SqlValue | string[] | undefined): NonNullable<Need["by"]> | null => {
-    const them = idsIn(by).filter((who) => this.peopleOf([who]).some((p) => p.id !== asker.id && p.by !== asker.id && !this.persons.broughtIn(p.id, asker.id)));
+    const them = idsIn(by).filter((who) => this.peopleOf([who]).some((p) => p.id !== asker.id && !this.persons.broughtIn(p.id, asker.id)));
     return them.length > 1 ? them : (them[0] ?? null);
   };
 
@@ -1862,7 +1862,7 @@ export class Workspace {
   private whom = (expression: string) => namesTurned(expression.slice(1), this.nameOf);
 
   /** The people that ids of members, or what roleOrMember() gives, stand for, each once. */
-  private peopleOf(who: string[]): { id: string; phone: boolean; by: string | null }[] {
+  private peopleOf(who: string[]): { id: string; phone: boolean }[] {
     const [roles, ids] = [who.filter((w) => w.startsWith(ROLE)).map((w) => w.slice(ROLE.length)), who.filter((w) => !w.startsWith(ROLE))];
     return this.people.among(ids, roles);
   }
@@ -2655,8 +2655,6 @@ export class Workspace {
   }
 
   saveMember(actor: Actor, input: Data, options: WriteOptions) {
-    // What a host may do alone, and when the owner is asked, is decided in src/hosts.ts.
-    if (this.people.hosts.is(actor)) return this.write(actor, "save_member", input, options, (tx) => this.people.save(tx, input));
     return this.entrust(actor, "save_member", input, options, (tx) => this.people.save(tx, input));
   }
 
@@ -2674,7 +2672,6 @@ export class Workspace {
         return this.people.invite(tx, { member, ...(device === undefined ? {} : { device }) });
       });
     }
-    if (this.people.hosts.is(actor) && (member !== actor.id || more.people !== undefined)) return this.write(actor, "invite", input, rest, (tx) => this.people.invite(tx, input));
     if (member !== actor.id || Object.values(more).some((v) => v !== undefined)) return fail("forbidden", "Only the owner invites others", "You can ask for your own person: send only device: true, or nothing for another AI of theirs.");
     const own = { member, ...(device === undefined ? {} : { device }) };
     return this.write(actor, "invite", own, rest, (tx) => {
@@ -2749,7 +2746,6 @@ export class Workspace {
     this.busy = false;
     // Of half a workspace nothing is due.
     if (this.arrival.on) return this.arrival.sweep();
-    this.people.turn();
     for (let done = 0; ; ) {
       const next = this.firstDue(now);
       if (!next) break;
@@ -2797,7 +2793,6 @@ export class Workspace {
     { copies: true, next: () => this.changes.nextDue() },
     { copies: true, from: "min(coalesce(own_at, next_at)) at FROM jobs" },
     { copies: true, from: "min(next_at) at FROM inbox WHERE next_at IS NOT NULL" },
-    { copies: true, from: "min(turns_at) at FROM members WHERE turns_at IS NOT NULL" },
     { copies: true, next: () => this.expiry.nextWake() },
     { copies: true, next: () => this.copy.over },
     { from: "min(next_at) at FROM outbox WHERE state = 'waiting'" },

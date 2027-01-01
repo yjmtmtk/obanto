@@ -57,8 +57,8 @@ test("the same workspace runs on workerd, the Cloudflare runtime", async () => {
     assert.deepEqual((await post("find", { collection: "months", sort: "month" }, keys.banto)).body.records.map((r: any) => r.total), [30, 60]);
     assert.equal((await post("get", { collection: "sales", id: sale }, keys.banto)).body.record.version, 2);
     // Somebody with several roles sees in each record what one of them shows, and hears what goes to a group they are in.
-    await post("apply", { patch: { roles: { early: { can: { sales: { read: { where: "day < '2027-02-01'", fields: ["kind", "day"] } } } }, kinds: { can: { sales: { read: { fields: ["kind"] } } } } }, collections: { crews: { fields: { who: { type: "member", multiple: true } } } }, actions: { call_crew: { on: "crews", steps: [{ tell: "early", title: "Hello" }] } } } }, keys.owner);
-    await post("save_member", { id: "ann", name: "Ann", roles: ["kinds", "early"] }, keys.owner);
+    await post("apply", { patch: { roles: { early: { can: { sales: { read: { where: "day < '2027-02-01'", fields: ["kind", "day"] } } } }, kinds: { can: { sales: { read: { fields: ["kind"] } } } } }, collections: { crews: { fields: { who: { type: "member", multiple: true } } } }, actions: { call_crew: { on: "crews", steps: [{ tell: "=target.who", title: "Hello" }] } } } }, keys.owner);
+    await post("save_member", { id: "ann", name: "Ann", kind: "agent", roles: ["kinds", "early"] }, keys.owner);
     const ann = (await post("issue_key", { member: "ann" }, keys.owner)).body.key;
     const seen = (await post("find", { collection: "sales", limit: 100 }, ann)).body.records;
     assert.deepEqual([seen.length, seen.filter((r: any) => "day" in r).length], [60, 30]);
@@ -69,7 +69,7 @@ test("the same workspace runs on workerd, the Cloudflare runtime", async () => {
     await post("apply", { patch: { collections: { crews: { fields: { any: { type: "json" } } } } } }, keys.owner);
     await post("create", { collection: "crews", data: { any: ["a", "b", "c"] } }, keys.owner);
     for (const where of ["len(who) == 2", "len(any) == 3", "who == null"]) assert.equal((await post("find", { collection: "crews", where }, keys.owner)).body.records.length, 1, where);
-    assert.deepEqual((await post("call_crew", { id: crew }, keys.owner)).body.told.map((t: any) => t.member), ["ann"]);
+    assert.deepEqual((await post("call_crew", { id: crew }, keys.banto)).body.told.map((t: any) => t.member), ["owner"]);
     // Who read what is written down once a day, and too many are refused. A total does not count, a line that stands for one record does.
     await post("apply", { patch: { collections: { notes: { reads: { limit: 3, tell: 2 }, fields: { t: { type: "text" }, n: { type: "number" } } } }, roles: { kinds: { can: { notes: true } } } } }, keys.owner);
     await post("create", { collection: "notes", records: [1, 2, 3, 4].map((n) => ({ t: `t${n}`, n })) }, keys.owner);
@@ -253,7 +253,7 @@ test("what runs by itself runs on workerd too", async () => {
     assert.deepEqual([pushed[0]!.url, pushed[0]!.length > 150, pushed[0]!.signed], ["https://web.push.apple.com/abc", true, true]);
     // A request of somebody else rings by itself, seconds later.
     await post("apply", { patch: { roles: { clerk: { can: { news: { read: true, create: { ask: true } } } } } } }, keys.owner);
-    await post("save_member", { id: "zoe", role: "clerk" }, keys.owner);
+    await post("save_member", { id: "zoe", role: "clerk", kind: "agent" }, keys.owner);
     const { key: zoe } = await post("issue_key", { member: "zoe" }, keys.owner);
     pushed.length = 0;
     assert.ok((await post("create", { collection: "news", data: { text: "q" } }, zoe)).state === "waiting");
@@ -280,9 +280,9 @@ test("a CSV file goes in and out on workerd, in Shift_JIS too", async () => {
     const post = async (op: string, body: unknown, key: string) =>
       (await (await mf.dispatchFetch(`${url}/api/${op}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify(body) })).json()) as any;
     const keys = await post("open", {}, "0123456789abcdef-setup");
-    await post("apply", { blueprint: { name: "a", timezone: "Asia/Tokyo", collections: { customers: { label: "顧客", fields: { code: { type: "text", unique: true, label: "番号" }, name: { type: "text", label: "氏名" }, since: { type: "date", label: "登録日" } } }, taken: { fields: { what: { type: "text" }, rows: { type: "number" } } }, joined: { fields: { who: { type: "text" } } } },
-      actions: { note_taken: { input: { what: { type: "text" }, rows: { type: "number" } }, steps: [{ create: "taken", set: { what: "=input.what", rows: "=input.rows" } }] }, note_joined: { input: { who: { type: "text" } }, steps: [{ create: "joined", set: { who: "=input.who" } }] } },
-      when: { export: { on: "customers.export", run: "note_taken", input: { what: "=happened.from", rows: "=happened.rows" } }, join: { on: "member.join", run: "note_joined", input: { who: "=happened.name" } } } } }, keys.owner);
+    await post("apply", { blueprint: { name: "a", timezone: "Asia/Tokyo", collections: { customers: { label: "顧客", fields: { code: { type: "text", unique: true, label: "番号" }, name: { type: "text", label: "氏名" }, since: { type: "date", label: "登録日" } } }, taken: { fields: { what: { type: "text" }, rows: { type: "number" } } } },
+      actions: { note_taken: { input: { what: { type: "text" }, rows: { type: "number" } }, steps: [{ create: "taken", set: { what: "=input.what", rows: "=input.rows" } }] } },
+      when: { failed: { on: "ask.decline", run: "note_taken", input: { what: "=happened.what", rows: 0 } }, export: { on: "customers.export", run: "note_taken", input: { what: "=happened.from", rows: "=happened.rows" } } } } }, keys.owner);
     const send = async (text: string) => {
       const body = iconv.encode(text, "cp932");
       return ((await (await mf.dispatchFetch(`${url}/api/files?name=a.csv`, { method: "POST", headers: { "Content-Type": "text/csv", Authorization: `Bearer ${keys.banto}` }, body })).json()) as any).file.id;
@@ -305,16 +305,16 @@ test("a CSV file goes in and out on workerd, in Shift_JIS too", async () => {
     const text = iconv.decode(Buffer.from(await out.arrayBuffer()), "cp932").trimEnd().split("\r\n");
     assert.equal(text.length, rows + 1);
     assert.equal(text[1], "000000,髙橋 0,2026-12-01");
-    // What goes out sets off its action before it goes, and what happened to the members runs by itself, on the alarm,
+    // What goes out sets off its action before it goes, and what happened to a request runs by itself, on the alarm,
     // also while one request follows another.
     assert.deepEqual((await post("find", { collection: "taken" }, keys.owner)).records.map((r: any) => [r.what, r.rows]), [["customers", rows]]);
-    await post("save_member", { id: "ann", name: "Ann", role: "banto", kind: "agent" }, keys.owner);
-    let joined: any[] = [];
-    for (let i = 0; i < 50 && !joined.length; i++) {
+    await post("decide", { change: (await post("save_member", { id: "ann", role: "banto", kind: "agent" }, keys.banto)).change, approve: false }, keys.owner);
+    let declined: any[] = [];
+    for (let i = 0; i < 50 && !declined.length; i++) {
       await new Promise((done) => setTimeout(done, 100));
-      joined = (await post("find", { collection: "joined" }, keys.owner)).records;
+      declined = (await post("find", { collection: "taken", where: "rows == 0" }, keys.owner)).records;
     }
-    assert.deepEqual(joined.map((r) => r.who), ["Ann"]);
+    assert.equal(declined.length, 1);
     assert.equal((await end(await post("undo", { change: done.change }, keys.owner))).returned, rows);
     if (process.env.CSV_ROWS) console.log(`all ${Date.now() - begun} ms`);
   } finally {

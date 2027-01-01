@@ -8,7 +8,7 @@ import { fileBlobs } from "../src/node.ts";
 import { available, call, type Op } from "../src/ops.ts";
 import { DAY } from "../src/time.ts";
 import type { Actor, Data } from "../src/types.ts";
-import { as, attempts, banto, inUse, open, owner, refuses } from "./helpers.ts";
+import { as, attempts, banto, inUse, open, owner, refuses, joined } from "./helpers.ts";
 
 const shop = (reads: unknown = { limit: { "*": 5, call: 8, banto: 6 }, tell: 4 }): Data => ({
   name: "Shop", timezone: "Asia/Tokyo",
@@ -69,7 +69,7 @@ test("limits go by role, the tightest of several, and never stop the owner in pe
   s.find(call, 8);
   refuses("too_many", () => s.find(call, 9));
   const both: Actor = { ...as("call", "both"), roles: ["call", "staff"] };
-  s.do(owner, "save_member", { id: "both", name: "both", roles: ["call", "staff"] });
+  joined(s.workspace, "both", ["call", "staff"]);
   assert.equal(s.find(both, 8).length, 8, "a role without a number of its own loosens nothing and tightens nothing");
   assert.equal(s.find(owner, 20).length, 20);
   // The AI of the owner is banto, and what the owner reads is not taken from it.

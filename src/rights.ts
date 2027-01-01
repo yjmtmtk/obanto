@@ -258,7 +258,6 @@ export function beyond([was, before]: [Blueprint, Role], [is, after]: [Blueprint
     ...(after.signIn && !before.signIn ? ["signIn"] : []),
     ...(["journal", "undo"] as const).filter((k) => after[k] && !before[k]),
     ...(uploads(after) <= uploads(before) ? [] : ["upload"]),
-    ...Object.entries(after.invite ?? {}).filter(([role, most]) => most > (before.invite?.[role] ?? 0)).map(([role]) => `invite.${role}`),
     ...[...keys(before.run, after.run)].filter((k) => !narrowerGrant(runOf(before, k), runOf(after, k))).map((k) => `run.${k}`),
     ...[...keys(before.can, after.can)].flatMap((k) => VERBS.filter((v) => !narrowerGrant(grantOf(before, k, v), grantOf(after, k, v))).map((v) => `can.${k}.${v}`)),
   ];

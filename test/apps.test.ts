@@ -7,7 +7,7 @@ import { after, before, test } from "node:test";
 import { localKeys, openLocal, serve } from "../src/node.ts";
 import { call } from "../src/ops.ts";
 import type { Data } from "../src/types.ts";
-import { as, device, inUse, open, owner, refuses } from "./helpers.ts";
+import { as, device, inUse, open, owner, refuses, joined } from "./helpers.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "obanto-apps-"));
 let local: ReturnType<typeof openLocal>;
@@ -52,7 +52,7 @@ before(async () => {
   call(local.workspace, owner, "apply", { blueprint: shop as unknown as Data });
   call(local.workspace, owner, "create", { collection: "deals", data: { name: "Chairs", amount: 100, cost: 60 } });
   for (const [id, role] of [["owner", "owner"], ["aya", "sales"], ["ken", "store"]] as const) {
-    if (id !== "owner") local.workspace.people.save({ id: "chg_a", actor: owner, notes: [], now: new Date() } as any, { id, name: id.toUpperCase(), role, kind: "person" });
+    if (id !== "owner") joined(local.workspace, id, role, id.toUpperCase());
     phones[id] = device(web.url);
     const key = id === "owner" ? localKeys(folder).owner : local.workspace.people.newKey(id, "invitation", "join", 1).key;
     await post("/join", { key, passkey: phones[id]!.create((await post("/join", { key })).body.challenge) });

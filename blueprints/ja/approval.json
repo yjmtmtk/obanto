@@ -10,12 +10,22 @@
         "amount": { "type": "number", "label": "金額（円）", "integer": true, "min": 1, "required": true },
         "usedOn": { "type": "date", "label": "使った日", "required": true, "default": "=today()" },
         "receipt": { "type": "file", "label": "領収書", "accept": ["image/*", "application/pdf"] },
-        "applicant": { "type": "member", "label": "申請者", "default": "=actor.id", "locked": true },
+        "applicant": { "type": "ref", "to": "staff", "label": "申請者", "default": "=actor.id", "locked": true },
         "state": { "type": "select", "label": "状態", "options": ["draft", "submitted", "approved", "returned", "paid"], "labels": {"draft": "下書き", "submitted": "承認待ち", "approved": "承認済み", "returned": "差し戻し", "paid": "支払い済み"}, "default": "draft", "locked": true },
         "comment": { "type": "text", "label": "上長のひとこと", "maxLength": 500, "locked": true },
         "paidOn": { "type": "date", "label": "支払日", "locked": true }
       },
       "rules": [{ "check": "amount < 10000 or state in ['draft', 'returned'] or receipt != null", "message": "1 万円以上の経費には、領収書が必要です" }]
+    },
+    "staff": {
+      "label": "スタッフ",
+      "description": "ここで働く人。できることと、いつまでかは、受け持ちと最後の日で決まる。招くときは、invite に記録の id を渡す。",
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "お名前", "required": true, "maxLength": 80 },
+        "duty": { "type": "select", "label": "受け持ち", "options": ["employee", "boss", "accounting"], "labels": {"employee": "社員", "boss": "上長", "accounting": "経理"}, "default": "employee", "required": true },
+        "until": { "type": "date", "label": "最後の日", "description": "この日の次の日から入れない。空なら続く。" }
+      }
     }
   },
   "actions": {
@@ -53,9 +63,11 @@
   },
   "roles": {
     "employee": {
+      "of": "staff", "signIn": true, "where": "duty == 'employee' and (until == null or until >= today())",
       "label": "社員",
       "description": "自分の経費だけを見て、申請する。",
       "can": {
+        "staff": { "read": { "fields": ["name"] } },
         "expenses": {
           "read": { "where": "applicant == actor.id" },
           "create": true,
@@ -66,16 +78,18 @@
       "upload": true
     },
     "boss": {
+      "of": "staff", "signIn": true, "where": "duty == 'boss' and (until == null or until >= today())",
       "label": "上長",
-      "can": { "expenses": { "read": true, "create": true, "update": { "where": "applicant == actor.id and state in ['draft', 'returned']" } } },
+      "can": { "staff": { "read": { "fields": ["name"] } }, "expenses": { "read": true, "create": true, "update": { "where": "applicant == actor.id and state in ['draft', 'returned']" } } },
       "run": { "submit": { "where": "applicant == actor.id" }, "approve_expense": true, "return_expense": true },
       "approve": ["approve_expense", "expenses"],
       "upload": true
     },
     "accounting": {
-      "label": "経理（AI も可）",
+      "of": "staff", "signIn": true, "where": "duty == 'accounting' and (until == null or until >= today())",
+      "label": "経理",
       "description": "承認済みの経費を支払う。5 万円を超える支払いは、人に伺う。",
-      "can": { "expenses": { "read": { "where": "state in ['approved', 'paid']" } } },
+      "can": { "staff": { "read": { "fields": ["name"] } }, "expenses": { "read": { "where": "state in ['approved', 'paid']" } } },
       "run": { "pay": true }
     }
   }

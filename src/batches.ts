@@ -150,7 +150,7 @@ export class Imports {
   }
 
   actorOf(job: Importing): Actor {
-    return this.home.asNow(job.actor) ?? fail("refused", `The one who asked ${this.home.people.out(job.actor)}`);
+    return this.home.asNow(job.actor) ?? fail("refused", "The one who asked is no longer a member of this workspace");
   }
 
   /** Whether they may write these fields, before anything is said about their values. Returns those that are filled although only actions change them. */

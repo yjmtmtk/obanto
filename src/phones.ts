@@ -121,8 +121,9 @@ export class Phones {
 
   /** What a person does without so far: a registered device, without which they decide nothing, and a phone that takes notices. Empty for an AI or a program of its own. */
   lacks(member: string): { device?: false; notices?: { on: false; turnOn: string } } {
-    const row = this.home.db.all("SELECT EXISTS (SELECT 1 FROM passkeys WHERE member = ?1) device, EXISTS (SELECT 1 FROM devices WHERE member = ?1) phone FROM (SELECT 1) WHERE EXISTS (SELECT 1 FROM members WHERE id = ?1 AND kind = 'person') OR (?2 AND NOT EXISTS (SELECT 1 FROM members WHERE id = ?1))", member, this.home.placeOf(member) ? 1 : 0)[0];
-    return row ? { ...(row.device ? {} : { device: false }), ...(row.phone || this.near || this.home.copy.about ? {} : { notices: { on: false, turnOn: this.turnOn } }) } : {};
+    const row = this.home.db.all("SELECT (SELECT kind FROM members WHERE id = ?1) kind, EXISTS (SELECT 1 FROM passkeys WHERE member = ?1) device, EXISTS (SELECT 1 FROM devices WHERE member = ?1) phone", member)[0]!;
+    if (row.kind === null ? !this.home.placeOf(member) : row.kind !== "person") return {};
+    return { ...(row.device ? {} : { device: false }), ...(row.phone || this.near || this.home.copy.about ? {} : { notices: { on: false, turnOn: this.turnOn } }) };
   }
 
   /**

@@ -8,14 +8,14 @@ There is no screen for people and keys. Say it to your AI, and approve on your d
 
 | Say | What happens |
 |---|---|
-| "Add Mr. Sato at the front desk" | One request to add and invite. After you approve, the page shows an invitation. Send it to Mr. Sato, who hands it to an AI of his own |
+| "Add Mr. Sato at the front desk" | Your AI writes him on the list of staff and asks you to let him in. After you approve, the page shows an invitation. Send it to Mr. Sato, who hands it to an AI of his own |
 | "Invite Ms. Ota too. She approves expenses, so register her phone right away" | The invitation has a link for her phone instead |
 | "I want to use my computer too" | A link for another device of yours |
 | "Who can get in?" | People, AIs, their roles, devices, and when keys end |
-| "Mr. Sato is a manager now" | The role changes after you approve |
-| "Ms. Ito helps out until the end of March" | The role ends by itself after March 31. A role can also begin on a day, such as the first at work |
-| "Team leaders may invite their own helpers, up to 10 each" | You approve once. After that they do it with their own AI, and you are not asked. See [Letting others invite](#letting-others-invite) |
-| "Mr. Sato has left" | All devices and keys of Mr. Sato stop at once. The history stays |
+| "Mr. Sato is a manager now" | The list says so from now on, and so does what he may do. An AI that gives more than its own person may do waits for you |
+| "Ms. Ito helps out until the end of March" | March 31 stands on the list as the last day, and from the day after Ms. Ito is out. A first day works the same way |
+| "Team leaders may invite the helpers of their own team" | You approve once. After that they do it with their own AI, and you are not asked. See [Letting others invite](#letting-others-invite) |
+| "Mr. Sato has left" | The list says so, and all devices and keys of Mr. Sato stop at once. The history stays |
 | "Invitations should work for one day only" | New ones do. Without a word from you it is 7 days |
 | "Cut off AIs that nobody has used for 30 days" | Counts for those connected now too. Without a word from you it is 90 days. "Never" works as well |
 | "I lost my old phone" | That device stops. See [When a device is lost](pages.md#when-a-device-is-lost) |
@@ -46,32 +46,31 @@ First [put it online](../README.md#on-cloudflare). On this computer only, the li
 - **Notices come when somebody wants them.** Nothing asks for them after registering. When a person says "tell me when the payment comes in", or something did not reach them, their AI shows them once how to get notices on their phone.
 - **With a device, no code is needed any more.** They connect any other AI, in any browser, by confirming on the page that it is them. Without one, they tell the AI they have connected "I want to use another AI too". It gives them a code at once, which works once, within an hour, and you are not asked. The next AI gets no more than their role allows.
 - **A connection goes on while it is used.** It ends after 90 days without use unless you set another time, or when you stop it.
-- **If an invitation was used already, whoever tries it again hears of it.** If they used it themselves, all is well. If not, somebody else was first, and they should tell you right away. The journal notes it, and the list of members says which connection came from the invitation, so that your AI can stop it.
+- **If an invitation was used already, whoever tries it again hears of it.** If they used it themselves, all is well. If not, somebody else was first, and they should tell you right away. The journal notes it, and the list of who can get in says which connection came from the invitation, so that your AI can stop it.
 - **Not every AI can connect.** Some plans, phone apps and company accounts allow no connectors of one's own. Then the same AI in a browser or on a computer may do, or another AI.
 - **The role decides everything**: what they see, what they may change, what they may approve. Somebody who does several things, or belongs to a group such as a committee, has several. Roles are in the blueprint. Ask "what can the front desk do?" before you invite.
 - **Inviting always needs your device**, also while you answer in the conversation. An AI must not let another person in. The one exception is what you allowed before, for [others who invite](#letting-others-invite).
 - **Someone who starts later can be invited now.** They register their device with the link, and it lets them in from the first day of their role.
-- The workspace needs an owner. The last one cannot be stopped or given another role, or one that ends. A second owner is wise.
+- The workspace needs an owner. The last one cannot be stopped or given another role. A second owner is wise.
+
+## The list of staff decides
+
+A workspace keeps a list of its people: staff, teachers, volunteers. Whoever is on it works here, until the day they leave, and what stands there decides what they may do. Your AI makes that list when the first person is to come. Write the last day next to a name, and that person is out the day after. Nobody has to remember it twice.
+
+- **You invite somebody on the list** by saying "invite Mio".
+- **Nobody gives more than they have.** If somebody changes the list so that a person could do more than they may themselves, it waits for you, and the page says which role it is.
+- **Nobody gets a role by surprise.** If something you do would give somebody a role because of what another person wrote, your AI hears of it first and can tell you. The same holds for an invitation: it says which role it lets in with.
+- **You stay the owner**, whatever the list says.
 
 ## Letting others invite
 
-A team leader knows better than the owner who helps out next week. Tell your AI "team leaders may invite helpers, up to 10 each" and approve it once. From then on a leader says "invite Ben as a helper" to their own AI and gets the invitation at once, in a text ready to send.
+A team leader knows better than the owner who helps out next week. Tell your AI "team leaders may add and invite the helpers of their own team" and approve it once. From then on a leader says "invite Ben as a helper" to their own AI and gets the invitation at once, in a text ready to send.
 
-- **Nobody gives more than they have.** A role that may do anything its host may not cannot be given this way, and this holds when the roles change later too.
-- **It goes one step.** Whoever was invited like this invites nobody.
-- **They look after their own.** A leader changes and stops those they invited, and nobody else. You can change and stop everyone, and the list of members says who invited whom.
-- **Three things still come to you:** a link that registers a device, a new code for somebody who was in before (whoever has it could pass for them), and letting back in who was stopped.
-- **The code works once**, and as long as yours. The AI that connects with it gets a key of its own, so an invitation that gets around later is worth nothing. If a leader makes another one before the first was used, the first ends.
-- **When a leader leaves**, those they invited stay. Your AI names them when you stop the leader, so that you can go through them.
-
-## When the list of staff decides
-
-A workspace often has a list of its people anyway: staff, teachers, volunteers. Tell your AI "whoever is on the staff list works here, until the day they leave", and that list decides who gets in. Write the last day next to a name, and that person is out the day after. Nobody has to remember it twice.
-
-- **You invite somebody on the list** by saying "invite Mio". If you allowed it, a leader does that for the people of their own shop.
-- **Nobody gives more than they have**, here too. If somebody changes the list so that a person could do more than they may themselves, it waits for you, and the page says which role it is.
-- **Nobody gets a role by surprise.** If something you do would give somebody a role because of what another person wrote, your AI hears of it first and can tell you. The same holds for an invitation: it says which role it lets in with.
-- **You stay the owner**, whatever the list says. So do the members you have already: both ways work side by side.
+- **They look after their own.** Which lines of the list a leader may write, and whom they may invite, stands in the blueprint, such as those of their own shop. You can change and stop everyone.
+- **Two things still come to you:** a link that registers a device, and a new code for somebody who was in before, since whoever has it could pass for them.
+- **Nobody decides a request of whoever let them in**, however many steps lie between.
+- **The code works once**, and as long as yours. If a leader makes another one before the first was used, the first ends.
+- **When a leader leaves**, those they invited stay on the list, and you or the next leader look after them.
 
 How it is written: [People who work here as records](blueprint.md#people-who-work-here-as-records-signin).
 
@@ -83,9 +82,9 @@ Not everyone the work touches belongs in the workspace.
 - **Whoever needs a screen**, such as for counting stock or clocking in, gets a site or an app made outside and connected to the workspace. See [A page, chart or app for people](rest.md#a-page-chart-or-app-for-people).
 - **Customers and club members** need no account either. They sign in to your website, and the workspace knows them by their record. See [A site people sign in to](rest.md#a-site-people-sign-in-to).
 
-If such an app [signs people in with the workspace](rest.md#sign-in-for-your-own-app), they are members with a registered device: "invite Mr. Kato to the stock app, with a link for his phone". Before you send the invitation, put the address of the app in place of the step about the AI.
+If such an app [signs people in with the workspace](rest.md#sign-in-for-your-own-app), they are on that list too, and register a device: "invite Mr. Kato to the stock app, with a link for his phone". Before you send the invitation, put the address of the app in place of the step about the AI.
 
-**One device, one account.** A tablet everybody uses is a member of its own, such as "Shop tablet", with a role that does what is done there. Invite it the same way and open the link on the tablet. The journal then says that the tablet did it. What must have a name, people do on their own phone.
+**One device, one account.** A tablet everybody uses has a line of its own on the list, such as "Shop tablet", with a role that does what is done there. Invite it the same way and open the link on the tablet. The journal then says that the tablet did it. What must have a name, people do on their own phone.
 
 ## Someone who builds, but does not own
 
@@ -95,4 +94,4 @@ A person can have the role `banto`, the one of the AI that runs the workspace: "
 
 A program gets a member of kind `agent` with a role of its own, and a key: "make a key for the till that may only add sales". The page shows the key once. See [Using a workspace from a program](rest.md).
 
-For an AI: `invite` with `member`, `name` and `role` for someone new, `device: true` for a link that registers a device in place of a code, `member` alone for one who is there, nothing at all for one more AI of your own person, or `people` with up to 20 of these for one approval. `roles` in place of `role` gives several. `terms` says from when and until when a role holds. Whoever has `mayInvite` in `describe` under `you` does the same for the roles named there, without an approval. `save_member` changes roles or stops someone (`disabled`), `revoke_key` stops one device or key, `members` lists all.
+For an AI: create the record of somebody who works here, then `invite` with its id as `member`. `device: true` gives a link that registers a device in place of a code, and `people` takes up to 20 of these for one approval. Nothing at all makes a code for one more AI of your own person. Only another owner, or somebody with the role `banto`, is no record: `invite` them with `member`, `name` and `role`. Update a record to change a role or to stop somebody. `save_member` does both for owners and programs, `revoke_key` stops one device or key, `members` lists all.

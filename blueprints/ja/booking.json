@@ -33,6 +33,16 @@
         "price": { "type": "number", "label": "そのときの料金（円）", "min": 0, "default": "=session.price", "locked": true },
         "amount": { "type": "formula", "label": "金額（円）", "expr": "seats * price" }
       }
+    },
+    "staff": {
+      "label": "スタッフ",
+      "description": "ここで働く人。できることと、いつまでかは、受け持ちと最後の日で決まる。招くときは、invite に記録の id を渡す。",
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "お名前", "required": true, "maxLength": 80 },
+        "duty": { "type": "select", "label": "受け持ち", "options": ["desk", "manager"], "labels": {"desk": "受付", "manager": "店長"}, "default": "desk", "required": true },
+        "until": { "type": "date", "label": "最後の日", "description": "この日の次の日から入れない。空なら続く。" }
+      }
     }
   },
   "actions": {
@@ -88,6 +98,7 @@
       "limit": "10/hour"
     },
     "staff": {
+      "of": "staff", "signIn": true, "where": "duty == 'desk' and (until == null or until >= today())",
       "label": "受付",
       "description": "予約を扱う。",
       "can": {
@@ -97,6 +108,7 @@
       "run": { "book": true, "confirm_booking": true, "cancel_booking": true }
     },
     "manager": {
+      "of": "staff", "signIn": true, "where": "duty == 'manager' and (until == null or until >= today())",
       "label": "店長",
       "can": { "*": true },
       "run": { "*": true },

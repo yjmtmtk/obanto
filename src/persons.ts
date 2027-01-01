@@ -166,17 +166,22 @@ export class Persons {
     return new Map(ids.map((id) => [id, roles.filter((_, i) => met.get(id)?.[i]).map(([name]) => name)]));
   }
 
+  /** Where the record with this id is, looked up at once in every collection people sign in with. None of these goes to the archive. */
+  private find(id: string): { at: string; gone: boolean } | null {
+    const places = [...new Set(mine(this.home.blueprint).map(([, r]) => r.of!))].filter((c) => this.home.blueprint.collections[c]);
+    if (!places.length) return null;
+    const row = this.home.db.all(places.map((c) => `SELECT '${c}' AS at, deleted_at FROM ${table(c)} WHERE id = ?1`).join(" UNION ALL "), id)[0];
+    return row ? { at: String(row.at), gone: row.deleted_at !== null } : null;
+  }
+
   /** Where somebody's record is. */
   place(id: string): string | null {
-    for (const c of new Set(mine(this.home.blueprint).map(([, r]) => r.of!))) {
-      const row = this.home.blueprint.collections[c] ? this.home.raw(c, id) : null;
-      if (row && !row.deletedAt) return c;
-    }
-    return null;
+    const found = this.find(id);
+    return found && !found.gone ? found.at : null;
   }
 
   /** Whether this is the id of a record people sign in with, be it deleted. Nobody else gets such an id. */
-  taken = (id: string): boolean => [...new Set(mine(this.home.blueprint).map(([, r]) => r.of!))].some((c) => this.home.blueprint.collections[c] && this.home.raw(c, id));
+  taken = (id: string): boolean => this.find(id) !== null;
 
   /** Somebody with the roles they have at this moment, or null. */
   who(id: string): Actor | null {
@@ -205,8 +210,8 @@ export class Persons {
   private withWayIn = (ids: string[]): string[] => this.home.db.all(
     "SELECT DISTINCT value AS id FROM json_each(?1) j WHERE EXISTS (SELECT 1 FROM keys WHERE member = j.value AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?2)) OR EXISTS (SELECT 1 FROM passkeys WHERE member = j.value)",
     JSON.stringify(ids), this.home.time().toISOString()).map((r) => String(r.id));
-  /** Whether somebody has ever been in. Whoever gets a code for them now would pass for them. */
-  private entered = (id: string): boolean => this.home.db.all("SELECT 1 FROM keys WHERE member = ?1 AND scope NOT IN ('join','connect') UNION ALL SELECT 1 FROM passkeys WHERE member = ?1 LIMIT 1", id).length > 0;
+  /** Whether somebody has ever been in, by an AI or a device. Whoever gets a code for them now would pass for them. */
+  entered = (id: string): boolean => this.home.db.all("SELECT 1 FROM keys WHERE member = ?1 AND scope NOT IN ('join','connect') UNION ALL SELECT 1 FROM passkeys WHERE member = ?1 LIMIT 1", id).length > 0;
 
   /** Which of these roles somebody cannot give, since they may do more than any one role of their own. */
   beyondOwn(actor: Actor, names: string[]): string[] {
@@ -310,7 +315,8 @@ export class Persons {
 
   /** Whether this actor may hand somebody a way in, and whether the owner has to be asked. */
   mayInvite(actor: Actor, id: string, device: boolean): { ask: boolean } {
-    const of = this.place(id);
+    // Of an owner who is a record too, the way in is that of the owner.
+    const of = this.home.db.all("SELECT 1 FROM members WHERE id = ?", id).length ? null : this.place(id);
     const may = of ? this.home.invites(actor, of) : [];
     const wheres = may.flatMap((g) => g.where ?? []);
     const ok = may.length > wheres.length || (wheres.length > 0 && this.home.evaluate(wheres, this.home.over(of!, this.home.time(), { actor: actorVar(actor) }), { collection: of!, id }).includes(1));

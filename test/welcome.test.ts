@@ -8,12 +8,15 @@ import { banto, device, open, owner, refuses } from "./helpers.ts";
 const site = "https://w.example";
 const shop = {
   name: "Midori (Works)", description: "Secret plans",
-  collections: { quotes: { label: "Quotes", fields: { title: { type: "text", required: true } } } },
-  roles: { staff: { label: "Staff", can: { quotes: { read: true } } } },
+  collections: { quotes: { label: "Quotes", fields: { title: { type: "text", required: true } } }, crew: { title: "name", fields: { name: { type: "text" }, from: { type: "date" } } } },
+  roles: { staff: { label: "Staff", of: "crew", signIn: true, where: "from == null or from <= today()", can: { quotes: { read: true } } } },
 } as unknown as Data;
 
 function start() {
   const t = open(shop);
+  /** Somebody on the list of people. Gives the id to invite them by. */
+  const hire = (name: string, more: Data = {}): string => t.do(owner, "create", { collection: "crew", data: { name, ...more } }).record.id;
+  const sato = hire("Sato");
   const at = (path: string, body?: Data | URLSearchParams, more: Record<string, string> = {}) => handle(new Request(site + path, {
     method: body ? "POST" : "GET", headers: { Origin: site, ...(body && !(body instanceof URLSearchParams) ? { "Content-Type": "application/json" } : {}), ...more },
     ...(body ? { body: body instanceof URLSearchParams ? body : JSON.stringify(body) } : {}),
@@ -40,9 +43,8 @@ function start() {
     return code ? () => post("/oauth/token", new URLSearchParams({ grant_type: "authorization_code", code, client_id, redirect_uri: back, code_verifier: "v".repeat(43) })) : null;
   };
   const ask = async (key: string, name: string, args: Data = {}) => JSON.parse((await post("/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }, { Authorization: `Bearer ${key}`, Accept: "application/json, text/event-stream" })).result.content[0].text);
-  return { ...t, at, post, register, approve, invite, enter, connect, ask, phone };
+  return { ...t, hire, sato, at, post, register, approve, invite, enter, connect, ask, phone };
 }
-const sato = { member: "sato", name: "Sato", role: "staff" };
 
 test("an AI reads how to connect, without a key, and nothing of what is in the workspace", async () => {
   const t = start();
@@ -67,7 +69,7 @@ test("an AI that opens the link of an invitation is told where to read", async (
 test("the code of an invitation connects one AI, on the page, once, and proves nobody's device", async () => {
   const t = start();
   await t.enter();
-  const invited = await t.invite(sato, "ja");
+  const invited = await t.invite({ member: t.sato }, "ja");
   assert.match(invited.text, /^Satoさん\n\nMidori \(Works\)のYamadaです。/);
   assert.ok(invited.text.includes(invited.code) && invited.text.includes(`${site}/llms.txt`));
   assert.equal(invited.text.includes("/join"), false, "nothing in it registers a device");
@@ -77,13 +79,13 @@ test("the code of an invitation connects one AI, on the page, once, and proves n
   assert.equal((await two!()).error, "invalid_grant", "two pages open at once make one connection");
   assert.equal(await t.connect(() => ({ key: invited.code })), null);
   const { you } = await t.ask(key, "describe");
-  assert.deepEqual([you.id, you.role, you.kind, you.device, you.confirmsInChatUntil], ["sato", "staff", "agent", false, undefined]);
+  assert.deepEqual([you.id, you.role, you.kind, you.device, you.confirmsInChatUntil], [t.sato, "staff", "agent", false, undefined]);
 });
 
 test("the code opens nothing else, and above all registers no device", async () => {
   const t = start();
   await t.enter();
-  const { code } = await t.invite(sato);
+  const { code } = await t.invite({ member: t.sato });
   assert.equal((await t.post("/join", { key: code })).error.code, "forbidden");
   assert.equal((await t.post("/join", { key: code, passkey: device(site).create("x") })).error.code, "forbidden");
   for (const path of ["/api/describe", "/mcp"]) assert.equal((await t.at(path, {}, { Authorization: `Bearer ${code}` })).status, 403, path);
@@ -93,18 +95,18 @@ test("the code opens nothing else, and above all registers no device", async () 
 test("an AI with a command line takes its key for the code, without a page", async () => {
   const t = start();
   await t.enter();
-  const { code } = await t.invite(sato);
+  const { code } = await t.invite({ member: t.sato });
   const redeem = () => t.post("/oauth/token", new URLSearchParams({ grant_type: "urn:obanto:invitation", code }));
   const { access_token } = await redeem();
   assert.equal((await redeem()).error, "invalid_grant");
   assert.equal(t.workspace.people.authenticate(access_token).scope, "cli");
-  assert.equal((await t.ask(access_token, "describe")).you.id, "sato");
+  assert.equal((await t.ask(access_token, "describe")).you.id, t.sato);
 });
 
 test("a device comes later, through the owner; from then on it connects any AI without a code", async () => {
   const t = start();
   await t.enter();
-  const { access_token: key } = await t.post("/oauth/token", new URLSearchParams({ grant_type: "urn:obanto:invitation", code: (await t.invite(sato)).code }));
+  const { access_token: key } = await t.post("/oauth/token", new URLSearchParams({ grant_type: "urn:obanto:invitation", code: (await t.invite({ member: t.sato })).code }));
   const spare = (await t.ask(key, "invite")).code;
   assert.match(spare, /^obnt_/, "a second AI, before there is a device");
   const asked = await t.ask(key, "invite", { device: true });
@@ -117,26 +119,25 @@ test("a device comes later, through the owner; from then on it connects any AI w
   assert.equal(await t.connect(() => ({ key: spare })), null, "codes nobody used end with the first device");
   for (let i = 0; i < 2; i++) {
     const token = await (await t.connect((proof) => ({ passkey: JSON.stringify(phone.get(proof)) })))!();
-    assert.equal((await t.ask(token.access_token, "describe")).you.id, "sato");
+    assert.equal((await t.ask(token.access_token, "describe")).you.id, t.sato);
   }
   assert.equal((await t.ask(key, "describe")).you.device, undefined, "the first connection goes on");
 });
 
 test("only the owner invites others, whatever is sent along", () => {
   const t = start();
-  const staff = t.member("sato", "staff");
-  t.member("mori", "staff");
-  for (const input of [{ member: "mori" }, { member: "owner", device: true }, { member: "new", name: "N", role: "staff" }, { role: "owner" }, { people: [{ member: "sato" }] }]) refuses("forbidden", () => t.do(staff, "invite", input));
+  const staff = t.workspace.people.member(t.sato)!, mori = t.hire("Mori");
+  for (const input of [{ member: mori }, { member: "owner", device: true }, { member: "new", name: "N", role: "banto" }, { role: "owner" }, { people: [{ member: t.sato }] }]) refuses("forbidden", () => t.do(staff, "invite", input));
   assert.equal(t.do(staff, "invite", { device: true }).state, "waiting", "not even a person registers a device for themselves unasked");
 });
 
 test("who gets a link that registers a device", async () => {
   const t = start();
   await t.enter();
-  const first = await t.invite({ ...sato, device: true });
+  const first = await t.invite({ member: t.sato, device: true });
   assert.match(first.text, /Once you have registered, give this whole message to the AI you use/);
   await t.register(first.url.split("#")[1]);
-  const many = await t.invite({ people: [{ member: "sato" }, { member: "mori", name: "Mori", role: "staff" }, { member: "aoi", name: "Aoi", role: "owner" }, { member: "ken", name: "Ken", role: "staff", terms: { staff: { from: "2027-03-01" } } }] });
+  const many = await t.invite({ people: [{ member: t.sato }, { member: t.hire("Mori") }, { member: "aoi", name: "Aoi", role: "owner" }, { member: t.hire("Ken", { from: "2027-03-01" }) }] });
   assert.deepEqual(many.people.map((p: Data) => p.invite), ["device", "ai", "device", "device"]);
   assert.equal(many.people[0].text, undefined, "whoever has a device needs only the link for another");
   assert.equal((await t.invite({ member: "owner" })).text, undefined);
@@ -146,7 +147,7 @@ test("an owner who never said their name writes in the name of the workspace", a
   const t = start();
   await t.enter();
   t.do(owner, "save_member", { id: "owner", name: "Owner", role: "owner" });
-  assert.match((await t.invite(sato)).text, /This is Midori \(Works\)\./);
+  assert.match((await t.invite({ member: t.sato })).text, /This is Midori \(Works\)\./);
 });
 
 test("an AI has the first word while a workspace keeps nothing, and only the one that may set it up", async () => {
@@ -181,20 +182,20 @@ const redeem = (t: ReturnType<typeof start>, code: string) => t.post("/oauth/tok
 test("an AI that is connected lets in the next one of its person, and nobody is asked", async () => {
   const t = start();
   await t.enter();
-  const { access_token: first } = await redeem(t, (await t.invite(sato)).code);
+  const { access_token: first } = await redeem(t, (await t.invite({ member: t.sato })).code);
   const older = await t.ask(first, "invite");
-  const made = await t.ask(first, "invite", { member: "sato", device: false });
+  const made = await t.ask(first, "invite", { member: t.sato, device: false });
   assert.deepEqual([made.invite, made.url, made.text], ["ai", `${site}/llms.txt`, undefined]);
   assert.match(made.message, /within an hour/);
   assert.equal(t.do(owner, "changes", { state: "waiting" }).changes.length, 0);
   assert.ok((await redeem(t, older.code)).error, "one at a time");
   const { access_token: second } = await redeem(t, made.code);
   const { you } = await t.ask(second, "describe");
-  assert.deepEqual([you.id, you.role, you.kind], ["sato", "staff", "agent"]);
+  assert.deepEqual([you.id, you.role, you.kind], [t.sato, "staff", "agent"]);
   const late = await t.ask(second, "invite");
   t.advance(61 * 60_000);
   assert.ok((await redeem(t, late.code)).error, "it works for an hour");
-  const [stopped] = t.do(owner, "members").members.find((m: Data) => m.id === "sato").keys.filter((k: Data) => k.scope === "cli");
+  const [stopped] = t.do(owner, "members").people.find((m: Data) => m.id === t.sato).keys.filter((k: Data) => k.scope === "cli");
   assert.equal(t.do(owner, "revoke_key", { id: stopped.id }).connections.length, 1, "whoever stops one hears of those that came after it");
 });
 
@@ -203,24 +204,23 @@ test("whoever can do more than a code may pass on, or needs none, gets none unas
   await t.enter();
   assert.ok(t.do(banto, "invite", { member: "owner" }).state === "waiting");
   refuses("invalid", () => t.do(banto, "invite", {}));
-  const { url } = await t.invite({ ...sato, device: true });
+  const { url } = await t.invite({ member: t.sato, device: true });
   await t.register(url.split("#")[1]);
-  const ai = t.workspace.people.member("sato", "agent")!;
+  const ai = t.workspace.people.member(t.sato, "agent")!;
   assert.equal(t.do(ai, "invite", {}).state, "waiting", "their device lets in any AI");
-  t.member("mori", "staff");
-  const mori = t.workspace.people.member("mori", "agent")!;
+  const mori = t.workspace.people.member(t.hire("Mori"), "agent")!;
   assert.equal(t.do(mori, "invite", { device: true }).state, "waiting");
-  refuses("forbidden", () => t.do(mori, "invite", { member: "sato" }));
+  refuses("forbidden", () => t.do(mori, "invite", { member: t.sato }));
 });
 
 test("a connection goes on while it is used, and ends after 90 days without", async () => {
   const t = start();
   await t.enter();
-  const answer = await redeem(t, (await t.invite(sato)).code);
+  const answer = await redeem(t, (await t.invite({ member: t.sato })).code);
   assert.equal(answer.expires_in, undefined, "an app that was told a day would stop on it");
   for (let i = 0; i < 3; i++) {
     t.advance(80 * 86_400_000);
-    assert.equal((await t.ask(answer.access_token, "describe")).you.id, "sato");
+    assert.equal((await t.ask(answer.access_token, "describe")).you.id, t.sato);
   }
   t.advance(91 * 86_400_000);
   assert.equal((await t.at("/mcp", {}, { Authorization: `Bearer ${answer.access_token}` })).status, 401);
@@ -229,12 +229,12 @@ test("a connection goes on while it is used, and ends after 90 days without", as
 test("a used invitation that comes back says that somebody else may have been first, and is written down once", async () => {
   const t = start();
   await t.enter();
-  const { code } = await t.invite(sato);
+  const { code } = await t.invite({ member: t.sato });
   await redeem(t, code);
   for (let i = 0; i < 2; i++) assert.match((await redeem(t, code)).error_description, /somebody else did/);
   const found = t.do(owner, "changes").changes.filter((c: Data) => c.op === "code_again");
   assert.equal(found.length, 1);
-  const keys = t.do(owner, "members").members.find((m: Data) => m.id === "sato").keys;
+  const keys = t.do(owner, "members").people.find((m: Data) => m.id === t.sato).keys;
   assert.equal(keys.find((k: Data) => k.scope === "connect").usedBy, keys.find((k: Data) => k.scope === "cli").id);
   assert.ok(keys.find((k: Data) => k.scope === "connect").triedAgainAt);
   assert.equal((await redeem(t, "obnt_none")).error_description.includes("somebody else"), false);
@@ -243,7 +243,7 @@ test("a used invitation that comes back says that somebody else may have been fi
 test("an invitation works for 7 days", async () => {
   const t = start();
   await t.enter();
-  const [early, late] = [(await t.invite(sato)).code, (await t.invite({ member: "mori", name: "Mori", role: "staff" })).code];
+  const [early, late] = [(await t.invite({ member: t.sato })).code, (await t.invite({ member: t.hire("Mori") })).code];
   t.advance(6.9 * 86_400_000);
   assert.ok((await redeem(t, early)).access_token);
   t.advance(0.2 * 86_400_000);
@@ -259,15 +259,15 @@ test("the owner sets how long invitations work and how long connections last wit
   for (const patch of [{ invitations: "91d" }, { invitations: "0h" }, { invitations: "forever" }, { connections: "12h" }, { connections: "soon" }]) refuses("invalid", () => set(patch));
   for (const patch of [{ invitations: "30d" }, { connections: "91d" }, { connections: "forever" }]) assert.equal(set(patch).state, "waiting", "longer asks");
 
-  const before = await t.invite({ member: "mori", name: "Mori", role: "staff" });
+  const before = await t.invite({ member: t.hire("Mori") });
   assert.match(before.text, /within 7 days/);
   assert.notEqual(set({ invitations: "1d" }).state, "waiting");
-  const made = await t.invite(sato);
+  const made = await t.invite({ member: t.sato });
   assert.match(made.text, /within 1 day\./);
-  assert.match((await t.invite({ member: "ota", name: "Ota", role: "staff" }, "ja")).text, /使えるのは1日以内/);
+  assert.match((await t.invite({ member: t.hire("Ota") }, "ja")).text, /使えるのは1日以内/);
   assert.match(await (await t.at("/join")).text(), /works once, within 1 day\./);
   const { access_token: key } = await redeem(t, made.code);
-  const late = await t.invite({ member: "abe", name: "Abe", role: "staff" });
+  const late = await t.invite({ member: t.hire("Abe") });
   t.advance(1.1 * day);
   assert.ok((await redeem(t, late.code)).error);
   const { access_token: idle } = await redeem(t, before.code);

@@ -12,7 +12,6 @@ import type { Actor, Data, Field, When } from "./types.ts";
  */
 
 const [text, number, yes, moment]: Field[] = [{ type: "text" }, { type: "number" }, { type: "boolean" }, { type: "datetime" }];
-const roles: Field = { type: "select", options: [], multiple: true };
 
 interface Kind {
   /** Its events. Those of a collection stand behind its name, the others behind the name of the kind. */
@@ -34,7 +33,6 @@ export const KINDS = {
   },
   reading: { events: ["read_much"], within: true, fields: { member: text!, name: text!, ai: yes!, app: text!, from: text!, records: number!, limit: number!, stopped: yes!, day: { type: "date" } } },
   work: { events: ["work.fail"], fields: { kind: text!, name: text!, error: text!, id: text! } },
-  member: { events: ["member.join", "member.leave", "member.change"], fields: { member: text!, name: text!, kind: text!, role: text!, roles, before: roles, by: text! } },
 } satisfies Record<string, Kind>;
 type KindName = keyof typeof KINDS;
 const kinds: Record<KindName, Kind> = KINDS;

@@ -107,15 +107,13 @@ What is dangerous is the adding up. If the rows of one role were joined with the
 
 ### A role that ends is worked out, not taken away
 
-Somebody who helps out until March keeps the role in April if a person has to remember to take it away, and also if a job has to do it and does not run. So the end belongs to the role of a member, and whoever asks who somebody is compares it with the clock (`src/terms.ts`). Nothing has to happen at that moment for the right to be gone. The journal and `when` hear of it soon after, but nothing depends on that.
+Somebody who helps out until March keeps the role in April if a person has to remember to take it away, and also if a job has to do it and does not run. So the last day stands in their record, and whoever asks who somebody is compares it with the clock. Nothing has to happen at that moment for the right to be gone.
 
 ### Who may invite without the owner
 
-Asking the owner for every helper of every team makes them press yes without looking. So the owner decides once, about a role: whom it may bring in, and how many (`invite`, `src/hosts.ts`). What makes that safe is a rule about the blueprint and not a check at the moment: a role that is given this way may do nothing its host may not. It is checked whenever the blueprint changes, so no later change can turn an old permission into a wider one, and nobody has to compare people with each other.
+Asking the owner for every helper of every team makes them press yes without looking. So the owner decides once, about a role: which records of people it may write, and whom of them it may invite. Nobody gives more than they have, so that is safe.
 
-An AI gets the code then, since there is no page on which somebody approves. It could use the code itself, and would have no more than it has already. That ends where somebody is in: a new code would let the host pass for a person with records of their own, so it asks the owner. So does a link for a device, which could approve. And since a host could make up a helper, nobody decides requests of whoever brought them in.
-
-An end belongs to one role and not to the person, because somebody from sales who helps in support until March stays in sales. Without a role that holds, a person is out like somebody who was stopped. An earlier version of Obanto, which knows no ends, finds only the roles without one, so going back gives nobody more.
+An AI gets the code then, since there is no page on which somebody approves. It could use the code itself, and would have no more than it has already. That ends where somebody is in: a new code would let whoever invites pass for a person with records of their own, so it asks the owner. So does a link for a device, which could approve. And since somebody could make up a helper, nobody decides requests of whoever brought them in.
 
 ### Keys carry no permissions
 
@@ -184,9 +182,9 @@ So a record can have a role (`of`), and a member can speak for it (`for`). Right
 - **The site is still believed about who it is.** It signed them in. This guards against mistakes in the site, not against somebody who took its key.
 - **How somebody was recognized is apart from what they may do.** Another way in than a site would end in the same place (src/customers.ts).
 
-### People who work here can be records
+### People who work here are records
 
-Most workspaces have a list of their people: who is in which shop, who leads, until when somebody helps out. Beside it stood the members, with roles, terms and hosts. Whatever was true of a person had to be said twice, and each of these needed rules of its own. A role with `of` already said by a condition who a customer is. With `signIn` the same holds for whoever works here (`src/persons.ts`): the end of a term is a date in a field, a host is somebody who may change certain records, and a new kind of limit is a condition and no new feature.
+Most workspaces have a list of their people: who is in which shop, who leads, until when somebody helps out. Until 0.60 the members stood beside it, with roles, ends and invitations of their own. Whatever was true of a person had to be said twice, and each of these needed rules of its own. A role with `of` already said by a condition who a customer is. With `signIn` the same holds for whoever works here (`src/persons.ts`): the end of a role is a date in a field, a leader who invites is somebody who may change certain records, and a new kind of limit is a condition and no new feature.
 
 A record is easier to change than a list of members, so two rules make it safe.
 
@@ -194,7 +192,7 @@ A record is easier to change than a list of members, so two rules make it safe.
 - **A yes counts for what was seen.** Who a change runs as says little about who wanted it. An action, an entry of `when` or a job carries on what others wrote, with the rights of whoever set it off. So to be allowed to do something serious is not enough: it has to stand in what was sent, or be named along with it (`gives`), or somebody who may do it saw it and agreed. Whoever may do it is not asked but told, and says it in a second call, since their AI can read and a person should not be held up. An approval holds for the roles that were shown, not for what the record says by then. The workspace itself, in a job, sees and writes everything but agrees to nothing. `agree()` in `src/assent.ts` decides it, for roles as for erasing, invitations and blueprints, and a test lets people write what they may into made-up companies and looks after every change who can do more than before, whatever the way was.
 - **A role goes by the record itself.** With a total or a reference in the condition, closing a project could make somebody a manager. Nobody would have given them that.
 
-Nobody decides a request of whoever handed them the way in, however many steps lie between. What an earlier version of Obanto finds of such a role is nobody who can sign in, so going back gives nobody more. The owner stays apart from the records: a mistake in a list must not shut out the one who can repair it.
+Nobody decides a request of whoever handed them the way in, however many steps lie between. What an earlier version of Obanto finds of such a role is nobody who can sign in, so going back gives nobody more. The owner stays apart from the records, and so do programs, in the table of members: a mistake in a list must not shut out the one who can repair it.
 
 ### No dashboard, and designs apart from the data
 
@@ -337,7 +335,6 @@ HTTP    MCP    CLI
           │     design.ts   the blueprint and its changes    past.ts      journal, undo, versions
           │     drafts.ts   prepared changes and previews    eraser.ts    erasing for good
           │     people.ts   members, keys, devices           team.ts      working at the same time
-          │     hosts.ts    members who bring in others
           │     customers.ts  people from outside who are records
           │     persons.ts    people who work here and are records
           │     assent.ts     whether somebody has to agree

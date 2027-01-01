@@ -10,12 +10,22 @@
         "amount": { "type": "number", "label": "Amount (USD)", "min": 1, "required": true },
         "usedOn": { "type": "date", "label": "Date", "required": true, "default": "=today()" },
         "receipt": { "type": "file", "label": "Receipt", "accept": ["image/*", "application/pdf"] },
-        "applicant": { "type": "member", "label": "Claimed by", "default": "=actor.id", "locked": true },
+        "applicant": { "type": "ref", "to": "staff", "label": "Claimed by", "default": "=actor.id", "locked": true },
         "state": { "type": "select", "label": "State", "options": ["draft", "submitted", "approved", "returned", "paid"], "labels": {"draft": "Draft", "submitted": "Waiting for approval", "approved": "Approved", "returned": "Returned", "paid": "Paid"}, "default": "draft", "locked": true },
         "comment": { "type": "text", "label": "Manager's comment", "maxLength": 500, "locked": true },
         "paidOn": { "type": "date", "label": "Paid on", "locked": true }
       },
       "rules": [{ "check": "amount < 100 or state in ['draft', 'returned'] or receipt != null", "message": "Expenses of 100 USD or more need a receipt" }]
+    },
+    "staff": {
+      "label": "People who work here",
+      "description": "Everyone who works here. What they may do, and until when, follows from duty and until. Invite somebody with the id of their record.",
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "Name", "required": true, "maxLength": 80 },
+        "duty": { "type": "select", "label": "Duty", "options": ["employee", "boss", "accounting"], "labels": {"employee": "Employee", "boss": "Manager", "accounting": "Accounting"}, "default": "employee", "required": true },
+        "until": { "type": "date", "label": "Last day", "description": "They are out from the day after. Empty means no end." }
+      }
     }
   },
   "actions": {
@@ -53,9 +63,11 @@
   },
   "roles": {
     "employee": {
+      "of": "staff", "signIn": true, "where": "duty == 'employee' and (until == null or until >= today())",
       "label": "Employee",
       "description": "Sees and submits only their own expenses.",
       "can": {
+        "staff": { "read": { "fields": ["name"] } },
         "expenses": {
           "read": { "where": "applicant == actor.id" },
           "create": true,
@@ -66,16 +78,18 @@
       "upload": true
     },
     "boss": {
+      "of": "staff", "signIn": true, "where": "duty == 'boss' and (until == null or until >= today())",
       "label": "Manager",
-      "can": { "expenses": { "read": true, "create": true, "update": { "where": "applicant == actor.id and state in ['draft', 'returned']" } } },
+      "can": { "staff": { "read": { "fields": ["name"] } }, "expenses": { "read": true, "create": true, "update": { "where": "applicant == actor.id and state in ['draft', 'returned']" } } },
       "run": { "submit": { "where": "applicant == actor.id" }, "approve_expense": true, "return_expense": true },
       "approve": ["approve_expense", "expenses"],
       "upload": true
     },
     "accounting": {
-      "label": "Accounting (can be an AI)",
+      "of": "staff", "signIn": true, "where": "duty == 'accounting' and (until == null or until >= today())",
+      "label": "Accounting",
       "description": "Pays approved expenses. Asks a person above 500 USD.",
-      "can": { "expenses": { "read": { "where": "state in ['approved', 'paid']" } } },
+      "can": { "staff": { "read": { "fields": ["name"] } }, "expenses": { "read": { "where": "state in ['approved', 'paid']" } } },
       "run": { "pay": true }
     }
   }

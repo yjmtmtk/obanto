@@ -364,45 +364,23 @@ test("a service that is gone is told of once, though what tells of it sends to i
 
 test("an event whose own action fails is tried again, then told of, and never goes round in circles", () => {
   const s = open(office({
-    joined: { on: "member.join", run: "broken", id: "='none'" },
+    refused: { on: "ask.decline", run: "broken", id: "='none'" },
     failed: { on: "work.fail", run: "jot", input: { text: "=happened.kind & ' ' & happened.name" } },
   }));
   const round = () => { for (let i = 0; i < 12; i++) { s.workspace.tick(); s.advance(3 * HOUR); } };
-  s.member("mika", "staff");
-  assert.equal(s.workspace.people.member("mika")?.role, "staff", "whoever joined has joined");
+  const decline = () => {
+    const { change } = s.do(banto, "save_member", { id: "till", role: "staff", kind: "agent" });
+    s.do(owner, "decide", { change, approve: false });
+    assert.equal(s.do(owner, "changes", { change }).state, "declined", "whatever its action does");
+  };
+  decline();
   round();
-  assert.deepEqual(logged(s), ["when joined"]);
+  assert.deepEqual(logged(s), ["when refused"]);
   s.do(owner, "apply", { patch: { actions: { jot: { require: [{ check: "false", message: "No" }] } } } });
-  s.member("kei", "staff");
+  decline();
   round(); round();
   const { events } = s.do(owner, "messages") as { events: { when: string; state: string }[] };
-  assert.deepEqual(events.map((e) => `${e.when} ${e.state}`).sort(), ["failed done", "failed failed", "joined failed", "joined failed"], "the failure of what tells of failures is not told of");
-});
-
-test("members who join, change roles, leave and come back", () => {
-  const s = open(office({
-    all: { on: ["member.join", "member.leave", "member.change"], run: "jot", input: { text: "=happened.member & ' ' & happened.role & ' ' & if(has(happened.before, 'staff'), 'was staff', 'new') & ' by ' & happened.by" } },
-    gone: { on: "member.leave", if: "has(happened.before, 'staff')", run: "hand_over", input: { from: "=happened.member", to: "owner" } },
-  }));
-  s.member("mika", "staff");
-  s.do(banto, "create", { collection: "tasks", data: { name: "Call", who: "mika" } });
-  s.do(owner, "save_member", { id: "mika", name: "Mika" });
-  s.do(owner, "save_member", { id: "nobody", role: "staff", preview: true });
-  s.do(owner, "save_member", { id: "mika", role: "lead" });
-  s.do(owner, "save_member", { id: "mika", role: "staff" });
-  s.do(owner, "save_member", { id: "mika", disabled: true });
-  s.do(owner, "invite", { member: "mika2", name: "Mika", role: "lead" });
-  s.workspace.tick();
-  assert.deepEqual(logged(s).sort(), ["mika lead was staff by owner", "mika staff new by owner", "mika staff new by owner", "mika staff was staff by owner", "mika2 lead new by owner"]);
-  assert.equal(s.do(owner, "find", { collection: "tasks" }).records[0].who, "owner");
-  // An AI only asks for it, and until the yes nothing has happened.
-  inUse(s.workspace);
-  const { change } = s.do(banto, "save_member", { id: "yuki", role: "staff" });
-  s.workspace.tick();
-  assert.equal(logged(s).length, 5);
-  s.do(owner, "decide", { change, approve: true });
-  s.workspace.tick();
-  assert.equal(logged(s).length, 6);
+  assert.deepEqual(events.map((e) => `${e.when} ${e.state}`).sort(), ["failed done", "failed failed", "refused failed", "refused failed"], "the failure of what tells of failures is not told of");
 });
 
 test("events in a blueprint that cannot be", () => {
@@ -410,9 +388,9 @@ test("events in a blueprint that cannot be", () => {
   no({ on: "ask.wait", run: "jot" }, /how long it has waited/);
   no({ on: "ask.decline", after: "3d", run: "jot" }, /only goes with ask\.wait/);
   no({ on: "ask.decline", run: "pay", id: "=happened.change" }, /without end/);
-  no({ on: ["ask.decline", "member.join"], run: "jot" }, /different kinds/);
-  no({ on: "member.join", run: "broken" }, /is required/);
-  no({ on: "member.gone", run: "jot" }, /member\.join, member\.leave/);
+  no({ on: ["ask.decline", "work.fail"], run: "jot" }, /different kinds/);
+  no({ on: "ask.decline", run: "broken" }, /is required/);
+  no({ on: "ask.gone", run: "jot" }, /ask\.decline, ask\.wait/);
   no({ on: "work.fail", if: "happened.member == 'x'", run: "jot" }, /member/);
   no({ on: "bills.create.more", run: "jot" }, /there is no event/);
 });

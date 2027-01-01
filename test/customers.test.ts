@@ -160,7 +160,7 @@ test("a blueprint says it right, and hears what is odd", () => {
   bad({ x: { of: "people", approve: true } }, /is for members/);
   bad({ x: { for: "orders" } }, /needs a role with/);
   bad({ x: { of: "people", where: "actor.id == id" } }, /actor/);
-  refuses("invalid", () => run(owner, "save_member", { id: "eve", role: "member" }), /not for members/);
+  refuses("refused", () => run(owner, "save_member", { id: "eve", role: "member" }), /owner or banto/);
   const { notes } = run(owner, "apply", { patch: { roles: { member: { can: { people: { update: { where: "id == actor.id", fields: ["name", "paid"] } } } } } } });
   assert.match(JSON.stringify(notes), /member can write paid of people, which decides who has the role premium/);
   assert.equal(workspace.customers.who("orders", "x"), null);

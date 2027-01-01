@@ -5,7 +5,7 @@ import { handle } from "../src/http.ts";
 import { work } from "../src/work.ts";
 import { encrypt, servesPush } from "../src/push.ts";
 import type { Data } from "../src/types.ts";
-import { banto, device, inUse, open, owner, refuses } from "./helpers.ts";
+import { banto, device, inUse, open, owner, refuses, joined } from "./helpers.ts";
 
 const b64 = (data: Uint8Array) => Buffer.from(data).toString("base64url");
 const site = "https://w.example";
@@ -341,7 +341,7 @@ test("how to get notices is said when they are needed, once, and to nobody who h
     roles: { staff: { can: { jobs: true }, run: { finish: true } }, lead: { can: { jobs: true }, run: { finish: true }, approve: true } },
   } as unknown as Data;
   const t = started(blueprint);
-  for (const [id, role] of [["ken", "staff"], ["mori", "lead"]]) t.do(owner, "save_member", { id, name: id, role });
+  for (const [id, role] of [["ken", "staff"], ["mori", "lead"]]) joined(t.workspace, id!, role!);
   const ai = (id: string, role: string, connection = id) => ({ id, name: id, role, kind: "agent", connection, work: `${connection}/1` }) as never;
   const [ken, mori] = [ai("ken", "staff"), ai("mori", "lead")];
   const job = t.do(owner, "create", { collection: "jobs", data: { title: "a" } }).record.id;

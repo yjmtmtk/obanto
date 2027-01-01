@@ -1,16 +1,12 @@
 import type { Core } from "./core.ts";
-import { agree } from "./assent.ts";
 import { appName, PUBLIC, rolesOf, SYSTEM_ACTOR } from "./actors.ts";
 import { connectedMs, invitedMs, SESSION, SESSION_MAX } from "./blueprint.ts";
 import type { Tx } from "./change.ts";
 import { fail, failTo } from "./errors.ts";
 import { column, table } from "./expr.ts";
-import { Hosts } from "./hosts.ts";
 import { newId, newSecret, sha256 } from "./ids.ts";
-import { alike } from "./json.ts";
 import { grantOf, runOf, VERBS } from "./rights.ts";
 import { recall, remember } from "./sql.ts";
-import { comesBack, ended, holdsNow, inEffect, lasting, nextTurn, said, spansFor, spansOf, stored } from "./terms.ts";
 import { DAY, duration, HOUR } from "./time.ts";
 import type { Actor, Data, Kind } from "./types.ts";
 
@@ -27,21 +23,24 @@ const APP_STAY = "1d";
 
 /** The roles that come with every workspace. */
 const RUNS = ["owner", "banto"];
+/** The roles in a row of members. Until 0.60 a role could end there. Where it did, the row names none, and whoever it is stays out. */
+const rolesIn = ({ role, roles }: Data): string[] => (roles ? (JSON.parse(String(roles)) as string[]) : role ? [String(role)] : []);
 const having = (roles: string[]) => ({ role: roles[0]!, ...(roles.length > 1 ? { roles } : {}) });
 
 /** What this needs of the workspace. */
-export type House = Pick<Core, "db" | "blueprint" | "zone" | "time" | "begin" | "commit" | "roles" | "runsWorkspace" | "events" | "opName" | "called" | "persons">;
+export type House = Pick<Core, "db" | "blueprint" | "zone" | "time" | "begin" | "commit" | "roles" | "runsWorkspace" | "opName" | "called" | "persons">;
 
 /** What a change of people adds to: the notes in the journal. */
 type Noted = Pick<Tx, "notes" | "asks" | "now" | "id" | "actor" | "approver" | "gives" | "given">;
 
-/** Members, their keys and devices, and which conversations of theirs are open. Who may change them is decided by the workspace. */
+/**
+ * Members, which are the owner, whoever runs the workspace and programs, and the keys and devices of all who work here, and which conversations of theirs are open. Who may change them is decided by the workspace.
+ * Everybody else is a record (persons.ts). Members from before 0.61 who are people with another role go on as they were, but there are no new ones.
+ */
 export class People {
   private readonly home: House;
-  readonly hosts: Hosts;
   constructor(home: House) {
     this.home = home;
-    this.hosts = new Hosts(home);
   }
   private get db() {
     return this.home.db;
@@ -51,131 +50,61 @@ export class People {
     return this.home.time().toISOString();
   }
 
-  /** Somebody with the roles they have at this moment. Without any, because they ended or have yet to begin, they are out like somebody who was stopped. */
+  /** Somebody with the roles they have at this moment. Without any they are out. */
   member(id: string, as?: Kind): Actor | null {
-    const r = this.db.all("SELECT * FROM members WHERE id = ? AND disabled = 0", id)[0];
-    if (!r) { const who = this.home.persons.who(id); return who && { ...who, ...(as ? { kind: as } : {}) }; }
-    const roles = r ? inEffect(spansOf(r), this.at) : [];
-    return r && roles.length ? { id: String(r.id), name: String(r.name), ...having(roles), kind: as ?? (String(r.kind) as Kind) } : null;
+    const r = this.row(id);
+    if (!r || r.disabled) { const who = r ? null : this.home.persons.who(id); return who && { ...who, ...(as ? { kind: as } : {}) }; }
+    const roles = rolesIn(r);
+    return roles.length ? { id, name: String(r.name), ...having(roles), kind: as ?? (String(r.kind) as Kind) } : null;
   }
 
   /** Somebody who is in, or will be. They can be invited and register a device before their first day. all are the roles they have or will have. */
   private expected(id: string): { who: Actor; all: string[] } | null {
-    const r = this.db.all("SELECT * FROM members WHERE id = ? AND disabled = 0", id)[0];
-    if (!r) { const all = this.home.persons.held(id); return all.length ? { who: { id, name: id, role: "", kind: "person", of: this.home.persons.place(id)! }, all } : null; }
-    const spans = r ? spansOf(r) : [];
-    return r && lasting(spans, this.at) ? { who: { id: String(r.id), name: String(r.name), role: "", kind: String(r.kind) as Kind }, all: spans.filter((s) => !ended(s, this.at)).map((s) => s.role) } : null;
-  }
-
-  /** From when on somebody has a role again that they had then. null when nothing says so. The AI of an owner has what the owner has. */
-  back(who: Actor): string | null {
-    const r = this.db.all("SELECT * FROM members WHERE id = ? AND disabled = 0", who.id)[0];
-    const had = rolesOf(who);
-    return r ? comesBack(spansOf(r), had.includes("banto") ? [...had, "owner"] : had, this.at, this.home.zone) : null;
-  }
-
-  /** Why somebody who asked for something, or prepared it, cannot have it done now. */
-  out(who: Actor): string {
-    const back = this.back(who);
-    return back ? `is away until ${back}` : "is no longer a member of this workspace";
+    if (this.row(id)) { const who = this.member(id); return who && { who, all: rolesOf(who) }; }
+    const all = this.home.persons.held(id);
+    return all.length ? { who: { id, name: id, role: "", kind: "person", of: this.home.persons.place(id)! }, all } : null;
   }
 
   /** The people with these ids or in these roles at this moment, each once. */
-  among(ids: string[], roles: string[]): { id: string; phone: boolean; by: string | null }[] {
+  among(ids: string[], roles: string[]): { id: string; phone: boolean }[] {
     const wanted = "IN (SELECT value FROM json_each(?2))";
     const { persons } = this.home;
-    const records = [...new Set([...ids.filter((id) => persons.who(id)), ...persons.having(roles)])].map((id) => ({ id, by: null, phone: this.db.all("SELECT 1 FROM devices WHERE member = ? LIMIT 1", id).length > 0 }));
+    const records = [...new Set([...ids.filter((id) => persons.who(id)), ...persons.having(roles)])].map((id) => ({ id, phone: this.db.all("SELECT 1 FROM devices WHERE member = ? LIMIT 1", id).length > 0 }));
     return [...records, ...this.db.all(
-      `SELECT id, invited_by, EXISTS (SELECT 1 FROM devices WHERE member = m.id) AS phone FROM members m WHERE disabled = 0 AND kind = 'person'
-        AND ((id IN (SELECT value FROM json_each(?1)) AND (role != '' OR ${holdsNow("?3")})) OR role ${wanted} OR EXISTS (SELECT 1 FROM json_each(m.roles) j WHERE j.value ${wanted}) OR ${holdsNow("?3", wanted)})
-       ORDER BY created_at LIMIT 200`, JSON.stringify(ids), JSON.stringify(roles), this.at).map((r) => ({ id: String(r.id), phone: r.phone === 1, by: r.invited_by as string | null }))];
+      `SELECT id, EXISTS (SELECT 1 FROM devices WHERE member = m.id) AS phone FROM members m WHERE disabled = 0 AND kind = 'person' AND role != ''
+        AND (id IN (SELECT value FROM json_each(?1)) OR role ${wanted} OR EXISTS (SELECT 1 FROM json_each(m.roles) j WHERE j.value ${wanted}))
+       ORDER BY created_at LIMIT 200`, JSON.stringify(ids), JSON.stringify(roles)).map((r) => ({ id: String(r.id), phone: r.phone === 1 }))];
   }
 
   /** Every role that somebody has or will have. */
   rolesGiven(): Set<string> {
-    return new Set([...Object.entries(this.home.blueprint.roles ?? {}).filter(([, r]) => r.signIn).map(([name]) => name), ...this.db.all("SELECT role FROM members UNION SELECT value FROM members, json_each(members.roles) UNION SELECT t.value->>0 FROM members, json_each(members.terms) t WHERE t.value->>2 IS NULL OR t.value->>2 > ?", this.at).map((r) => String(r.role))]);
-  }
-
-  /**
-   * Says that roles began or ended since it was last asked: in the journal, and to when. The roles themselves hold and end by the clock, whether this runs
-   * or not.
-   */
-  turn() {
-    const now = this.home.time();
-    const at = now.toISOString();
-    for (const row of this.db.all("SELECT * FROM members WHERE turns_at <= ?", at))
-      this.db.tx(() => {
-        const spans = spansOf(row);
-        this.db.all("UPDATE members SET turns_at = ? WHERE id = ?", nextTurn(spans, at), row.id!);
-        if (row.disabled) return;
-        const [before, after] = [this.lastTold(row), inEffect(spans, at)];
-        if (alike(before, after)) return;
-        const tx = this.home.begin(SYSTEM_ACTOR, "member_term");
-        const member = { id: String(row.id), name: String(row.name), role: after[0] ?? null, ...(after.length > 1 ? { roles: after } : {}), ...said(spans, this.home.zone), kind: String(row.kind) };
-        tx.notes.push({ member });
-        this.tell(tx, member, before, after);
-        this.home.commit(tx);
-      });
-  }
-
-  /** The roles somebody had when that was last said. A turn since may still wait to be noticed. */
-  private lastTold(row: Data): string[] {
-    const { at } = this;
-    return inEffect(spansOf(row), row.turns_at && String(row.turns_at) <= at ? new Date(Date.parse(String(row.turns_at)) - 1).toISOString() : at);
-  }
-
-  /** Lets when hear of it that somebody has other roles than before. Somebody who was out and is in again has joined again. */
-  private tell(tx: Noted, { id, name, kind }: { id: string; name: string; kind: string }, before: string[], roles: string[]) {
-    const event = !before.length ? "join" : !roles.length ? "leave" : "change";
-    // Of somebody who is out, the roles are those they had.
-    const shown = roles.length ? roles : before;
-    if (!alike([...before].sort(), [...roles].sort())) this.home.events.happened(`member.${event}`, `${tx.id}:${id}`, { member: id, name, kind, role: shown[0], roles: shown, before, by: tx.actor.id });
+    return new Set([...Object.entries(this.home.blueprint.roles ?? {}).filter(([, r]) => r.signIn).map(([name]) => name), ...this.db.all("SELECT role FROM members UNION SELECT value FROM members, json_each(members.roles)").map((r) => String(r.role))]);
   }
 
   list(actor: Actor) {
-    if (!this.home.runsWorkspace(actor)) {
-      if (!this.hosts.is(actor)) fail("forbidden", "You may not see the members");
-      // Those they brought in, stopped ones too, and whether they have found the way in. Their keys and devices are the owner's business.
-      return { members: this.db.all("SELECT * FROM members WHERE invited_by = ? ORDER BY created_at, id", actor.id).map((m) => ({
-        id: m.id, name: m.name, ...this.nowAndThen(m), ...(m.disabled ? { disabled: true } : {}), connected: this.hosts.entered(String(m.id)),
-      })) };
-    }
+    if (!this.home.runsWorkspace(actor)) fail("forbidden", "You may not see the members");
     const keys = this.db.all(`SELECT id, member, label, scope, created_at, expires_at, revoked_at, used_by, again_at, made_by FROM keys
       UNION ALL SELECT id, member, label, 'device', created_at, NULL, NULL, NULL, NULL, NULL FROM passkeys ORDER BY created_at`);
-    const shown = (id: unknown) => ({ keys: keys.filter((k) => k.member === id).map((k) => ({ id: k.id, label: k.label, scope: k.scope, createdAt: k.created_at, ...(k.expires_at ? { expiresAt: k.expires_at } : {}), ...(k.revoked_at ? { revokedAt: k.revoked_at } : {}), ...(k.made_by ? { madeBy: k.made_by } : {}) })) });
+    const shown = (id: unknown) => ({ keys: keys.filter((k) => k.member === id).map((k) => ({
+      id: k.id, label: k.label, scope: k.scope, createdAt: k.created_at,
+      ...(k.expires_at ? { expiresAt: k.expires_at } : {}), ...(k.revoked_at ? { revokedAt: k.revoked_at } : {}), ...(k.used_by ? { usedBy: k.used_by } : {}), ...(k.again_at ? { triedAgainAt: k.again_at } : {}), ...(k.made_by ? { madeBy: k.made_by } : {}),
+    })) });
     const records = this.home.persons.list().map((id) => ({ id, name: this.home.called({ id, name: id, role: "", kind: "person" }), record: this.home.persons.place(id), roles: ((who) => (who ? rolesOf(who) : []))(this.home.persons.who(id)), kind: "person", ...shown(id) }));
     return {
       ...(records.length ? { people: records } : {}),
       members: this.db.all("SELECT * FROM members ORDER BY created_at, id").map((m) => ({
-        id: m.id, name: m.name, ...this.nowAndThen(m), kind: m.kind, ...(m.disabled ? { disabled: true } : {}), ...(m.invited_by ? { invitedBy: m.invited_by } : {}),
-        keys: keys.filter((k) => k.member === m.id).map((k) => ({
-          id: k.id, label: k.label, scope: k.scope, createdAt: k.created_at,
-          ...(k.expires_at ? { expiresAt: k.expires_at } : {}), ...(k.revoked_at ? { revokedAt: k.revoked_at } : {}), ...(k.used_by ? { usedBy: k.used_by } : {}), ...(k.again_at ? { triedAgainAt: k.again_at } : {}),
-        })),
+        id: m.id, name: m.name, ...(rolesIn(m).length ? having(rolesIn(m)) : { role: null }), kind: m.kind, ...(m.disabled ? { disabled: true } : {}),
+        ...shown(m.id),
       })),
     };
-  }
-
-  /** The roles somebody has now, and the terms of those that begin or end. role is null while they have none. */
-  private nowAndThen(row: Data): Data {
-    const spans = spansOf(row);
-    const roles = inEffect(spans, this.at);
-    return { ...(roles.length ? having(roles) : { role: null }), ...said(spans, this.home.zone) };
   }
 
   save(tx: Noted, input: Data): Data {
     const at = !this.row(String(input.id)) && this.home.persons.taken(String(input.id));
     if (at) return fail("refused", `"${String(input.id)}" is a record`, "Their roles follow from it: update that record. Another person needs another id.");
-    if (!this.home.runsWorkspace(tx.actor)) {
-      const row = this.row(String(input.id));
-      const { ask } = this.hosts.judge(tx.actor, String(input.id), row, input);
-      if (!row) return fail("not_found", `There is no member "${String(input.id)}"`, "To add somebody, use invite.");
-      if (ask) this.ask(tx, "save_member");
-    }
     const member = this.put(tx, input);
     tx.notes.push({ member });
-    const attention = [...(member.kind === "person" && !member.disabled ? this.unnamed(member.id).attention ?? [] : []), ...this.hosts.left(member)];
-    return { member, ...(attention.length ? { attention } : {}) };
+    return { member };
   }
 
   /**
@@ -208,14 +137,11 @@ export class People {
 
   private row = (id: string): Data | undefined => this.db.all("SELECT * FROM members WHERE id = ?", id)[0];
 
-  /** The owner has to say yes to this one. */
-  private ask = (tx: Noted, op: string) => agree(tx, this.home.opName(op), { may: false, said: true });
-
   /** One person, or several with one approval. Each gets a link of their own. */
   invite(tx: Noted, input: Data): Data {
     const people = input.people as Data[] | undefined;
     if (!people) return input.member === undefined ? fail("invalid", "invite needs member, or people") : this.inviteOne(tx, input);
-    if (input.member !== undefined || input.name !== undefined || input.role !== undefined || input.roles !== undefined || input.terms !== undefined) return fail("invalid", "Send either member or people");
+    if (input.member !== undefined || input.name !== undefined || input.role !== undefined) return fail("invalid", "Send either member or people");
     if (!people.length || people.length > INVITE_MAX) return fail("invalid", `people takes 1 to ${INVITE_MAX}`);
     if (people.some((p) => typeof p?.member !== "string") || new Set(people.map((p) => p.member)).size < people.length) return fail("invalid", "Each of people needs a member of its own");
     return { people: people.map((p) => this.inviteOne(tx, p)) };
@@ -223,44 +149,44 @@ export class People {
 
   private inviteOne(tx: Noted, input: Data): Data {
     const id = String(input.member);
-    const about = () => this.unnamed(id);
-    const row = this.row(id);
-    const record = row ? null : this.home.persons.place(id);
-    const there = row !== undefined || record !== null;
-    // Whoever asks for themself asks the owner, and so does whatever a host may not do alone.
-    const host = !record && !this.home.runsWorkspace(tx.actor) && id !== tx.actor.id;
-    if (there && (input.name !== undefined || input.role !== undefined || input.roles !== undefined || input.terms !== undefined)) return fail("refused", `"${id}" is already a member`, "For another person choose another id. To invite this one again, send only member. To change them, use save_member.");
-    if (!there && input.role === undefined && input.roles === undefined) return fail("refused", `There is no member "${id}"`, "For someone new, send name and role, or roles, too.");
-    const { ask } = host ? this.hosts.judge(tx.actor, id, row, input, there && this.hosts.entered(id)) : { ask: false };
-    if (!there) this.put(tx, { id, name: input.name, role: input.role, roles: input.roles, terms: input.terms, kind: "person" }, host ? tx.actor.id : null);
+    const record = this.row(id) ? null : this.home.persons.place(id);
+    const there = this.row(id) !== undefined || record !== null;
+    if (there && (input.name !== undefined || input.role !== undefined)) return fail("refused", `"${id}" is there already`, "For another person choose another id. To invite this one again, send only member. To change them, update their record, or use save_member for the owner.");
+    if (!there && input.role === undefined) return fail("refused", `There is nobody "${id}"`, this.place());
+    if (!there) this.put(tx, { id, name: input.name, role: input.role, kind: "person" });
     const { who: member, all = [] } = this.expected(id) ?? {};
-    if (member?.kind !== "person") return fail("refused", "Only a person who has not been stopped, and whose roles have not all ended, can be invited", "To let somebody back in, use save_member first. An AI or a program gets a key with issue_key.");
+    if (member?.kind !== "person") return fail("refused", "Only a person who has not been stopped, and who has a role, can be invited", "To let somebody back in, change their record, or use save_member for the owner. An AI or a program gets a key with issue_key.");
     const label = (role: string) => this.home.blueprint.roles?.[role]?.label ?? role;
-    const { terms } = record ? { terms: undefined } : said(spansOf(this.db.all("SELECT * FROM members WHERE id = ?", id)[0]!), this.home.zone);
-    const name = member && record ? this.home.called(member) : member?.name;
+    const name = record ? this.home.called(member) : member.name;
     // A code connects one AI and nothing else, so an AI may hold it. A link makes somebody's device, so it goes from person to person.
     const device = input.device === true || all.includes("owner") || !this.member(id) || this.hasDevice(id);
     // For themself: another AI of theirs, which gets no more than the one that asks.
     const own = id === tx.actor.id && !device;
-    if (ask || (host && device)) this.ask(tx, "invite");
     // A code that was made before and not used yet must not stay with whoever passes them on.
-    else if (host || own || record) this.db.all("UPDATE keys SET revoked_at = ? WHERE member = ? AND scope = 'connect' AND revoked_at IS NULL", this.at, id);
+    if (own || record) this.db.all("UPDATE keys SET revoked_at = ? WHERE member = ? AND scope = 'connect' AND revoked_at IS NULL", this.at, id);
     if (record && !own) this.home.persons.admits(tx, id);
     const key = this.newKey(member.id, "invitation", device ? "join" : "connect", own ? NEXT_MS / DAY : this.invitedMs / DAY);
     if (!own && !this.home.runsWorkspace(tx.actor)) this.db.all("UPDATE keys SET made_by = ? WHERE id = ?", tx.actor.id, key.id);
     // Of a record the name is not written down, so that it goes with the record. previewOf() puts it in.
-    tx.notes.push({ invited: key.id, ...(device ? { device } : {}), member: member.id, ...(record ? {} : { name: name! }), role: [...new Set(all)].map(label).join(", "), ...(terms ? { terms: [...new Set(all)].flatMap((role) => [terms[role] ?? {}].flat().map((term) => ({ role: label(role), ...term }))) } : {}), ...(there ? {} : { added: true }) });
-    return { ...key, member: member.id, name: name!, invite: device ? "device" : "ai", ...(there ? {} : { added: true }),
-      ...(own ? { message: "Show this code to your person: it connects one more AI of theirs, once, within an hour. They give it to that AI with the address in url, which says how. Never send it to anyone else." } : about()) };
+    tx.notes.push({ invited: key.id, ...(device ? { device } : {}), member: member.id, ...(record ? {} : { name }), role: [...new Set(all)].map(label).join(", "), ...(there ? {} : { added: true }) });
+    return { ...key, member: member.id, name, invite: device ? "device" : "ai", ...(there ? {} : { added: true }),
+      ...(own ? { message: "Show this code to your person: it connects one more AI of theirs, once, within an hour. They give it to that AI with the address in url, which says how. Never send it to anyone else." } : this.unnamed(id)) };
   }
 
-  private put(tx: Noted | null, input: Data, by: string | null = null) {
+  /** Where people belong who are neither owner nor banto. */
+  private place(): string {
+    const of = [...new Set(Object.values(this.home.blueprint.roles ?? {}).flatMap((r) => (r.signIn && r.of ? [r.of] : [])))];
+    return of.length ? `People who work here are records of ${of.join(" or ")}: create one, and invite it with its id as member. Somebody new without a record can only be owner or banto.`
+      : "People who work here are records. Give the blueprint a collection for them, such as staff, and a role with of and signIn for it. Then create their record and invite it with its id as member.";
+  }
+
+  private put(tx: Noted | null, input: Data) {
     const id = String(input.id);
     if (!MEMBER_ID.test(id) || ["public", "system"].includes(id)) fail("invalid", "A member id uses lowercase letters, digits, - and _, up to 40 characters");
     const old = this.db.all("SELECT * FROM members WHERE id = ?", id)[0];
     if (input.role !== undefined && input.roles !== undefined) fail("invalid", "Send either role or roles", "Either one replaces every role the member has.");
-    const was = old ? spansOf(old) : [];
-    const given = (input.roles as unknown[] | undefined) ?? (input.role === undefined && old ? was.map((s) => s.role) : [input.role ?? ""]);
+    const was = old ? rolesIn(old) : [];
+    const given = (input.roles as unknown[] | undefined) ?? (input.role === undefined && old ? was : [input.role ?? ""]);
     // Whoever runs the workspace does so first of all, whatever groups they are in.
     const roles = [...new Set(given.map(String))].sort((a, b) => Number(RUNS.includes(b)) - Number(RUNS.includes(a)));
     const role = roles[0] ?? "";
@@ -270,22 +196,20 @@ export class People {
     const unknown = roles.length ? roles.find((r) => !RUNS.includes(r) && !Object.hasOwn(this.home.blueprint.roles ?? {}, r)) : "";
     if (unknown !== undefined)
       fail("invalid", `There is no role "${unknown}"`, `Roles you can use: ${["owner", "banto", ...Object.keys(this.home.blueprint.roles ?? {})].join(", ")}`);
+    if (kind === "person" && !RUNS.includes(role) && !(old?.kind === "person" && roles.every((r) => was.includes(r)))) fail("refused", "A person among the members is owner or banto", this.place());
     const taken = roles.find((r) => this.home.blueprint.roles?.[r]?.of);
-    if (taken && !was.some((s) => s.role === taken)) fail("invalid", `The role "${taken}" is for the records of ${this.home.blueprint.roles![taken]!.of}, not for members`, "A site or an app acts for them. Give members a role without of.");
+    if (taken && !was.includes(taken)) fail("invalid", `The role "${taken}" is for the records of ${this.home.blueprint.roles![taken]!.of}, not for members`, "Give a program a role without of.");
     if (RUNS.includes(roles[1] ?? "")) fail("invalid", "Nobody is owner and banto at once");
     if (role === "owner" && kind === "agent") fail("invalid", "An AI cannot be owner", "The role of the AI that runs the workspace is banto.");
     const now = this.home.time();
-    const spans = spansFor(roles, input.role !== undefined || input.roles !== undefined, was, input.terms, this.home.zone, now);
-    const member = { id, name: String(input.name ?? old?.name ?? id).slice(0, 100), ...having(roles), ...said(spans, this.home.zone), kind, disabled: disabled === true };
-    const row = stored(spans, now.toISOString());
+    const member = { id, name: String(input.name ?? old?.name ?? id).slice(0, 100), ...having(roles), kind, disabled: disabled === true };
     this.db.all(
-      `INSERT INTO members(id,name,role,roles,terms,turns_at,kind,disabled,created_at,invited_by) VALUES(?,?,?,?,?,?,?,?,?,?)
-       ON CONFLICT(id) DO UPDATE SET name=excluded.name, role=excluded.role, roles=excluded.roles, terms=excluded.terms, turns_at=excluded.turns_at, kind=excluded.kind, disabled=excluded.disabled`,
-      id, member.name, row.role, row.roles, row.terms, row.turnsAt, kind, member.disabled ? 1 : 0, now.toISOString(), by,
+      `INSERT INTO members(id,name,role,roles,kind,disabled,created_at) VALUES(?,?,?,?,?,?,?)
+       ON CONFLICT(id) DO UPDATE SET name=excluded.name, role=excluded.role, roles=excluded.roles, kind=excluded.kind, disabled=excluded.disabled`,
+      id, member.name, role, roles.length > 1 ? JSON.stringify(roles) : null, kind, member.disabled ? 1 : 0, now.toISOString(),
     );
     if (!this.db.all("SELECT 1 FROM members WHERE role = 'owner' AND disabled = 0").length)
-      fail("refused", "This would leave the workspace without an owner", "One owner has to stay who was not stopped and whose role has no end.");
-    if (tx) this.tell(tx, member, old && !old.disabled ? this.lastTold(old) : [], member.disabled ? [] : inEffect(spans, now.toISOString()));
+      fail("refused", "This would leave the workspace without an owner", "One owner has to stay who was not stopped.");
     return member;
   }
 
@@ -298,7 +222,7 @@ export class People {
   }
 
   newKey(member: string, label: string | null, scope: "all" | "mcp" | "cli" | "join" | "connect" | "dashboard" | `app:${string}`, days: number | null) {
-    if (!this.expected(member)) return fail("not_found", `There is no member "${member}"`, "One who was stopped, or whose roles have all ended, gets no key.");
+    if (!this.expected(member)) return fail("not_found", `There is no member "${member}"`, "One who was stopped, or has no role any more, gets no key.");
     const id = newId("key", this.home.time().getTime());
     const secret = newSecret("obnt");
     const now = this.home.time();

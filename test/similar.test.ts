@@ -8,7 +8,7 @@ import type { Blobs } from "../src/store.ts";
 import type { Actor, Data } from "../src/types.ts";
 import { Workspace } from "../src/workspace.ts";
 import { dice } from "./dice.ts";
-import { as, assertSpelled, banto, inUse, open, owner, refuses } from "./helpers.ts";
+import { as, assertSpelled, banto, inUse, open, owner, refuses, joined } from "./helpers.ts";
 
 /** Ways to write the same. Each line is one thing. */
 const SAME = [
@@ -121,7 +121,7 @@ test("nobody hears of a record or a field they may not read", () => {
   assert.deepEqual(s.do(as("blind", "b"), "describe").collections.people.similar, ["name"]);
   // With two roles, only where the field shows.
   s.do(owner, "apply", { patch: { roles: { part: { can: { people: { read: { where: "area == 'south'", fields: ["phone"] }, create: { fields: ["name", "phone"] } } } } } } });
-  s.do(owner, "save_member", { id: "two", name: "two", roles: ["blind", "part"] });
+  joined(s.workspace, "two", ["blind", "part"]);
   const two: Actor = { ...as("blind", "two"), roles: ["blind", "part"] };
   assert.deepEqual([told(two, { phone: "0312345678" }), told(two, { phone: "0312340000" })], [[["山田", ["phone"]]], undefined]);
 });

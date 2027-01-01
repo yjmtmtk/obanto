@@ -1,9 +1,8 @@
 import type { Core } from "./core.ts";
 import { wellNamed } from "./blueprint.ts";
 import { fail } from "./errors.ts";
-import { takeOver } from "./moved.ts";
 import { writtenOut } from "./rights.ts";
-import { createCollections, LAST, SYSTEM_TABLES } from "./schema.ts";
+import { createCollections, LAST, SYSTEM_TABLES, TABLES, tooOld } from "./schema.ts";
 import { rereadSearch } from "./search.ts";
 import { recall, remember, type SqlRow } from "./sql.ts";
 import { createTables } from "./tables.ts";
@@ -30,8 +29,8 @@ interface Under {
 /** What this needs of the workspace. */
 export type Ledge = Pick<Core, "db" | "blueprint" | "rev" | "jobs" | "imports" | "time" | "forget">;
 
-/** With any of these the workspace would no longer be the empty one it is. asks and prepared are from before 0.21.0. */
-const WAITING: readonly string[] = [...LAST, "asks", "prepared"];
+/** With any of these the workspace would no longer be the empty one it is. */
+const WAITING: readonly string[] = LAST;
 const STRAIGHT: readonly string[] = SYSTEM_TABLES.filter((name) => !WAITING.includes(name));
 /** What nobody went on with goes after this long. It is a copy of a whole workspace. */
 const LEFT_MS = DAY;
@@ -90,6 +89,7 @@ export class Arrival {
 
   /** Puts rows where they belong. Gives whether the tables of the collections are there. */
   private take(tables: Record<string, SqlRow[]>, part: number, made: boolean): boolean {
+    if (tables.asks?.length || tables.prepared?.length) tooOld();
     for (const row of tables.meta ?? [])
       if (row.key === "format" && Number(row.value) > MOVED) fail("refused", "This export comes from a newer version of Obanto", "Bring this copy up to date first: obanto upgrade");
     // It was accepted where it comes from, perhaps before Obanto grew stricter. As in an upgrade, only a change is judged again.
@@ -115,7 +115,7 @@ export class Arrival {
     if (!rows.length) return;
     const known = new Set(this.db.all("SELECT name FROM pragma_table_info(?)", name).map((r) => String(r.name)));
     for (const row of rows) {
-      const columns = Object.keys(row);
+      const columns = Object.keys(row).filter((c) => !TABLES[name]?.former?.includes(c));
       if (columns.some((c) => !known.has(c))) fail("invalid", `${name} has an unknown column`);
       this.db.all(`INSERT OR REPLACE INTO "${name}"(${columns.map((c) => `"${c}"`).join(",")}) VALUES(${columns.map(() => "?").join(",")})`, ...columns.map((c) => row[c]!));
     }
@@ -124,21 +124,18 @@ export class Arrival {
   /** Everything is there: what waited goes to its place, and with the blueprint this is a workspace. Gives how many records it has. */
   private settle(): number {
     const { db } = this;
-    const before: { asks: SqlRow[]; prepared: SqlRow[] } = { asks: [], prepared: [] };
     let format = false;
     for (let from = 0; ; ) {
       const rows = db.all(`SELECT n, name, row FROM arriving WHERE n > ? ORDER BY n LIMIT ${FEW}`, from);
       if (!rows.length) break;
       for (const { name, row } of rows) {
         const one = JSON.parse(String(row)) as SqlRow;
-        if (name === "asks" || name === "prepared") before[name].push(one);
-        else this.insert(String(name), [one]);
+        this.insert(String(name), [one]);
         format ||= name === "meta" && one.key === "format";
       }
       from = Number(rows.at(-1)!.n);
     }
     db.all("DELETE FROM arriving");
-    takeOver(db, { ...before, imports: [] });
     db.all("UPDATE files SET store = ''");
     db.all("DELETE FROM meta WHERE key IN ('files_rest', 'files_store', 'trial', 'trials_over', 'arriving') OR key LIKE 'search:%' OR key LIKE 'words:%'");
     if (!format) db.all("DELETE FROM meta WHERE key = 'format'");

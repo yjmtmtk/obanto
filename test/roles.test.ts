@@ -4,7 +4,7 @@ import { ObantoError } from "../src/errors.ts";
 import type { Actor, Data } from "../src/types.ts";
 import { Workspace } from "../src/workspace.ts";
 import { dice } from "./dice.ts";
-import { banto, inUse, open, owner, refuses } from "./helpers.ts";
+import { banto, inUse, open, owner, refuses, joined } from "./helpers.ts";
 
 /**
  * Somebody with several roles. In made-up workspaces they see of every record what any one of their roles shows of that record, and nothing else: what they
@@ -54,7 +54,7 @@ test("somebody with several roles sees what one of them shows, record by record,
     for (const id of ["me", "ann", "ben"]) s.member(id, "r0");
     const held = some(["r0", "r1", "r2"], 0.75);
     if (held.length < 2) held.splice(0, 9, "r1", "r2");
-    s.do(owner, "save_member", { id: "me", name: "me", roles: held });
+    joined(s.workspace, "me", held);
     // Somebody from outside in these roles gets exactly what a member in them gets.
     const me: Actor = { id: "me", name: "me", role: held[0]!, roles: held, ...(seed % 2 ? { kind: "customer", of: "others", outside: true } : { kind: "person" }) };
     const singles = held.map((role): Actor => ({ id: "me", name: "me", role, kind: "person" }));
@@ -202,15 +202,15 @@ const firm = (): Data => ({
   },
 });
 
-test("a member takes several roles, and one role again replaces them", () => {
+test("a program takes several roles, and one role again replaces them", () => {
   const s = open(firm());
-  const save = (input: Data) => s.do(owner, "save_member", input).member;
-  assert.deepEqual(save({ id: "ann", name: "Ann", roles: ["sales", "safety"] }), { id: "ann", name: "Ann", role: "sales", roles: ["sales", "safety"], kind: "person", disabled: false });
+  const save = (input: Data) => s.do(owner, "save_member", { ...(input.id === "ann" ? { kind: "agent" } : {}), ...input }).member;
+  assert.deepEqual(save({ id: "ann", name: "Ann", roles: ["sales", "safety"] }), { id: "ann", name: "Ann", role: "sales", roles: ["sales", "safety"], kind: "agent", disabled: false });
   assert.deepEqual(save({ id: "ann", name: "Anna" }).roles, ["sales", "safety"]);
   const ann = s.workspace.people.member("ann")!;
   assert.deepEqual([ann.role, ann.roles, s.do(ann, "describe").you.roles], ["sales", ["sales", "safety"], ["sales", "safety"]]);
   assert.deepEqual(s.do(owner, "members").members.find((m: Data) => m.id === "ann").roles, ["sales", "safety"]);
-  assert.deepEqual(save({ id: "ann", role: "sales" }), { id: "ann", name: "Anna", role: "sales", kind: "person", disabled: false });
+  assert.deepEqual(save({ id: "ann", role: "sales" }), { id: "ann", name: "Anna", role: "sales", kind: "agent", disabled: false });
   assert.equal(s.workspace.people.member("ann")!.roles, undefined);
   assert.equal(save({ id: "ann", roles: ["safety", "safety"] }).roles, undefined);
   for (const no of [{ role: "sales", roles: ["safety"] }, { roles: [] }, { roles: ["sales", "nobody"] }, { roles: ["owner", "banto"] }]) refuses("invalid", () => save({ id: "ann", ...no }));
@@ -218,9 +218,11 @@ test("a member takes several roles, and one role again replaces them", () => {
   // The owner can be in a group too, and is the owner first of all.
   assert.deepEqual(save({ id: "owner", roles: ["safety", "owner"] }).roles, ["owner", "safety"]);
   refuses("refused", () => save({ id: "owner", roles: ["safety", "sales"] }));
-  const [one, two] = s.do(owner, "invite", { people: [{ member: "ben", name: "Ben", roles: ["sales", "drivers"] }, { member: "kim", name: "Kim", role: "sales" }] }).people;
-  assert.ok(one.key && two.key);
-  assert.deepEqual([s.workspace.people.member("ben")!.roles, s.workspace.people.member("kim")!.roles], [["sales", "drivers"], undefined]);
+  // A person from before 0.61 keeps what they have and can lose some of it. They get nothing new, and nobody new comes in this way.
+  joined(s.workspace, "ben", ["sales", "drivers"]);
+  assert.deepEqual([save({ id: "ben", name: "Benno" }).roles, save({ id: "ben", role: "sales" }).roles], [["sales", "drivers"], undefined]);
+  for (const no of [{ id: "ben", role: "safety" }, { id: "new", role: "sales" }, { id: "ann", kind: "person", role: "sales" }]) refuses("refused", () => save(no), /owner or banto/);
+  s.do(owner, "save_member", { id: "kim", role: "sales", kind: "agent" });
   // Giving somebody a role asks for approval as before, and the person sees every one of them.
   inUse(s.workspace);
   const asked = s.do(banto, "save_member", { id: "kim", roles: ["sales", "safety"] });
@@ -232,7 +234,7 @@ test("a member takes several roles, and one role again replaces them", () => {
 
 test("what several roles allow is told and counted together", () => {
   const s = open(firm());
-  const on = (roles: string[], id = "ann"): Actor => (s.do(owner, "save_member", { id, name: id, roles }), s.workspace.people.member(id)!);
+  const on = (roles: string[], id = "ann"): Actor => (joined(s.workspace, id, roles), s.workspace.people.member(id)!);
   const ann = on(["sales", "books"]);
   const { collections, notes } = s.do(ann, "describe");
   assert.deepEqual(collections.orders.can.read.length, 2);
@@ -261,7 +263,7 @@ test("what several roles allow is told and counted together", () => {
 test("one of several people is enough to approve", () => {
   const s = open(firm());
   inUse(s.workspace);
-  const on = (id: string, ...roles: string[]): Actor => (s.do(owner, "save_member", { id, name: id, roles }), s.workspace.people.member(id)!);
+  const on = (id: string, ...roles: string[]): Actor => (joined(s.workspace, id, roles), s.workspace.people.member(id)!);
   const [ann, ben, kim, max] = [on("ann", "sales"), on("ben", "drivers"), on("kim", "sales", "safety"), on("max", "drivers")];
   const order = (team: string[]) => s.do(owner, "create", { collection: "orders", data: { amount: 9, by: "ann", team } }).record.id;
   const asked = s.do(ann, "discount", { id: order(["ben", "kim", "ann"]), to: 5 });
@@ -288,7 +290,7 @@ test("one of several people is enough to approve", () => {
 
 test("a notice reaches each person once, whichever of their roles it is for", () => {
   const s = open(firm());
-  const on = (id: string, ...roles: string[]): Actor => (s.do(owner, "save_member", { id, name: id, roles }), s.workspace.people.member(id)!);
+  const on = (id: string, ...roles: string[]): Actor => (joined(s.workspace, id, roles), s.workspace.people.member(id)!);
   const ann = on("ann", "sales");
   on("ben", "safety", "sales"), on("kim", "drivers", "safety"), on("max", "drivers");
   const id = s.do(owner, "create", { collection: "accidents", data: { what: "ladder", watch: ["ann", "max", "kim"] } }).record.id;
@@ -302,7 +304,7 @@ test("a notice reaches each person once, whichever of their roles it is for", ()
 
 test("two rights that belong together come from one role", () => {
   const s = open(firm());
-  const on = (id: string, ...roles: string[]): Actor => (s.do(owner, "save_member", { id, name: id, roles }), s.workspace.people.member(id)!);
+  const on = (id: string, ...roles: string[]): Actor => (joined(s.workspace, id, roles), s.workspace.people.member(id)!);
   const [ann, ben] = [on("ann", "sales", "safety"), on("ben", "sales")];
   const order = s.do(ann, "create", { collection: "orders", data: { title: "a", amount: 1, by: "ann" } });
   const accident = s.do(ben, "create", { collection: "accidents", data: { what: "ladder" } });
@@ -326,7 +328,7 @@ test("two rights that belong together come from one role", () => {
 
 test("what somebody with several roles prepared is for others with as many", () => {
   const s = open(firm());
-  const on = (id: string, ...roles: string[]): Actor => ({ ...(s.do(owner, "save_member", { id, name: id, roles }), s.workspace.people.member(id)!), connection: id });
+  const on = (id: string, ...roles: string[]): Actor => ({ ...(joined(s.workspace, id, roles), s.workspace.people.member(id)!), connection: id });
   const [ann, ben, kim] = [on("ann", "sales", "safety"), on("ben", "sales"), on("kim", "safety", "drivers", "sales")];
   const { change } = s.do(ann, "prepare", { name: "set", steps: [{ op: "create", collection: "accidents", data: { what: "x" } }] });
   const sees = (who: Actor) => (s.do(who, "changes", { state: "prepared" }).changes as Data[]).some((c) => c.change === change);
@@ -342,7 +344,7 @@ test("text that looks like a list names nobody, and stops nothing", () => {
   const s = open({ name: "t", collections: { notes: { fields: { to: { type: "text" } } } },
     actions: { pay: { on: "notes", ask: true, approver: "=target.to", steps: [{ set: { to: "x" } }] }, warn: { on: "notes", steps: [{ tell: "=target.to", title: "hi" }] } },
     roles: { clerk: { can: { notes: true }, run: { pay: true, warn: true } } } });
-  s.do(owner, "save_member", { id: "ann", role: "clerk" });
+  joined(s.workspace, "ann", "clerk");
   const ann = s.workspace.people.member("ann")!;
   for (const to of ["[urgent] ann", "[1, null]", "[]"]) {
     const { id } = s.do(owner, "create", { collection: "notes", data: { to } }).record;
@@ -357,7 +359,7 @@ test("what was written while a field took one value counts as one of several, un
     teams: { fields: { lead: { type: "member" }, kind: { type: "select", options: ["a", "b"] } } },
     jobs: { fields: { team: { type: "ref", to: "teams" }, n: { type: "number" } } } },
     roles: { some: { can: { teams: { read: { where: "has(lead, actor.id)", fields: ["lead"] } } } }, all: { can: { teams: { read: { fields: ["kind"] } } } }, both: { can: { teams: "read", jobs: { read: { where: "has(team.lead, actor.id)" } } } } } });
-  const save = (id: string, ...roles: string[]): Actor => (s.do(owner, "save_member", { id, name: id, roles }), s.workspace.people.member(id)!);
+  const save = (id: string, ...roles: string[]): Actor => (joined(s.workspace, id, roles), s.workspace.people.member(id)!);
   const [ann, ben, kim] = [save("ann", "some"), save("ben", "some", "all"), save("kim", "both", "some")];
   for (const lead of ["ann", "ben", "kim", null]) {
     const { id } = s.do(owner, "create", { collection: "teams", data: { lead, kind: "a" } }).record;
@@ -375,8 +377,8 @@ test("what was written while a field took one value counts as one of several, un
 
 test("a role given by an earlier version, which knows only one, takes the place of all", () => {
   const s = open(firm());
-  s.do(owner, "save_member", { id: "ann", roles: ["sales", "safety"] });
-  s.do(owner, "save_member", { id: "ben", roles: ["sales", "safety"] });
+  joined(s.workspace, "ann", ["sales", "safety"]);
+  joined(s.workspace, "ben", ["sales", "safety"]);
   s.db.all("UPDATE members SET role = 'drivers' WHERE id = 'ann'");
   const again = new Workspace(s.db);
   assert.deepEqual([again.people.member("ann")!, again.people.member("ben")!].map((m) => [m.role, m.roles]), [["drivers", undefined], ["sales", ["sales", "safety"]]]);

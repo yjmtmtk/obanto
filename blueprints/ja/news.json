@@ -25,6 +25,16 @@
         "message": { "type": "text", "label": "内容", "required": true, "maxLength": 4000 },
         "done": { "type": "boolean", "label": "対応済み", "default": false, "locked": true }
       }
+    },
+    "staff": {
+      "label": "スタッフ",
+      "description": "ここで働く人。できることと、いつまでかは、受け持ちと最後の日で決まる。招くときは、invite に記録の id を渡す。",
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "お名前", "required": true, "maxLength": 80 },
+        "duty": { "type": "select", "label": "受け持ち", "options": ["writer", "editor"], "labels": {"writer": "書く人", "editor": "編集長"}, "default": "writer", "required": true },
+        "until": { "type": "date", "label": "最後の日", "description": "この日の次の日から入れない。空なら続く。" }
+      }
     }
   },
   "actions": {
@@ -66,6 +76,7 @@
       "limit": "10/hour"
     },
     "writer": {
+      "of": "staff", "signIn": true, "where": "duty == 'writer' and (until == null or until >= today())",
       "label": "書く人",
       "description": "下書きを書く。公開は、人に伺う。",
       "can": { "news": { "read": true, "create": true, "update": { "where": "state == 'draft'" } } },
@@ -73,6 +84,7 @@
       "upload": true
     },
     "editor": {
+      "of": "staff", "signIn": true, "where": "duty == 'editor' and (until == null or until >= today())",
       "label": "編集長",
       "can": { "*": true },
       "run": { "*": true },

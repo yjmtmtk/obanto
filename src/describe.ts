@@ -58,12 +58,11 @@ export function describe(workspace: Workspace, actor: Actor, only?: string) {
     }),
   );
   const begin = opening(workspace, actor);
-  const room = only ? {} : workspace.people.hosts.room(actor);
   const others = workspace.customers.spokenFor(actor);
   return {
     ...(begin ? { begin } : {}),
     workspace: { name: bp.name, ...(bp.description ? { description: bp.description } : {}), timezone: bp.timezone ?? "UTC", now: workspace.now() },
-    you: { id: actor.id, name: workspace.customers.called(actor), role: actor.role, ...(actor.roles ? { roles: actor.roles } : {}), kind: actor.kind, ...(actor.kind === "agent" && workspace.people.sessionOf(actor.connection) ? { confirmsInChatUntil: workspace.people.sessionOf(actor.connection)!.until } : {}), ...(actor.kind === "agent" ? workspace.phones.lacks(actor.id) : {}), ...(Object.keys(room).length ? { mayInvite: Object.fromEntries(Object.entries(room).map(([role, left]) => [role, { label: bp.roles![role]!.label ?? role, left }])) } : {}) },
+    you: { id: actor.id, name: workspace.customers.called(actor), role: actor.role, ...(actor.roles ? { roles: actor.roles } : {}), kind: actor.kind, ...(actor.kind === "agent" && workspace.people.sessionOf(actor.connection) ? { confirmsInChatUntil: workspace.people.sessionOf(actor.connection)!.until } : {}), ...(actor.kind === "agent" ? workspace.phones.lacks(actor.id) : {}) },
     ...(others && !only ? { speaksFor: { collection: others, how: `With the header Obanto-For: <id of a record in ${others}>, a call at /api is made by that one, with their rights and limits instead of yours. Send it with whatever somebody does who signed in to you.` } } : {}),
     collections,
     actions,

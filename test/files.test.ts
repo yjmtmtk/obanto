@@ -13,7 +13,7 @@ import { call } from "../src/ops.ts";
 import { type Blobs, places, s3 } from "../src/store.ts";
 import { exportTo } from "../src/transfer.ts";
 import type { Actor, Data } from "../src/types.ts";
-import { cli, as, banto, inUse, open, owner, refuses } from "./helpers.ts";
+import { cli, as, banto, inUse, open, owner, refuses, joined } from "./helpers.ts";
 import { DAY } from "../src/time.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "obanto-files-"));
@@ -100,7 +100,7 @@ function studio(blobs: Blobs = fileBlobs(join(folder, `s${made++}`)), others: Bl
   const s = open(media);
   const backend: Backend = { workspace: s.workspace, blobs, others };
   s.workspace.shelf.stores = [blobs, ...others].map((b) => b.name);
-  call(s.workspace, owner, "save_member", { id: "ed", role: "editor" });
+  joined(s.workspace, "ed", "editor");
   call(s.workspace, owner, "save_member", { id: "boss", role: "banto", kind: "agent" });
   const keys = { ed: s.workspace.people.newKey("ed", "t", "all", null).key, boss: s.workspace.people.newKey("boss", "t", "all", null).key };
   const http = async (method: string, path: string, key: keyof typeof keys | "" | `up_${string}`, body?: Uint8Array | string, headers: Record<string, string> = {}) => {

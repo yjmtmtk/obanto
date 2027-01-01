@@ -33,6 +33,16 @@
         "price": { "type": "number", "label": "Price at the time (USD)", "min": 0, "default": "=session.price", "locked": true },
         "amount": { "type": "formula", "label": "Amount (USD)", "expr": "seats * price" }
       }
+    },
+    "staff": {
+      "label": "People who work here",
+      "description": "Everyone who works here. What they may do, and until when, follows from duty and until. Invite somebody with the id of their record.",
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "Name", "required": true, "maxLength": 80 },
+        "duty": { "type": "select", "label": "Duty", "options": ["desk", "manager"], "labels": {"desk": "Front desk", "manager": "Manager"}, "default": "desk", "required": true },
+        "until": { "type": "date", "label": "Last day", "description": "They are out from the day after. Empty means no end." }
+      }
     }
   },
   "actions": {
@@ -88,6 +98,7 @@
       "limit": "10/hour"
     },
     "staff": {
+      "of": "staff", "signIn": true, "where": "duty == 'desk' and (until == null or until >= today())",
       "label": "Front desk",
       "description": "Handles bookings.",
       "can": {
@@ -97,6 +108,7 @@
       "run": { "book": true, "confirm_booking": true, "cancel_booking": true }
     },
     "manager": {
+      "of": "staff", "signIn": true, "where": "duty == 'manager' and (until == null or until >= today())",
       "label": "Manager",
       "can": { "*": true },
       "run": { "*": true },

@@ -100,7 +100,8 @@ export function open(blueprint?: Blueprint | Data, start = "2026-12-23T00:00:00.
       }
     },
     member: (id: string, role: string, kind: "person" | "agent" = "person") => {
-      call(workspace, owner, "save_member", { id, role, kind });
+      if (["owner", "banto"].includes(role) || (kind === "agent" && !workspace.blueprint.roles?.[role]?.of)) call(workspace, owner, "save_member", { id, role, kind });
+      else joined(workspace, id, role, id, kind);
       return as(role, id, kind);
     },
     advance: (ms: number) => void (clock.now = new Date(clock.now.getTime() + ms)),
@@ -118,6 +119,15 @@ export function refuses(code: string, fn: () => unknown, message?: RegExp): Oban
   assert.equal(caught.code, code, `${caught.message} ${JSON.stringify(caught.details ?? "")}`);
   if (message) assert.match(caught.message, message);
   return caught;
+}
+
+/**
+ * A person among the members with any roles, as there were until 0.60. Nobody new comes in this way, but they go on as they were. For tests of what a role
+ * may do, where it does not matter how somebody got it. How people get their roles is in persons, handed and assent.
+ */
+export function joined(workspace: Workspace, id: string, roles: string | string[], name = id, kind: "person" | "agent" = "person") {
+  const all = [roles].flat();
+  workspace.db.all("INSERT OR REPLACE INTO members(id,name,role,roles,kind,created_at) VALUES(?,?,?,?,?,'2026-01-01T00:00:00.000Z')", id, name, all[0]!, all.length > 1 ? JSON.stringify(all) : null, kind);
 }
 
 /** Stands in for a device. Answers in the same form as a real one, with a key of its own. */

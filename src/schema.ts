@@ -1,11 +1,10 @@
 import { CHANGE_INDEXES } from "./changes.ts";
 import { closedUntil, column, compile, holdsSeveral, inData, keptOf, scope, table, totalsOf, valuesOf } from "./expr.ts";
 import { indexesFor } from "./links.ts";
-import { gather } from "./moved.ts";
 import { grantOf } from "./rights.ts";
 import { keyIn, MARK, marked, prepareSearch } from "./search.ts";
+import { fail } from "./errors.ts";
 import { type Db, Params, type SqlRow } from "./sql.ts";
-import { FORGOTTEN } from "./terms.ts";
 import { createTables } from "./tables.ts";
 import { createTotals } from "./totals.ts";
 import { type Blueprint, type Data, isSystemField, type Row } from "./types.ts";
@@ -16,9 +15,10 @@ import { type Blueprint, type Data, isSystemField, type Row } from "./types.ts";
  * - words: whether it keeps words of records besides the records themselves. A number says that it does, and that purge clears it, in this order. Otherwise why nothing of a record gets there.
  * - moves: whether it goes along when the workspace moves. "last" are those with which the new place would no longer be the empty one it is (arrival.ts). Otherwise why it stays.
  * - back: what becomes of it when the whole database goes back to an earlier moment (rewind.ts).
+ * - former: columns it had once. A workspace from then may still have them, and nothing reads them.
  * - order: the columns that put its rows in order, where it has no rowid.
  */
-interface Table { words: number | string; moves: "last" | "along" | { stays: string }; back: string; order?: string; sql: string }
+interface Table { words: number | string; moves: "last" | "along" | { stays: string }; back: string; order?: string; former?: string[]; sql: string }
 /** Access goes by these. An old copy of them would let in who was shut out, and shut out who came since. */
 const AS_IT_IS = "stays as it is now";
 /**
@@ -30,9 +30,10 @@ export const TABLES: Record<string, Table> = {
   blueprints: { words: "the blueprint", moves: "last", back: "goes back, as a revision of its own", sql: `CREATE TABLE IF NOT EXISTS blueprints (
   rev INTEGER PRIMARY KEY, at TEXT NOT NULL, by TEXT NOT NULL, reason TEXT, body TEXT NOT NULL
 )` },
-  members: { words: "people", moves: "last", back: AS_IT_IS, sql: `CREATE TABLE IF NOT EXISTS members (
+  // Until 0.60 people had roles with an end, and brought in others.
+  members: { words: "people", moves: "last", back: AS_IT_IS, former: ["terms", "turns_at", "invited_by"], sql: `CREATE TABLE IF NOT EXISTS members (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, kind TEXT NOT NULL,
-  disabled INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, lang TEXT, roles TEXT, terms TEXT, turns_at TEXT, invited_by TEXT
+  disabled INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, lang TEXT, roles TEXT
 )` },
   keys: { words: "keys", moves: "last", back: AS_IT_IS, sql: `CREATE TABLE IF NOT EXISTS keys (
   id TEXT PRIMARY KEY, member TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, label TEXT, scope TEXT NOT NULL,
@@ -166,14 +167,17 @@ export const SYSTEM_TABLES = named((t) => typeof t.moves === "string");
 export const LAST = named((t) => t.moves === "last");
 export const ACCESS = named((t) => t.back === AS_IT_IS);
 
+/** Until 0.20.0 requests, prepared changes and imports had a table each. Versions 0.21 to 0.60 bring them together when they open a workspace. */
+export const tooOld = () => fail("refused", "This workspace was last used with a version of Obanto before 0.21", "Use it once with version 0.60.2, then with this one: obanto upgrade --to 0.60.2");
+
 export function createSystem(db: Db) {
+  if (db.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name IN ('asks', 'prepared', 'imports')").length) tooOld();
   db.tx(() => {
     for (const { sql } of Object.values(TABLES)) for (const statement of sql.split(";\n")) db.all(statement);
-    for (const [name, column, type] of [["files", "used", "INTEGER"], ["files", "store", "TEXT"], ["files", "free_at", "TEXT"], ["files", "due_at", "TEXT"], ["files", "gone_at", "TEXT"], ["journal", "agent", "INTEGER"], ["journal", "proof", "TEXT"], ["journal", "via", "TEXT"], ["journal", "work", "TEXT"], ["members", "lang", "TEXT"], ["members", "roles", "TEXT"], ["members", "terms", "TEXT"], ["members", "turns_at", "TEXT"], ["members", "invited_by", "TEXT"], ["keys", "used_by", "TEXT"], ["keys", "again_at", "TEXT"], ["keys", "made_by", "TEXT"], ["jobs", "due", "TEXT"], ["jobs", "after", "TEXT"], ["jobs", "last_at", "TEXT"], ["jobs", "schedule", "TEXT"], ["jobs", "own_at", "TEXT"], ["jobs", "tally", "TEXT"], ["outbox", "record", "TEXT"], ["notices", "tx", "TEXT"], ["journal", "undoes", "TEXT"], ["journal", "said", "TEXT"]] as const)
+    for (const [name, column, type] of [["files", "used", "INTEGER"], ["files", "store", "TEXT"], ["files", "free_at", "TEXT"], ["files", "due_at", "TEXT"], ["files", "gone_at", "TEXT"], ["journal", "agent", "INTEGER"], ["journal", "proof", "TEXT"], ["journal", "via", "TEXT"], ["journal", "work", "TEXT"], ["members", "lang", "TEXT"], ["members", "roles", "TEXT"], ["keys", "used_by", "TEXT"], ["keys", "again_at", "TEXT"], ["keys", "made_by", "TEXT"], ["jobs", "due", "TEXT"], ["jobs", "after", "TEXT"], ["jobs", "last_at", "TEXT"], ["jobs", "schedule", "TEXT"], ["jobs", "own_at", "TEXT"], ["jobs", "tally", "TEXT"], ["outbox", "record", "TEXT"], ["notices", "tx", "TEXT"], ["journal", "undoes", "TEXT"], ["journal", "said", "TEXT"]] as const)
       if (!db.all("SELECT 1 FROM pragma_table_info(?) WHERE name = ?", name, column).length) db.all(`ALTER TABLE ${name} ADD COLUMN ${column} ${type}`);
     // An earlier version knows only role. Where it gave somebody another one, that is the only one they have.
     db.all("UPDATE members SET roles = NULL WHERE roles IS NOT NULL AND roles->>0 IS NOT role");
-    db.all(`UPDATE members SET terms = NULL, turns_at = NULL WHERE ${FORGOTTEN}`);
     // After the columns they need. These serve what runs all the time: looking for work, and the journal of one collection.
     for (const index of [
       ...CHANGE_INDEXES,
@@ -182,11 +186,9 @@ export function createSystem(db: Db) {
       "notices_tx ON notices(tx) WHERE title IS NOT NULL",
       "journal_collection ON journal(collection)",
       "journal_actor ON journal(actor)",
-      "members_turn ON members(turns_at) WHERE turns_at IS NOT NULL",
       "files_due ON files(due_at) WHERE gone = 0 AND due_at IS NOT NULL",
       "files_gone ON files(id) WHERE gone = 1",
     ]) db.all(`CREATE INDEX IF NOT EXISTS ${index}`);
-    gather(db);
   });
 }
 

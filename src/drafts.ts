@@ -44,7 +44,7 @@ export class Drafts {
     steps.forEach((c, i) => {
       const what = `Step ${i + 1} (${c.op.replace("run.", "")})`;
       const actor = how.authors ? this.home.asNow(c.who) : tx.actor;
-      if (!actor) return fail("refused", `${what}: whoever prepared it ${this.home.people.out(c.who)}`, "Drop it, or prepare it again.");
+      if (!actor) return fail("refused", `${what}: whoever prepared it is no longer a member of this workspace`, "Drop it, or prepare it again.");
       try {
         const collection = c.input.collection as string;
         const row = c.was || c.version !== undefined ? this.home.raw(collection, c.input.id) : null;
@@ -348,7 +348,7 @@ export class Drafts {
   private releaseDue(c: Change, now: Date) {
     let error = "";
     try {
-      const who = this.home.asNow(c.asker!) ?? fail("refused", `Whoever planned it ${this.home.people.out(c.asker!)}`);
+      const who = this.home.asNow(c.asker!) ?? fail("refused", "Whoever planned it is no longer a member of this workspace");
       const result = this.home.write(who, "release", { change: c.id }, c.reason ? { reason: c.reason } : {}, (tx) => {
         tx.due = true;
         return this.home.perform(tx, this.home.changes.one(c.id));
@@ -357,8 +357,7 @@ export class Drafts {
       error = "A person must approve it first.";
     } catch (e) {
       if (!(e instanceof ObantoError)) throw e;
-      const back = e.code === "forbidden" ? this.home.people.back(c.asker!) : null;
-      error = `${e.message}${back ? `. Whoever planned it has a role that begins again on ${back}` : ""}`;
+      error = e.message;
       this.home.changes.move(c, "prepared", { ended: "failed", error });
     }
     this.home.leave(c.actor.role, `The prepared changes ${c.name ?? ""} (${c.id}) were planned for ${c.due}, but could not be released: ${error}`.slice(0, NOTE_MAX));

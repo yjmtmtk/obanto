@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { openHours } from "../src/spans.ts";
 import type { Data } from "../src/types.ts";
 import { PUBLIC } from "../src/actors.ts";
-import { banto, open, owner, refuses } from "./helpers.ts";
+import { banto, open, owner, refuses, joined } from "./helpers.ts";
 
 /** Hires bicycles by the hour, rooms of a kind by the night, and one hairdresser at a time. */
 const blueprint = {
@@ -175,11 +175,10 @@ test("a step repeats over the nights of a stay, and makes a person only once", (
 test("answers say what an AI would otherwise miss", () => {
   const s = made();
   const staff = s.add("staff", { name: "A" });
-  const role = { id: "aoki", name: "青木", role: "stylist" };
-  assert.match(s.do(owner, "save_member", role).attention[0], /staff\.account.*"aoki"/);
+  joined(s.workspace, "aoki", "stylist", "青木");
+  assert.match(s.do(owner, "invite", { member: "aoki" }).attention[0], /staff\.account.*"aoki"/);
   s.do(owner, "update", { collection: "staff", id: staff, data: { account: "aoki" } });
-  assert.equal(s.do(owner, "save_member", role).attention, undefined);
-  assert.match(s.do(owner, "invite", { member: "baba", name: "馬場", role: "stylist" }).attention[0], /"baba"/);
+  assert.equal(s.do(owner, "invite", { member: "aoki" }).attention, undefined);
 
   const patch = { patch: { collections: { staff: { fields: { fee: { type: "number", default: 0 } } } } } };
   assert.match(s.do(owner, "plan", patch).notes[0], /staff\.fee.*1 that exist are empty/);

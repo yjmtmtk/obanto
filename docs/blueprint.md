@@ -49,7 +49,7 @@ Use `description` for what the values cannot tell: what the sign of a number mea
 | `datetime` | ISO 8601, stored in UTC | |
 | `select` | One of the options | `options` `labels` (display names, like `{"draft": "Draft"}`) `multiple` |
 | `ref` | Id of another record | `to` `multiple`, and `match` `sort` `make` when it finds its record by itself |
-| `member` | Id of a member | `multiple` |
+| `member` | Id of whoever works here: of a record, the owner or a program. For people alone take a `ref` to their collection | `multiple` |
 | `file` | Id of a file | `accept` (a list: `["image/*", ".pdf"]`) `multiple` |
 | `list` | A few small rows, such as the lines of an order. Expressions cannot add them up or find the lowest; for that, make them a collection of their own and use `rollup` | `fields` |
 | `json` | Any JSON | |
@@ -282,21 +282,15 @@ A simple condition in `ask`, such as `input.refund > 50`, is shown to people in 
 
 ### Several roles, and groups
 
-A member can have several roles: `save_member` with `"roles": ["sales", "safety"]`, the main one first. So write a role for each thing people do, not one for each combination. A group, such as a committee or a project team, is a role as well. If it only says who belongs to it, it needs no more than `"safety": { "label": "Safety committee" }`, and `approver` and `tell` can name it.
+Somebody has every role whose condition their record fits, the first one in the blueprint first. Let a field take several values for it: `"duties": { "type": "select", "multiple": true, … }`, and `"where": "has(duties, 'safety')"` in the role. So write a role for each thing people do, not one for each combination. A group, such as a committee or a project team, is a role as well. If it only says who belongs to it, it needs no more than that condition and a label, and `approver` and `tell` can name it.
 
 - **Reading adds up, record by record.** Of each record they see the fields shown by those of their roles that let them read this record. If `sales` reads its own orders and `books` the amounts of all, somebody with both sees everything of their own and the amount of the others. What a record does not show is missing in it, and counts as empty in what they filter, sort and sum up.
 - **A change has to be allowed as a whole by one of the roles**: the record and every field for what somebody writes themselves, and `run` for an action. It asks a person only if none of the roles that allow it does so without asking.
 - `approve` for a request, and `undo` or `journal` with what they are used on, come from one role as well. Two roles never add up to something neither allows.
 - Of several `limit`, the tightest holds. Of several `upload`, the largest.
-- **A role can hold for a time only.** `save_member` and `invite` take `terms`: `"roles": ["sales", "support"], "terms": { "support": { "from": "2027-01-10", "until": "2027-03-31" } }`. Both days count as a whole, by the clock of the workspace; a time such as `"2027-03-31 18:00"` works too. When somebody only helps out, stands in for a colleague or starts next month, say so when you give the role, so that nobody has to remember. The role ends at that moment, with nothing running for it. Whoever has no other role is out: their keys, devices, AIs and sign-ins do nothing until a role holds again. What they prepared is not carried out, and requests go to others. What they asked for can be approved once they are back; until then it waits.
-- In a later `save_member`, a term that is not sent stays, and so does the part that is not sent. `null` takes it away: `"terms": { "support": null }` gives the role for good. A role given anew after it ended needs a new term. For somebody who is away and comes back, send a list, which always says all of it: `"terms": { "support": [{ "until": "2027-05-31" }, { "from": "2027-09-01" }] }`. So do not write a second role or dates into `where` for it. `members` shows as `role` and `roles` what holds now, and in `terms` what begins and ends.
-- **Some may bring in others without the owner.** `"lead": { "invite": { "helper": 10 }, … }` lets everybody with the role `lead` invite people as `helper`, up to 10 each who are in at the same time. The owner agrees once, to this line, and nobody is asked after that. Set it up when someone asks for it, and ask them how many.
-  - A role gives no more than it has. If `helper` may do anything that `lead` may not, or is named as an `approver` where `lead` is not, the blueprint is refused, also when either of them changes later. Conditions are compared as they are written: where `helper` has `"where": "who == actor.id"`, `lead` needs the same, more with `or`, or no condition.
-  - `helper` cannot have `invite` itself, so whoever was brought in this way brings in nobody.
-  - They change, stop and invite again only those they invited. The owner is still asked for a link that registers a device, for a new code for somebody who was in before, and for letting back in who was stopped.
-  - Nobody decides a request of whoever invited them. The other way round is possible: if `lead` is the `approver` of what helpers ask for, a lead could ask for something under the name of a helper they made up. Where two people have to look, name as approver a role without `invite`.
+- **A role that ends, or begins later**, goes by a date in the record: `"where": "duty == 'helper' and (until == null or until >= today())"`. When somebody only helps out, stands in or starts next month, say so when you write their record, so that nobody has to remember. Whoever has no role at that moment is out: their keys, devices, AIs and sign-ins do nothing until one holds again. What they prepared is not carried out, and requests go to others.
 - `actor.role` is the main one. To ask for any, write `has(actor.roles, 'safety')`.
-- When who belongs to it differs from record to record, such as the team of a project, use a field instead of a role: `"team": { "type": "member", "multiple": true }`. Then `"where": "has(team, actor.id)"` lets those read it, and `"approver": "=team"` or `"tell": "=target.team"` reaches them.
+- When who belongs to it differs from record to record, such as the team of a project, use a field instead of a role: `"team": { "type": "ref", "to": "staff", "multiple": true }`. Then `"where": "has(team, actor.id)"` lets those read it, and `"approver": "=team"` or `"tell": "=target.team"` reaches them.
 
 **Confirming in the conversation** works on a connection where the person has shown once, on their device, that it is them. It ends `"session": "8h"` after their last answer, and at most `"sessionMax": "24h"` after the device check. Both go at the top of the blueprint, and these are the defaults. `"session": "0m"` means the device every time. Making them longer needs the device. The same time counts on the page `/notify`: whoever showed there with their device that it is them decides requests with a press. Erasing for good, keys, invitations and what has `faceId` ask for the device every time.
 
@@ -333,7 +327,7 @@ The customers of a shop or the members of a club are no members of the workspace
 
 ## People who work here as records: signIn
 
-Where a workspace has a list of its people anyway, such as the staff of a shop or the teachers of a school, that list can be the one that says who gets in. There is no second one to keep in step:
+Everybody who works here, but for the owner, is a record: of the staff of a shop, the teachers of a school. That list says who gets in, and what the record says decides what they may do. There is no second one to keep in step:
 
 ```json
 "staff_member": { "of": "staff", "signIn": true, "where": "rank == 'staff' and (until == null or until >= today())",
@@ -350,8 +344,8 @@ Where a workspace has a list of its people anyway, such as the staff of a shop o
   } }
 ```
 
-- **`signIn` lets the records of `of` in themselves**, with AIs and devices of their own, like members. They approve, get notices and undo where their role says so. Without it they are customers, whom a site speaks for.
-- **What is in the record decides, at every moment.** Write until when somebody helps out into `until`, and they are out the day after. Write yesterday, and they are out at once. Nobody needs `save_member`, `terms` or a job for it. What they wrote stays.
+- **`signIn` lets the records of `of` in themselves**, with AIs and devices of their own. They approve, get notices and undo where their role says so. Without it they are customers, whom a site speaks for.
+- **What is in the record decides, at every moment.** Write until when somebody helps out into `until`, and they are out the day after. Write yesterday, and they are out at once. Nobody needs a job for it. What they wrote stays.
 - **Inviting** is `invite` with the id of the record as `member`. A role does it for the records named in `invite` under `can`, `true` for all. The owner can always, and decides about a device.
 - **Nobody gives more than they have.** Whoever hands somebody a way in, or changes what decides the roles of somebody who has one, needs to be allowed everything those roles allow, in one role of their own. Otherwise the owner is asked, and sees which role it is. It holds for actions, jobs, files and undo as well, and for a role that begins later. What decides one's own roles always asks. Conditions are compared as they are written.
 - **Whoever gives a role knows that they do.** The value a role goes by can come from somebody else: a wish that an action turns into a role, a field filled in before, a `when` that runs on something else. So a role given has to stand in what was sent, with every field it goes by. If it does not, the answer is `refused`, names the person and the role, and has `gives` in `details`, such as `{ "staff_1": ["lead"] }`. Look at the record. If it is meant, send the same call again with that `gives`. No person is asked for this. It holds for the owner too, for invitations and keys, and for a blueprint whose condition then fits somebody by what is written already: `plan` has them in `gives`. In a job, an inbox or a planned release nobody is there who knows, so the owner is asked.
@@ -359,7 +353,7 @@ Where a workspace has a list of its people anyway, such as the staff of a shop o
 - `actor.id` is the id of their record. Point to people with a `ref` to the collection, with `"default": "=actor.id"`, not with a field of the type `member`. `approver` and `tell` take such a reference: `"approver": "=target.who.shop.leader"`.
 - Erasing a record for good ends every way in. So does erasing a field that decided a role, since nothing says any more that somebody had left. They are invited anew. The records of such a collection do not go to the `archive`.
 - After going back to an earlier moment, people stand as they did just before. Nobody who was let go since is in again.
-- The owner, the AI that runs the workspace and programs stay members. Members you have go on as they were, and both can be there side by side.
+- The owner, whoever has the role `banto` and programs are no records but members, kept with `save_member`. A program has a role without `of`.
 
 ## hooks: telling the outside
 
@@ -458,13 +452,11 @@ What the action does, its conditions and its `ask` stay in the action, in one pl
 | `ask.decline` | A person declined a request | `change` `what` `collection` `record` `title` (the one record it is about and what it is called, empty when it is about several) `reason` `by` `byName` (who asked) `approver` (whom it waited for, empty when the roles say so) `since` `url` `decidedBy` `note` |
 | `ask.wait` | A request still waits, `after` this long | The same, without `decidedBy` and `note` |
 | `work.fail` | A job, a message of a hook, a notice in an inbox, or an entry of `when` did not go through | `kind` (`job` `hook` `inbox` `when`) `name` `error` `id` (for `retry`) |
-| `member.join` `member.leave` `member.change` | Somebody was added or let back in, was stopped, has other roles. Also when roles begin or end by their `terms` | `member` `name` `kind` (`person`, `agent`) `role` `roles` (with `leave`, those they had) `before` (the roles until then) `by` (`system` when a term did it) |
 
 ```json
 "late":     { "on": "ask.wait", "after": "3d", "run": "tell_owner", "input": { "text": "=happened.what & ' (' & happened.title & ') for ' & happened.byName & ' still waits'" } },
 "trouble":  { "on": "work.fail", "run": "tell_owner", "input": { "text": "=happened.name & ': ' & happened.error" } },
 "curious":  { "on": "customers.read_much", "run": "tell_owner", "input": { "text": "=happened.name & ' read ' & happened.records & ' customers today'" } },
-"leaves":   { "on": "member.leave", "run": "hand_over", "input": { "from": "=happened.member" } },
 "exported": { "on": "customers.export", "run": "log_export", "input": { "by": "=actor.id", "ai": "=actor.kind == 'agent'", "where": "=happened.where", "rows": "=happened.rows", "why": "=happened.reason" } }
 ```
 

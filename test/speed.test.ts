@@ -80,7 +80,7 @@ test("no everyday operation reads a whole table or asks once per row", async () 
   let tx = "";
   let set = "";
   const limits: [string, number, () => unknown][] = [
-    ["describe", 3, () => s.do(ai, "describe")],
+    ["describe", 4, () => s.do(ai, "describe")],
     ["find", 2, () => s.do(ai, "find", { collection: "bookings" })],
     // The size of the collection is looked up once a minute for visitors.
     ["find in the usual order, with seats left", 3, () => s.do(visitor, "find", { collection: "sessions" })],

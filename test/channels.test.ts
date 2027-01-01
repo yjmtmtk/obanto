@@ -67,7 +67,7 @@ test("HTTP: keys, what is public, GET and POST", async () => {
 });
 
 test("HTTP: a request returns 202 and the page to approve it on; the owner's key can decide", async () => {
-  const made = await post("/api/save_member", { id: "new", role: "staff" }, keys.banto);
+  const made = await post("/api/save_member", { id: "new", role: "banto" }, keys.banto);
   assert.equal(made.status, 202);
   assert.equal(made.body.url, `${running.url}/ask/${made.body.change}`);
   assert.equal((await post("/api/decide", { change: made.body.change, approve: true }, keys.banto)).status, 403);
@@ -86,7 +86,7 @@ test("approval: only the person with a registered device decides, once, the requ
   assert.equal((await post("/join", { key: invite })).status, 401, "an invitation works once");
   assert.equal((await post("/join", { key: keys.owner })).body.why, "more", "the page says what another device is for");
 
-  const ask = async () => (await post("/api/save_member", { id: `m${randomBytes(3).toString("hex")}`, role: "staff", reason: "増員" }, keys.banto)).body;
+  const ask = async () => (await post("/api/save_member", { id: `m${randomBytes(3).toString("hex")}`, role: "banto", kind: "agent", reason: "増員" }, keys.banto)).body;
   const { url, change: id } = await ask();
   assert.equal(url, `${running.url}/ask/${id}`);
   assert.match((await fetch(url)).headers.get("Content-Security-Policy")!, /script-src 'self'/);

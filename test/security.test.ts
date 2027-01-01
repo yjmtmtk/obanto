@@ -65,7 +65,7 @@ test("a role that members have does not come back wider without a person, and on
   assert.ok(t.do(banto, "apply", { patch: { roles: { staff: { can: { "*": true } } } } }).state === "waiting");
   assert.ok(t.do(banto, "apply", { revision: 1 }).state === "waiting" || t.do(banto, "apply", { revision: 2 }).state === "waiting", "nor by going back");
   assert.ok(t.do(banto, "apply", { patch: { roles: { fresh: { can: { a: "read" } } } } }).revision, "a role nobody has is free");
-  const id = t.do(banto, "invite", { member: "x", name: "x", role: "fresh" }).change;
+  const id = t.do(banto, "save_member", { id: "x", role: "fresh", kind: "agent" }).change;
   refuses("not_found", () => t.do(lead, "decide", { change: id, approve: true }));
   t.do(banto, "apply", { patch: { roles: { fresh: null } } });
   t.do(banto, "apply", { patch: { roles: { fresh: { can: { "*": true } } } } });

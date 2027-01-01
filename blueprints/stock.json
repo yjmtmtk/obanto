@@ -40,6 +40,16 @@
         },
         "state": { "type": "select", "label": "State", "options": ["shipped", "returned"], "labels": {"shipped": "Shipped", "returned": "Returned"}, "default": "shipped", "locked": true }
       }
+    },
+    "staff": {
+      "label": "People who work here",
+      "description": "Everyone who works here. What they may do, and until when, follows from duty and until. Invite somebody with the id of their record.",
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "Name", "required": true, "maxLength": 80 },
+        "duty": { "type": "select", "label": "Duty", "options": ["warehouse", "manager"], "labels": {"warehouse": "Warehouse", "manager": "Manager"}, "default": "warehouse", "required": true },
+        "until": { "type": "date", "label": "Last day", "description": "They are out from the day after. Empty means no end." }
+      }
     }
   },
   "actions": {
@@ -88,11 +98,12 @@
   },
   "roles": {
     "clerk": {
+      "of": "staff", "signIn": true, "where": "duty == 'warehouse' and (until == null or until >= today())",
       "label": "Warehouse",
       "description": "Handles movements. Asks a person when a count is off by more than 10.",
       "can": { "*": "read" },
       "run": { "receive": true, "ship": true, "return_order": true, "adjust": true }
     },
-    "manager": { "label": "Manager", "can": { "*": true }, "run": { "*": true }, "approve": true, "journal": true, "undo": true }
+    "manager": { "of": "staff", "signIn": true, "where": "duty == 'manager' and (until == null or until >= today())", "label": "Manager", "can": { "*": true }, "run": { "*": true }, "approve": true, "journal": true, "undo": true }
   }
 }

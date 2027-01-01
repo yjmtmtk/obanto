@@ -283,6 +283,8 @@ export function expressions(bp: Blueprint, bad: (field: string, message: string)
   for (const [name, when] of Object.entries(bp.when ?? {})) {
     const collection = [when.on].flat()[0]!.split(".")[0]!;
     const kind = kindOfWhen(when);
+    // One from before, about something that does not happen any more, such as member.join until 0.60. It stays as it is until somebody changes the blueprint.
+    if (kind === null && !bp.collections[collection]) continue;
     const make: Partial<Scope> = kind === null
       ? { vars: { actor: someone, before: earlierVar(bp, collection, null) }, ...row(collection) }
       // Only when all of them are about a record do its fields have a name here.

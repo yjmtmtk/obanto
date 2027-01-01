@@ -9,7 +9,7 @@ import type { Blobs } from "../src/store.ts";
 import type { Actor, Data } from "../src/types.ts";
 import { view } from "../src/view.ts";
 import { Workspace } from "../src/workspace.ts";
-import { banto, open, owner, refuses } from "./helpers.ts";
+import { banto, open, owner, refuses, joined } from "./helpers.ts";
 
 const blueprint = {
   name: "取り込み", timezone: "Asia/Tokyo",
@@ -360,7 +360,7 @@ test("older records come with their locked states, when a person agrees", async 
   assert.equal(done.state, "done", JSON.stringify(done));
   assert.deepEqual(s.do(owner, "find", { collection: "orders", sort: "no" }).records.map((r: any) => r.state), ["new", "paid", "new"]);
   assert.match((await s.go(owner, "import_csv", { ...input, key: "no", file: s.file(text) })).because, /only be filled in new records/);
-  s.do(owner, "save_member", { id: "s", role: "staff" });
+  joined(s.workspace, "s", "staff");
   const staff = { id: "s", name: "s", role: "staff", kind: "person" as const };
   const denied = await s.go(staff, "import_csv", { ...input, file: s.file(text, staff) });
   assert.match(String(denied.because), /only by an action/, JSON.stringify(denied));
