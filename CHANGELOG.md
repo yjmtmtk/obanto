@@ -4,6 +4,12 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.59.2
+
+2027-01-01
+
+- Nothing changes for anybody. What the engine said in several places it now says in one: what its parts get from the workspace, what is true of each of its own tables, and what can have work later. About 500 lines less.
+
 ## 0.59.1
 
 2027-01-01
