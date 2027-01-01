@@ -9,7 +9,7 @@ import type { Pages } from "./pages.ts";
 import type { Actor, Data } from "./types.ts";
 import { VERSION } from "./version.ts";
 import { view } from "./view.ts";
-import { opening } from "./welcome.ts";
+import { greeting, opening } from "./welcome.ts";
 import type { Workspace } from "./workspace.ts";
 
 /**
@@ -251,7 +251,8 @@ export async function handleMcp(workspace: Workspace, who: Actor, message: unkno
         }
         const request = isAsked(name, result) ? await confirm(workspace, who, String(result.change), capable, extras.base, call, extras.languages) : null;
         if (request) return ok(request);
-        const shown = extras.base === undefined ? result : linked(result, extras.base);
+        const open = extras.base === undefined ? result : linked(result, extras.base);
+        const shown = name === "invite" ? greeting(workspace, open, actor) : open;
         return ok({ content: [{ type: "text", text: JSON.stringify(shown) }], structuredContent: shown });
       } catch (e) {
         // A refusal by the workspace is a result of the tool, not a protocol error, so the AI can read it and correct itself.

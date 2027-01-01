@@ -4,6 +4,13 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.54.0
+
+2027-01-01
+
+- **Members can invite others themselves.** Say "team leaders may invite helpers, up to 10 each" and approve it once. From then on a leader invites helpers through their own AI, and you are not asked. Nobody can give more than they have, those invited like this invite nobody, and a leader changes and stops only those they invited. A link that registers a device, a new code for somebody who was in before, and letting back in who was stopped still come to you. Nothing changes until you allow it for a role. See [Letting others invite](docs/people.md#letting-others-invite).
+- The list of members says who invited whom.
+
 ## 0.53.0
 
 2026-12-30

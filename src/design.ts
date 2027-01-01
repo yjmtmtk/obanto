@@ -7,6 +7,7 @@ import type { Expiry } from "./expiry.ts";
 import { type Change, diff, loosensProof } from "./diff.ts";
 import { ObantoError, fail } from "./errors.ts";
 import { namesSaid, table } from "./expr.ts";
+import { beyondHosts } from "./hosts.ts";
 import { type Problem, record as checkRecord } from "./fields.ts";
 import type { Jobs } from "./jobs.ts";
 import { alike, mergePatch } from "./json.ts";
@@ -103,6 +104,8 @@ export class Design {
         if (!showTo(role, collection, def, field)) return fail("invalid", `show: the role "${name}" does not read ${collection}`, `Give it can.${collection} first.`);
       }
     }
+    const wide = beyondHosts(next);
+    if (wide.length) return fail("invalid", "A role would give more than it has", "Fix every place in details, then send it again.", wide);
     return { next, notes };
   }
 

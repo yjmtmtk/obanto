@@ -14,7 +14,7 @@ import { json as plain } from "./reply.ts";
 import { type Blobs, OWN } from "./store.ts";
 import type { Actor, Data } from "./types.ts";
 import { VERSION } from "./version.ts";
-import { forAi } from "./welcome.ts";
+import { forAi, greeting } from "./welcome.ts";
 import type { Workspace } from "./workspace.ts";
 
 export interface Backend {
@@ -222,7 +222,8 @@ async function route(request: Request, url: URL, given: Backend): Promise<Respon
   const result = (await callAndWait(workspace, actor, op, input)) as Data;
   const asked = isAsked(op, result);
   // A visitor has nobody to show a link to.
-  return json(!known && result.state === "waiting" ? result : linked(result, url.origin), asked ? 202 : 200, !known && request.method === "GET" ? { "Cache-Control": "public, max-age=15" } : {});
+  const shown = !known && result.state === "waiting" ? result : linked(result, url.origin);
+  return json(op === "invite" ? greeting(workspace, shown, actor) : shown, asked ? 202 : 200, !known && request.method === "GET" ? { "Cache-Control": "public, max-age=15" } : {});
 }
 
 /** MCP: one message in, one answer out. */

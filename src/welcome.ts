@@ -1,5 +1,5 @@
 import { EMPTY } from "./blueprint.ts";
-import type { Voice } from "./messages.ts";
+import { type Voice, voice } from "./messages.ts";
 import { UNNAMED } from "./people.ts";
 import type { Actor, Data } from "./types.ts";
 import type { Workspace } from "./workspace.ts";
@@ -51,10 +51,16 @@ export function opening(workspace: Workspace, actor: Actor): string | null {
 }
 
 /** An invitation as it is sent. Whoever adds another device of their own, or has one already, needs just the link. */
-export function invitation(workspace: Workspace, invited: Data, by: Actor, speak: Voice): Data {
+function invitation(workspace: Workspace, invited: Data, by: Actor, speak: Voice): Data {
   if (!invited.invite || invited.member === by.id || workspace.people.hasDevice(String(invited.member))) return invited;
   const { name } = workspace.blueprint;
   const from = by.name === UNNAMED ? name : speak.t("inviteFrom", { workspace: name, name: by.name });
   const letter = invited.invite === "ai" ? "inviteText" : invited.added ? "inviteDevice" : "inviteLater";
   return { ...invited, text: speak.t(letter, { name: String(invited.name), from, workspace: name, url: String(invited.url), code: String(invited.code) }) };
+}
+
+/** To each invitation in an answer, the words to send it with. */
+export function greeting(workspace: Workspace, result: Data, by: Actor, speak = voice(workspace.people.speaks(by.id))): Data {
+  if (Array.isArray(result.people)) return { ...result, people: (result.people as Data[]).map((p) => invitation(workspace, p, by, speak)) };
+  return invitation(workspace, result, by, speak);
 }

@@ -78,6 +78,9 @@ const WHO = "as this member, a visitor with public, or a customer with collectio
 const LOOK_AS = { as: text(`For the owner and banto, to check a role: answers ${WHO}, would see it`) };
 const TRY_AS = { as: text(`For the owner and banto, to check a role: only tries it, ${WHO}. Never saves`) };
 
+/** Also those who may bring in people of their own. */
+const host = (workspace: Workspace, actor: Actor) => keeper(workspace, actor) || workspace.people.hosts.is(actor);
+
 const owner = (_: Workspace, actor: Actor) => actor.role === "owner" && actor.kind === "person";
 const verb = (...verbs: ("read" | "create" | "update" | "delete")[]) => (workspace: Workspace, actor: Actor) =>
   Object.keys(workspace.blueprint.collections).some((c) => verbs.some((v) => workspace.grants(actor, c, v).length));
@@ -327,7 +330,7 @@ export const STANDARD: Op[] = [
   op("end_trial", "End the trial", "Throws the copy away, with every record made in it. The answer lists the changes of the blueprint that were not taken over: they are gone afterwards. Try it with preview: true first.", "danger", {}, [],
     (workspace, actor) => keeper(workspace, actor) && workspace.trial.on, (workspace, actor, input, options) => workspace.trial.end(actor, input, options)),
 
-  op("members", "See the members", "Returns the people and AIs, their roles, and when their keys expire. Never the keys themselves.", "read", {}, [], keeper,
+  op("members", "See the members", "Returns the people and AIs, their roles, and when their keys expire. Never the keys themselves. With you.mayInvite: those your person invited, and whether they are connected.", "read", {}, [], host,
     (workspace, actor) => workspace.people.list(actor)),
 
   op("messages", "See jobs and messages", "Returns when each job runs next and what went wrong with it, the messages waiting to be sent or that failed, what other services sent in, and what events set off.", "read", {}, [], keeper,
@@ -345,13 +348,13 @@ export const STANDARD: Op[] = [
   op("purge", "Purge", "Removes a deleted record for good, its content in the journal included. Cannot be undone. For erasing personal data.", "danger",
     { collection, id, records: { type: "array", items: { type: "object" }, description: 'Up to 100 at once, of any collections, with one approval. Each is { "collection": "…", "id": "…" }' } }, [], keeper, (workspace, actor, input, options) => workspace.eraser.records(actor, input, options), { args: ["collection", "id"] }),
 
-  op("save_member", "Save a member", "Adds a person or an AI, or changes their role or roles, also for a time only (terms). disabled stops them.", "write", {
+  op("save_member", "Save a member", "Adds a person or an AI, or changes their role or roles, also for a time only (terms). disabled stops them. With you.mayInvite: only for those your person invited themself, and only the roles named there.", "write", {
     id: text("Lowercase letters, digits, - and _"), name: text("Display name"), role: text("Name of the role, in place of every one they have"), roles: strings("Several roles for someone who does several things or belongs to groups, the main one first. In place of every one they have"),
     terms: object('For roles that begin or end by themselves, such as {"support": {"from": "2027-01-10", "until": "2027-03-31"}}. Both days count as a whole; a time such as "2027-03-31 18:00" works too. What is left out stays, and null removes. For somebody who is away and comes back, a list: {"support": [{"until": "2027-05-31"}, {"from": "2027-09-01"}]}. Give the end when the role is given, if somebody only helps out for a while'),
     kind: { type: "string", enum: ["person", "agent"], description: "A person, or an AI or a program" }, disabled: flag("true stops all their keys"),
-  }, ["id"], keeper, (workspace, actor, input, options) => workspace.saveMember(actor, input, options)),
+  }, ["id"], host, (workspace, actor, input, options) => workspace.saveMember(actor, input, options)),
 
-  op("invite", "Invite a person", "Makes a code with which a person connects one AI of their own: once, within 3 days. For someone new, give name and role, or roles, too, and one approval adds and invites them. With device: true it is a link that registers a device instead: to decide requests, get notices, connect several AIs, or sign in to an app made outside. Invite only who works here through an AI of their own or signs in to such an app. Somebody who just gets a request and answers it needs no member: with your person's word, write to them by mail or chat if you can, and enter the answer yourself. The owner, whoever has a device already, and whoever starts later get that link anyway. Only the owner who approves sees the code or link, in a text ready to send, and passes it on. Everybody else can ask for their own person only.", "write",
+  op("invite", "Invite a person", "Makes a code with which a person connects one AI of their own: once, within 3 days. For someone new, give name and role, or roles, too, and one approval adds and invites them. With device: true it is a link that registers a device instead: to decide requests, get notices, connect several AIs, or sign in to an app made outside. Invite only who works here through an AI of their own or signs in to such an app. Somebody who just gets a request and answers it needs no member: with your person's word, write to them by mail or chat if you can, and enter the answer yourself. The owner, whoever has a device already, and whoever starts later get that link anyway. The owner approves, sees the code or link in a text ready to send, and passes it on. With you.mayInvite in describe, your person brings in people with the roles named there by themselves: nobody is asked, and the answer has text with the code. Give text to your person, whole, to send to the one it is for, or send it there with their word; use the code for nothing else. Of those they invited, whoever was not in yet can get another code, which ends the one before. A link that registers a device, and a new way in for somebody who was in before, still ask the owner. Everybody else can ask for their own person only.", "write",
     { member: text("id of the member. For someone new, make one from their name: lowercase letters, digits, - and _"), device: flag("true makes a link that registers a device"), name: text("Someone new: display name"), role: text("Someone new: name of the role"), roles: strings("Someone new: several roles, the main one first"), terms: object('Someone new: from when and until when a role holds, such as {"support": {"until": "2027-03-31"}}'), people: { type: "array", items: { type: "object" }, description: 'Up to 20 at once, with one approval. Each is { "member": "…", "name": "…", "role": "…" }, or with roles, terms and device, and gets their own invitation' } }, [], (_, actor) => actor.role !== "public", (workspace, actor, input, options) => workspace.invite(actor, input, options), { args: ["member"] }),
 
   op("issue_key", "Make a key", "Makes a key for a program. Only the owner who approves sees it, once. For people, use invite.", "write",

@@ -150,6 +150,8 @@ function blueprint(changes: { path: string; kind: string; careful: boolean; befo
       ...(deleted === undefined ? {} : { deleted: days(deleted) }),
     };
   };
+  /** Whom a role may bring in, in words. */
+  const guests = (invite: Data, bp: Blueprint | undefined) => Object.entries(invite).map(([role, n]) => t("inviteMost", { role: show.label({ label: bp?.roles?.[role]?.label ?? role }), n: Number(n).toLocaleString(speak.locale) })).join(t("comma"));
   const rest = changes.filter((c) => !c.careful).length;
   const list = changes.filter((c) => c.careful).map((c) => {
     const at = c.path.split(".");
@@ -158,7 +160,7 @@ function blueprint(changes: { path: string; kind: string; careful: boolean; befo
     const label = (c.before as Def | null)?.label ?? (c.after as Def | null)?.label;
     const what = name.length ? t("part", { kind, label: label ? quote(label, speak) : "", name: safe(name.join(".")) }).replace(/ {2,}/g, " ") : kind;
     // Something new or removed is listed item by item too, not as one block of JSON.
-    const [before, after] = [c.before ?? (map(c.after) ? {} : null), c.after ?? (map(c.before) ? {} : null)].map((v, i) => (part === "collections" ? told(name, v, i ? next : old) : v));
+    const [before, after] = [c.before ?? (map(c.after) ? {} : null), c.after ?? (map(c.before) ? {} : null)].map((v, i) => (part === "collections" ? told(name, v, i ? next : old) : part === "roles" && map(v) && map(v.invite) ? { ...v, invite: guests(v.invite, i ? next : old) } : v));
     return { title: t(c.kind as Verb, { what }), rows: leaves(before, after).map(([path, a, b]) => {
       const row = line(at, path, a, b);
       return map(c.after) && c.before == null ? { ...row, before: null } : map(c.before) && c.after == null ? { ...row, after: null } : row;

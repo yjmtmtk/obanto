@@ -12,7 +12,7 @@ import { type Device, pushKey, servesPush } from "./push.ts";
 import { escape, json } from "./reply.ts";
 import type { Actor, Data } from "./types.ts";
 import { moment, view } from "./view.ts";
-import { invitation } from "./welcome.ts";
+import { greeting } from "./welcome.ts";
 import type { Workspace } from "./workspace.ts";
 
 /**
@@ -275,12 +275,6 @@ export async function handlePerson(workspace: Workspace, request: Request, url: 
     return { name: actor.name, why, workspace: workspace.blueprint.name, user: digest(`${url.hostname}:${actor.id}`).toString("base64url"), challenge: challenge(workspace, `join:${actor.id}`) };
   }
 
-  /** To each invitation in an answer, the words to send it with. */
-  function greeting(result: Data, by: Actor): Data {
-    if (Array.isArray(result.people)) return { ...result, people: (result.people as Data[]).map((p) => invitation(workspace, p, by, speak)) };
-    return invitation(workspace, result, by, speak);
-  }
-
   async function decide(id: string) {
     const input = (await read()) as Data;
     const answer = input.answer;
@@ -312,7 +306,7 @@ export async function handlePerson(workspace: Workspace, request: Request, url: 
     const done = await at.decide(person, { change: id, round, approve: answer === "approve", ...note }, pressed ? "page" : "faceId");
     if (pressed) workspace.people.answered(pressed.connection);
     else if (answer === "approve" && !trial) requests.startAfter(id, person);
-    return { state: done.state, ...(done.result ? { result: greeting(linked(done.result as Data, url.origin), person) } : {}) };
+    return { state: done.state, ...(done.result ? { result: greeting(workspace, linked(done.result as Data, url.origin), person, speak) } : {}) };
   }
 }
 

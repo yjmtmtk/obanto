@@ -90,6 +90,11 @@ export class Requests {
    * Nobody approves their own request, except one their own AI made for them.
    */
   mayDecide(actor: Actor, ask: Waiting): boolean {
+    // Nor does anybody they brought in themselves.
+    return this.couldDecide(actor, ask) && (actor.role === "owner" || this.home.people.hosts.of(actor.id) !== ask.actor.id);
+  }
+
+  private couldDecide(actor: Actor, ask: Waiting): boolean {
     if (actor.role !== "owner" && ask.actor.id === actor.id && ask.actor.kind === "person") return false;
     // Whoever decides these could give themselves or others any right.
     if (OWNER_ONLY.has(ask.op)) return actor.role === "owner" && actor.kind === "person";

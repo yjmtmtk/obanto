@@ -238,17 +238,26 @@ function narrowerGrant(before: Grant | null, after: Grant | null): boolean {
   return fields && (!before.where || (!!after.where && follows(after.where, before.where))) && tighter(before.ask, after.ask);
 }
 
-/** Whether a role can only do less. Each comes with the blueprint it is in. */
-export function narrower([was, before]: [Blueprint, Role], [is, after]: [Blueprint, Role]): boolean {
+/** In what a role may do more than another one, as places in it. Empty when it only does less. Each comes with the blueprint it is in. A limit is a brake and no right. */
+export function beyond([was, before]: [Blueprint, Role], [is, after]: [Blueprint, Role]): string[] {
   const keys = (a: object = {}, b: object = {}) => new Set(["*", ...Object.keys(a), ...Object.keys(b)]);
   const within = (a: boolean | string[] | undefined, b: boolean | string[] | undefined) => !b || a === true || (Array.isArray(a) && Array.isArray(b) && b.every((x) => a.includes(x)));
   // Whoever is in a role by a condition may become fewer. Everybody else from outside is somebody new.
   const same = (!after.of || (after.of === before.of && (!before.where || (!!after.where && follows(after.where, before.where))))) && (!after.for || after.for === before.for);
-  return same && within(before.approve, after.approve)
-    && [...keys(before.can, after.can)].every((k) => !asksFree(is, after, k) || asksFree(was, before, k))
-    && (["journal", "undo"] as const).every((k) => !after[k] || before[k])
-    && uploads(after) <= uploads(before)
-    && (before.limit === after.limit || (!!before.limit && !!after.limit && !looser(before.limit, after.limit)))
-    && [...keys(before.run, after.run)].every((k) => narrowerGrant(runOf(before, k), runOf(after, k)))
-    && [...keys(before.can, after.can)].every((k) => VERBS.every((v) => narrowerGrant(grantOf(before, k, v), grantOf(after, k, v))));
+  return [
+    ...(same ? [] : [after.of ? "of" : "for"]),
+    ...(within(before.approve, after.approve) ? [] : ["approve"]),
+    ...[...keys(before.can, after.can)].filter((k) => asksFree(is, after, k) && !asksFree(was, before, k)).map((k) => `can.${k}.free`),
+    ...(["journal", "undo"] as const).filter((k) => after[k] && !before[k]),
+    ...(uploads(after) <= uploads(before) ? [] : ["upload"]),
+    ...Object.entries(after.invite ?? {}).filter(([role, most]) => most > (before.invite?.[role] ?? 0)).map(([role]) => `invite.${role}`),
+    ...[...keys(before.run, after.run)].filter((k) => !narrowerGrant(runOf(before, k), runOf(after, k))).map((k) => `run.${k}`),
+    ...[...keys(before.can, after.can)].flatMap((k) => VERBS.filter((v) => !narrowerGrant(grantOf(before, k, v), grantOf(after, k, v))).map((v) => `can.${k}.${v}`)),
+  ];
 }
+
+/** Whether a role can only do less. */
+export const narrower = (before: [Blueprint, Role], after: [Blueprint, Role]): boolean => {
+  const [a, b] = [before[1].limit, after[1].limit];
+  return (a === b || (!!a && !!b && !looser(a, b))) && !beyond(before, after).length;
+};

@@ -1799,14 +1799,14 @@ export class Workspace {
 
   /**
    * Who alone may approve besides the owner, going by the record as it was: a change does not choose who decides about it. Of several, one is enough. null
-   * when nobody is there, or only the one who asks: nobody approves their own.
+   * when nobody is there, or only the one who asks and those they brought in: nobody approves their own.
    */
   private approverOf(approver: string, asker: Actor, make: (p: Params) => Scope, record?: Subject): Need["by"] {
     return this.unless(asker, isExpression(approver) ? this.evaluate([this.whom(approver)], make, record)[0] : this.nameOf(approver));
   }
 
   private unless = (asker: Actor, by: SqlValue | string[] | undefined): NonNullable<Need["by"]> | null => {
-    const them = idsIn(by).filter((who) => this.peopleOf([who]).some((p) => p.id !== asker.id));
+    const them = idsIn(by).filter((who) => this.peopleOf([who]).some((p) => p.id !== asker.id && p.by !== asker.id));
     return them.length > 1 ? them : (them[0] ?? null);
   };
 
@@ -1814,7 +1814,7 @@ export class Workspace {
   private whom = (expression: string) => namesTurned(expression.slice(1), this.nameOf);
 
   /** The people that ids of members, or what roleOrMember() gives, stand for, each once. */
-  private peopleOf(who: string[]): { id: string; phone: boolean }[] {
+  private peopleOf(who: string[]): { id: string; phone: boolean; by: string | null }[] {
     const [roles, ids] = [who.filter((w) => w.startsWith(ROLE)).map((w) => w.slice(ROLE.length)), who.filter((w) => !w.startsWith(ROLE))];
     return this.people.among(ids, roles);
   }
@@ -2574,6 +2574,8 @@ export class Workspace {
   }
 
   saveMember(actor: Actor, input: Data, options: WriteOptions) {
+    // What a host may do alone, and when the owner is asked, is decided in src/hosts.ts.
+    if (this.people.hosts.is(actor)) return this.write(actor, "save_member", input, options, (tx) => this.people.save(tx, input));
     return this.entrust(actor, "save_member", input, options, (tx) => this.people.save(tx, input));
   }
 
@@ -2582,6 +2584,7 @@ export class Workspace {
     const { requestId: _, ...rest } = options;
     if (["owner", "banto"].includes(actor.role)) return this.entrust(actor, "invite", input, rest, (tx) => this.people.invite(tx, input));
     const { member = actor.id, device, ...more } = input;
+    if (this.people.hosts.is(actor) && (member !== actor.id || more.people !== undefined)) return this.write(actor, "invite", input, rest, (tx) => this.people.invite(tx, input));
     if (member !== actor.id || Object.values(more).some((v) => v !== undefined)) return fail("forbidden", "Only the owner invites others", "You can ask for your own person: send only device: true, or nothing for another AI of theirs.");
     const own = { member, ...(device === undefined ? {} : { device }) };
     return this.write(actor, "invite", own, rest, (tx) => {

@@ -56,7 +56,7 @@ A change is one thing from beginning to end. Prepared, waiting for a person, pla
 
 ### 5. An AI is always treated as an AI
 
-Whoever connects over MCP is banto, even with permission from the owner. banto, and members registered as AIs, cannot approve requests. They can ask for keys and invitations, but a person always approves, and the key or link appears only on that person's page.
+Whoever connects over MCP is banto, even with permission from the owner. banto, and members registered as AIs, cannot approve requests. They can ask for keys and invitations, but a person always approves, and the key or link appears only on that person's page. Where the owner let a role [invite by itself](#who-may-invite-without-the-owner), that approval was given beforehand.
 
 ### 6. Ask only when someone decided so, or when it is needed
 
@@ -71,7 +71,7 @@ Only these ask from the start. Without them the other protections mean nothing.
 | Giving a role more, opening `public` | An AI could give itself or others more power |
 | A formula, sum, answer or notice that shows someone what they may not read | It gives the right to read by another way |
 | Loosening the write limit of AIs | An AI could remove its own stop |
-| Adding or changing people, invitations, making and stopping keys | Changes who can enter the workspace |
+| Adding or changing people, invitations, making and stopping keys, but for what a role with `invite` may do | Changes who can enter the workspace |
 | Changing what a confirmation or a condition of a role is computed from | The confirmation would stay, and never come |
 | Adding a role back that members still have | They would have its rights at once |
 | Adding or changing messages to the outside | Data leaves and cannot be taken back |
@@ -108,6 +108,12 @@ What is dangerous is the adding up. If the rows of one role were joined with the
 ### A role that ends is worked out, not taken away
 
 Somebody who helps out until March keeps the role in April if a person has to remember to take it away, and also if a job has to do it and does not run. So the end belongs to the role of a member, and whoever asks who somebody is compares it with the clock (`src/terms.ts`). Nothing has to happen at that moment for the right to be gone. The journal and `when` hear of it soon after, but nothing depends on that.
+
+### Who may invite without the owner
+
+Asking the owner for every helper of every team makes them press yes without looking. So the owner decides once, about a role: whom it may bring in, and how many (`invite`, `src/hosts.ts`). What makes that safe is a rule about the blueprint and not a check at the moment: a role that is given this way may do nothing its host may not. It is checked whenever the blueprint changes, so no later change can turn an old permission into a wider one, and nobody has to compare people with each other.
+
+An AI gets the code then, since there is no page on which somebody approves. It could use the code itself, and would have no more than it has already. That ends where somebody is in: a new code would let the host pass for a person with records of their own, so it asks the owner. So does a link for a device, which could approve. And since a host could make up a helper, nobody decides requests of whoever brought them in.
 
 An end belongs to one role and not to the person, because somebody from sales who helps in support until March stays in sales. Without a role that holds, a person is out like somebody who was stopped. An earlier version of Obanto, which knows no ends, finds only the roles without one, so going back gives nobody more.
 
@@ -311,6 +317,7 @@ HTTP    MCP    CLI
           │     design.ts   the blueprint and its changes    past.ts      journal, undo, versions
           │     drafts.ts   prepared changes and previews    eraser.ts    erasing for good
           │     people.ts   members, keys, devices           team.ts      working at the same time
+          │     hosts.ts    members who bring in others
           │     customers.ts  people from outside who are records
           │     welcome.ts  the way in for people and their AIs
           │     shelf.ts    files on record

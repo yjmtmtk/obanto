@@ -4,6 +4,7 @@ import type { Tx } from "./change.ts";
 import { fail, failTo } from "./errors.ts";
 import type { Events } from "./events.ts";
 import { column, table } from "./expr.ts";
+import { Hosts } from "./hosts.ts";
 import { newId, newSecret, sha256 } from "./ids.ts";
 import { alike } from "./json.ts";
 import { grantOf, runOf, VERBS } from "./rights.ts";
@@ -34,16 +35,19 @@ export interface House {
   roles(actor: Actor): Role[];
   runsWorkspace(actor: Actor): boolean;
   readonly events: Events;
+  opName(op: string): string;
 }
 
 /** What a change of people adds to: the notes in the journal. */
-type Noted = Pick<Tx, "notes" | "now" | "id" | "actor">;
+type Noted = Pick<Tx, "notes" | "asks" | "now" | "id" | "actor">;
 
 /** Members, their keys and devices, and which conversations of theirs are open. Who may change them is decided by the workspace. */
 export class People {
   private readonly home: House;
+  readonly hosts: Hosts;
   constructor(home: House) {
     this.home = home;
+    this.hosts = new Hosts(home);
   }
   private get db() {
     return this.home.db;
@@ -81,12 +85,12 @@ export class People {
   }
 
   /** The people with these ids or in these roles at this moment, each once. */
-  among(ids: string[], roles: string[]): { id: string; phone: boolean }[] {
+  among(ids: string[], roles: string[]): { id: string; phone: boolean; by: string | null }[] {
     const wanted = "IN (SELECT value FROM json_each(?2))";
     return this.db.all(
-      `SELECT id, EXISTS (SELECT 1 FROM devices WHERE member = m.id) AS phone FROM members m WHERE disabled = 0 AND kind = 'person'
+      `SELECT id, invited_by, EXISTS (SELECT 1 FROM devices WHERE member = m.id) AS phone FROM members m WHERE disabled = 0 AND kind = 'person'
         AND ((id IN (SELECT value FROM json_each(?1)) AND (role != '' OR ${holdsNow("?3")})) OR role ${wanted} OR EXISTS (SELECT 1 FROM json_each(m.roles) j WHERE j.value ${wanted}) OR ${holdsNow("?3", wanted)})
-       ORDER BY created_at LIMIT 200`, JSON.stringify(ids), JSON.stringify(roles), this.at).map((r) => ({ id: String(r.id), phone: r.phone === 1 }));
+       ORDER BY created_at LIMIT 200`, JSON.stringify(ids), JSON.stringify(roles), this.at).map((r) => ({ id: String(r.id), phone: r.phone === 1, by: r.invited_by as string | null }));
   }
 
   /** Every role that somebody has or will have. */
@@ -131,12 +135,18 @@ export class People {
   }
 
   list(actor: Actor) {
-    if (!this.home.runsWorkspace(actor)) fail("forbidden", "You may not see the members");
+    if (!this.home.runsWorkspace(actor)) {
+      if (!this.hosts.is(actor)) fail("forbidden", "You may not see the members");
+      // Those they brought in, stopped ones too, and whether they have found the way in. Their keys and devices are the owner's business.
+      return { members: this.db.all("SELECT * FROM members WHERE invited_by = ? ORDER BY created_at, id", actor.id).map((m) => ({
+        id: m.id, name: m.name, ...this.nowAndThen(m), ...(m.disabled ? { disabled: true } : {}), connected: this.hosts.entered(String(m.id)),
+      })) };
+    }
     const keys = this.db.all(`SELECT id, member, label, scope, created_at, expires_at, revoked_at FROM keys
       UNION ALL SELECT id, member, label, 'device', created_at, NULL, NULL FROM passkeys ORDER BY created_at`);
     return {
       members: this.db.all("SELECT * FROM members ORDER BY created_at, id").map((m) => ({
-        id: m.id, name: m.name, ...this.nowAndThen(m), kind: m.kind, ...(m.disabled ? { disabled: true } : {}),
+        id: m.id, name: m.name, ...this.nowAndThen(m), kind: m.kind, ...(m.disabled ? { disabled: true } : {}), ...(m.invited_by ? { invitedBy: m.invited_by } : {}),
         keys: keys.filter((k) => k.member === m.id).map((k) => ({
           id: k.id, label: k.label, scope: k.scope, createdAt: k.created_at,
           ...(k.expires_at ? { expiresAt: k.expires_at } : {}), ...(k.revoked_at ? { revokedAt: k.revoked_at } : {}),
@@ -153,9 +163,16 @@ export class People {
   }
 
   save(tx: Noted, input: Data): Data {
+    if (!this.home.runsWorkspace(tx.actor)) {
+      const row = this.row(String(input.id));
+      const { ask } = this.hosts.judge(tx.actor, String(input.id), row, input);
+      if (!row) return fail("not_found", `There is no member "${String(input.id)}"`, "To add somebody, use invite.");
+      if (ask) this.ask(tx, "save_member");
+    }
     const member = this.put(tx, input);
     tx.notes.push({ member });
-    return { member, ...(member.kind === "person" && !member.disabled ? this.unnamed(member.id) : {}) };
+    const attention = [...(member.kind === "person" && !member.disabled ? this.unnamed(member.id).attention ?? [] : []), ...this.hosts.left(member)];
+    return { member, ...(attention.length ? { attention } : {}) };
   }
 
   /**
@@ -186,6 +203,14 @@ export class People {
     return missing.size ? { attention: [...missing].map((at) => `The role of "${id}" depends on ${at}, and no record there names "${id}" yet, so they will not see what is theirs. Create that record, or set ${at} to "${id}" on the one that is them.`) } : {};
   }
 
+  private row = (id: string): Data | undefined => this.db.all("SELECT * FROM members WHERE id = ?", id)[0];
+
+  /** The owner has to say yes to this one. */
+  private ask(tx: Noted, op: string) {
+    const why = this.home.opName(op);
+    if (!tx.asks.some((n) => n.why === why)) tx.asks.push({ why });
+  }
+
   /** One person, or several with one approval. Each gets a link of their own. */
   invite(tx: Noted, input: Data): Data {
     const people = input.people as Data[] | undefined;
@@ -199,22 +224,29 @@ export class People {
   private inviteOne(tx: Noted, input: Data): Data {
     const id = String(input.member);
     const about = () => this.unnamed(id);
-    const there = this.db.all("SELECT 1 FROM members WHERE id = ?", id).length > 0;
+    const row = this.row(id);
+    const there = row !== undefined;
+    // Whoever asks for themself asks the owner, and so does whatever a host may not do alone.
+    const host = !this.home.runsWorkspace(tx.actor) && id !== tx.actor.id;
     if (there && (input.name !== undefined || input.role !== undefined || input.roles !== undefined || input.terms !== undefined)) return fail("refused", `"${id}" is already a member`, "For another person choose another id. To invite this one again, send only member. To change them, use save_member.");
     if (!there && input.role === undefined && input.roles === undefined) return fail("refused", `There is no member "${id}"`, "For someone new, send name and role, or roles, too.");
-    if (!there) this.put(tx, { id, name: input.name, role: input.role, roles: input.roles, terms: input.terms, kind: "person" });
+    const { ask } = host ? this.hosts.judge(tx.actor, id, row, input, there && this.hosts.entered(id)) : { ask: false };
+    if (!there) this.put(tx, { id, name: input.name, role: input.role, roles: input.roles, terms: input.terms, kind: "person" }, host ? tx.actor.id : null);
     const { who: member, all = [] } = this.expected(id) ?? {};
     if (member?.kind !== "person") return fail("refused", "Only a person who has not been stopped, and whose roles have not all ended, can be invited", "To let somebody back in, use save_member first. An AI or a program gets a key with issue_key.");
     const label = (role: string) => this.home.blueprint.roles?.[role]?.label ?? role;
     const { terms } = said(spansOf(this.db.all("SELECT * FROM members WHERE id = ?", id)[0]!), this.home.zone);
     // A code connects one AI and nothing else, so an AI may hold it. A link makes somebody's device, so it goes from person to person.
     const device = input.device === true || all.includes("owner") || !this.member(id) || this.hasDevice(id);
+    if (ask || (host && device)) this.ask(tx, "invite");
+    // A code that was made before and not used yet must not stay with whoever passes them on.
+    else if (host) this.db.all("UPDATE keys SET revoked_at = ? WHERE member = ? AND scope = 'connect' AND revoked_at IS NULL", this.at, id);
     const key = this.newKey(member.id, "invitation", device ? "join" : "connect", 3);
     tx.notes.push({ invited: key.id, ...(device ? { device } : {}), member: member.id, name: member.name, role: [...new Set(all)].map(label).join(", "), ...(terms ? { terms: [...new Set(all)].flatMap((role) => [terms[role] ?? {}].flat().map((term) => ({ role: label(role), ...term }))) } : {}), ...(there ? {} : { added: true }) });
     return { ...key, member: member.id, name: member.name, invite: device ? "device" : "ai", ...(there ? {} : { added: true }), ...about() };
   }
 
-  private put(tx: Noted | null, input: Data) {
+  private put(tx: Noted | null, input: Data, by: string | null = null) {
     const id = String(input.id);
     if (!MEMBER_ID.test(id) || ["public", "system"].includes(id)) fail("invalid", "A member id uses lowercase letters, digits, - and _, up to 40 characters");
     const old = this.db.all("SELECT * FROM members WHERE id = ?", id)[0];
@@ -239,9 +271,9 @@ export class People {
     const member = { id, name: String(input.name ?? old?.name ?? id).slice(0, 100), ...having(roles), ...said(spans, this.home.zone), kind, disabled: disabled === true };
     const row = stored(spans, now.toISOString());
     this.db.all(
-      `INSERT INTO members(id,name,role,roles,terms,turns_at,kind,disabled,created_at) VALUES(?,?,?,?,?,?,?,?,?)
+      `INSERT INTO members(id,name,role,roles,terms,turns_at,kind,disabled,created_at,invited_by) VALUES(?,?,?,?,?,?,?,?,?,?)
        ON CONFLICT(id) DO UPDATE SET name=excluded.name, role=excluded.role, roles=excluded.roles, terms=excluded.terms, turns_at=excluded.turns_at, kind=excluded.kind, disabled=excluded.disabled`,
-      id, member.name, row.role, row.roles, row.terms, row.turnsAt, kind, member.disabled ? 1 : 0, now.toISOString(),
+      id, member.name, row.role, row.roles, row.terms, row.turnsAt, kind, member.disabled ? 1 : 0, now.toISOString(), by,
     );
     if (!this.db.all("SELECT 1 FROM members WHERE role = 'owner' AND disabled = 0").length)
       fail("refused", "This would leave the workspace without an owner", "One owner has to stay who was not stopped and whose role has no end.");

@@ -14,6 +14,7 @@ There is no screen for people and keys. Say it to your AI, and approve on your d
 | "Who can get in?" | People, AIs, their roles, devices, and when keys end |
 | "Mr. Sato is a manager now" | The role changes after you approve |
 | "Ms. Ito helps out until the end of March" | The role ends by itself after March 31. A role can also begin on a day, such as the first at work |
+| "Team leaders may invite their own helpers, up to 10 each" | You approve once. After that they do it with their own AI, and you are not asked. See [Letting others invite](#letting-others-invite) |
 | "Mr. Sato has left" | All devices and keys of Mr. Sato stop at once. The history stays |
 | "I lost my old phone" | That device stops. See [When a device is lost](pages.md#when-a-device-is-lost) |
 
@@ -44,9 +45,20 @@ First [put it online](../README.md#on-cloudflare). On this computer only, the li
 - **With a device, no code is needed any more.** They connect any other AI, in any browser, by confirming on the page that it is them. Without a device, each further AI takes a new code, which they can ask for the same way. A connection ends after 90 days, and the same goes for renewing it.
 - **Not every AI can connect.** Some plans, phone apps and company accounts allow no connectors of one's own. Then the same AI in a browser or on a computer may do, or another AI.
 - **The role decides everything**: what they see, what they may change, what they may approve. Somebody who does several things, or belongs to a group such as a committee, has several. Roles are in the blueprint. Ask "what can the front desk do?" before you invite.
-- **Inviting always needs your device**, also while you answer in the conversation. An AI must not let anyone in, itself included.
+- **Inviting always needs your device**, also while you answer in the conversation. An AI must not let anyone in, itself included. The one exception is what you allowed before, for [others who invite](#letting-others-invite).
 - **Someone who starts later can be invited now.** They register their device with the link, and it lets them in from the first day of their role.
 - The workspace needs an owner. The last one cannot be stopped or given another role, or one that ends. A second owner is wise.
+
+## Letting others invite
+
+A team leader knows better than the owner who helps out next week. Tell your AI "team leaders may invite helpers, up to 10 each" and approve it once. From then on a leader says "invite Ben as a helper" to their own AI and gets the invitation at once, in a text ready to send.
+
+- **Nobody gives more than they have.** A role that may do anything its host may not cannot be given this way, and this holds when the roles change later too.
+- **It goes one step.** Whoever was invited like this invites nobody.
+- **They look after their own.** A leader changes and stops those they invited, and nobody else. You can change and stop everyone, and the list of members says who invited whom.
+- **Three things still come to you:** a link that registers a device, a new code for somebody who was in before (whoever has it could pass for them), and letting back in who was stopped.
+- **The code works once**, within 3 days, like yours. The AI that connects with it gets a key of its own, so an invitation that gets around later is worth nothing. If a leader makes another one before the first was used, the first ends.
+- **When a leader leaves**, those they invited stay. Your AI names them when you stop the leader, so that you can go through them.
 
 ## People outside
 
@@ -68,4 +80,4 @@ A person can have the role `banto`, the one of the AI that runs the workspace: "
 
 A program gets a member of kind `agent` with a role of its own, and a key: "make a key for the till that may only add sales". The page shows the key once. See [Using a workspace from a program](rest.md).
 
-For an AI: `invite` with `member`, `name` and `role` for someone new, `device: true` for a link that registers a device in place of a code, `member` alone for one who is there, or `people` with up to 20 of these for one approval. `roles` in place of `role` gives several. `terms` says from when and until when a role holds. `save_member` changes roles or stops someone (`disabled`), `revoke_key` stops one device or key, `members` lists all.
+For an AI: `invite` with `member`, `name` and `role` for someone new, `device: true` for a link that registers a device in place of a code, `member` alone for one who is there, or `people` with up to 20 of these for one approval. `roles` in place of `role` gives several. `terms` says from when and until when a role holds. Whoever has `mayInvite` in `describe` under `you` does the same for the roles named there, without an approval. `save_member` changes roles or stops someone (`disabled`), `revoke_key` stops one device or key, `members` lists all.

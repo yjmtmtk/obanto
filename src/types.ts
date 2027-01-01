@@ -190,6 +190,8 @@ export interface Role {
   /** May send files. A size such as "50mb" is the largest file they may send. */
   upload?: boolean | string;
   limit?: string;
+  /** Whom they may bring in without the owner: roles that may do no more than this one, and how many people each of them may have in. See src/hosts.ts. */
+  invite?: Record<string, number>;
   /** Who has this role: not members, but the records of this collection, such as customers. With where, only those that fit, at the moment they do. */
   of?: string;
   where?: string;

@@ -171,6 +171,8 @@ const en = {
   term_journal: "See the journal",
   term_undo: "Undo",
   term_upload: "Upload files",
+  term_invite: "May invite without asking you",
+  inviteMost: "{role} (up to {n} each)",
 
   // A confirmation inside the conversation
   aiSays: "The AI says: {reason}",
@@ -571,6 +573,8 @@ const ja: Messages = {
   term_journal: "帳簿を見る",
   term_undo: "取り消す",
   term_upload: "ファイルを送る",
+  term_invite: "あなたに確かめずに招待できる役割",
+  inviteMost: "{role}（1人につき{n}人まで）",
 
   aiSays: "AI の説明: {reason}",
   runsAtOnce: "認めると、すぐに実行します。",
