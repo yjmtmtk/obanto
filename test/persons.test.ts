@@ -105,6 +105,11 @@ test("purge, delete, undo", () => {
   assert.equal(w.db.all("SELECT count(*) n FROM keys WHERE member = ?", t)[0].n, 0);
   assert.ok(w.do(owner, "members", {}).people.every((p: any) => p.id !== t));
 });
+test("nobody is warned of what asks the owner anyway", () => {
+  const bp = structuredClone(B); bp.roles.head.can.staff.update.fields.push("dept");
+  const { w } = company(bp);
+  assert.doesNotMatch(JSON.stringify(w.do(owner, "plan", { patch: { description: "x" } })), /decides who has the role/);
+});
 test("notices to a role and to a person", () => {
   const { P, h1 } = company();
   assert.deepEqual(P.among([], ["head"]).length, 2); assert.deepEqual(P.among([h1], []).length, 1);

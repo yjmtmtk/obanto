@@ -74,6 +74,7 @@ export function chosenRoles(bp: Blueprint, uses: { at: string; collection: strin
   const roles = Object.entries(bp.roles ?? {});
   return [...new Set(uses.flatMap(({ at, collection, field }) => {
     const role = /^roles\.(\w+)\.where$/.exec(at)?.[1];
-    return role ? roles.filter(([, r]) => r.of && writes(r, collection, field)).map(([who]) => `Whoever has the role ${who} can write ${field} of ${collection}, which decides who has the role ${role}. Take the field out of what they write.`) : [];
+    // Of those who sign in themselves it is seen to with every change. See src/persons.ts.
+    return role && !bp.roles![role]!.signIn ? roles.filter(([, r]) => r.of && writes(r, collection, field)).map(([who]) => `Whoever has the role ${who} can write ${field} of ${collection}, which decides who has the role ${role}. Take the field out of what they write.`) : [];
   }))];
 }

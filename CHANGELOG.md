@@ -4,6 +4,13 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.58.1
+
+2027-01-01
+
+- **More conditions are said in words where you decide.** Who has a role now reads "when Duty is “desk”, and (Last day is empty, or Last day is today or later)" on the page, next to how it is written. Before, conditions with a day or with brackets stood there only as written.
+- No more warning about fields that decide a role with `signIn`. Changing them asks the owner already.
+
 ## 0.58.0
 
 2027-01-01

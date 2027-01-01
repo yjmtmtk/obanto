@@ -1,7 +1,7 @@
 import type { Node } from "./expr.ts";
 import { parse } from "./expr.ts";
 import type { Messages, Voice } from "./messages.ts";
-import type { Action, Blueprint, Data } from "./types.ts";
+import type { Action, Blueprint, Data, Role } from "./types.ts";
 
 /**
  * Puts a simple condition into words, for a person who does not read expressions.
@@ -13,6 +13,7 @@ export type Names = (path: string[]) => { def: Named; before: boolean } | null;
 
 const NUMBERS = new Set(["number", "formula", "rollup"]);
 const COMPARE: Record<string, keyof Messages> = { "==": "if_eq", "!=": "if_ne", ">": "if_gt", ">=": "if_ge", "<": "if_lt", "<=": "if_le" };
+const DAYS: Record<string, keyof Messages> = { "==": "day_eq", "!=": "day_ne", ">": "day_gt", ">=": "day_ge", "<": "day_lt", "<=": "day_le" };
 const FLIP: Record<string, string> = { ">": "<", "<": ">", ">=": "<=", "<=": ">=", "==": "==", "!=": "!=" };
 
 export function inWords(source: string, names: Names, speak: Voice, show: { label: (def: Named) => string; value: (def: Named, v: unknown) => string }): string | null {
@@ -54,6 +55,7 @@ export function inWords(source: string, names: Names, speak: Voice, show: { labe
       if (right.t !== "lit" || typeof right.v !== "boolean" || (op !== "==" && op !== "!=")) return no();
       return t(COMPARE[op]!, { a: a.text, b: t("quote", { v: t(right.v ? "yes" : "no") }) });
     }
+    if (a.def.type === "date" && right.t === "call" && right.name === "today" && !right.args.length) return t(DAYS[op]!, { a: a.text });
     if (op !== "==" && op !== "!=" && !NUMBERS.has(a.def.type ?? "")) return no();
     if (right.t === "path") {
       const b = field(right);
@@ -69,9 +71,9 @@ export function inWords(source: string, names: Names, speak: Voice, show: { labe
     }
     if (n.t !== "binary") return no();
     if (n.op === "and" || n.op === "or") {
+      const c = `${say(n.left, n.op)}${t(n.op === "and" ? "if_and" : "if_or")}${say(n.right, n.op)}`;
       // "a and b or c" can be read two ways once it is a sentence.
-      if (inside && inside !== n.op) return no();
-      return `${say(n.left, n.op)}${t(n.op === "and" ? "if_and" : "if_or")}${say(n.right, n.op)}`;
+      return inside && inside !== n.op ? t("if_group", { c }) : c;
     }
     if (n.op === "in") {
       const a = field(n.left);
@@ -111,6 +113,7 @@ export function namesAt(path: string[], bp: Blueprint): Names | null {
   }
   if (part === "collections" && ((rest[0] === "ask" && rest.length <= 2) || rest.join() === "erase,when")) return names(name);
   if (part === "roles" && (last === "ask" || last === "where")) {
+    if (rest.length === 1) return names((at(bp.roles, name) as Role | undefined)?.of);
     if (rest[0] === "can") return names(rest[1]);
     if (rest[0] === "run") {
       const action = at(bp.actions, rest[1] ?? "") as Action | undefined;

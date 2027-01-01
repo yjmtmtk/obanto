@@ -22,6 +22,7 @@ test("a condition is shown in words, with the labels and units of the workspace,
   assert.equal(says("state in ['requested', 'confirmed'] or input.refund != 0"), "状態が「申し込み」、「確定」のどれかである、または、返金額が0 円でないとき");
   assert.equal(says("input.refund >= 0.0000001"), "返金額が0.0000001 円以上であるとき");
   assert.equal(says("note == null"), "連絡事項が空であるとき");
+  assert.equal(says("state == 'confirmed' and (note == null or seats > 3)"), "状態が「確定」である、かつ、（連絡事項が空である、または、人数が3を超える）とき");
   assert.equal(says(true), "毎回");
   assert.equal(asks("ja", true, null).before, "毎回");
 });
@@ -29,7 +30,7 @@ test("a condition is shown in words, with the labels and units of the workspace,
 test("what cannot be said exactly stays as it is written", () => {
   const says = (to: string, bp?: Blueprint, next?: Blueprint) => asks("ja", null, to, bp, next);
   for (const source of [
-    "abs(input.refund) > 5000", "input.refund * 2 > 5000", "input.refund > 1 and state == 'confirmed' or seats > 3", "not (input.refund > 1)",
+    "abs(input.refund) > 5000", "input.refund * 2 > 5000", "not (input.refund > 1)",
     "session.price > 100", "createdAt < now('-2d')", "state == 'unknown'", "input.refund == '5000'", "refund > 5000", "missing > 1", "state > 'a'", "note == ''",
   ]) assert.deepEqual([says(source).after, says(source).code], [source, undefined], source);
   // One side only in words would be hard to compare.
@@ -49,4 +50,14 @@ test("something new is listed item by item, and nothing in it is left out", () =
   const bp = booking();
   const rows = view(change("roles.helper", null, { label: "手伝い", can: { bookings: { update: { ask: "seats > 5" } } }, run: {} }, bp), voice("ja")).sections[0]!.rows;
   assert.deepEqual(rows.map((r) => [r.label, r.before, r.after]), [["表示名", null, "手伝い"], ["人に確かめる条件（can.bookings.update.ask）", null, "人数が5を超えるとき"], ["run", null, "{}"]]);
+});
+
+test("who has a role is said in words too, with the days", () => {
+  const bp = booking();
+  bp.collections.people = { fields: { duty: { type: "select", label: "受け持ち", options: ["desk"], labels: { desk: "受付" } }, until: { type: "date", label: "最後の日" } } };
+  const next = structuredClone(bp);
+  next.roles!.staff = { ...next.roles!.staff, of: "people", signIn: true, where: "duty == 'desk' and (until == null or until >= today())" };
+  const rows = (lang: string) => view(change("roles.staff", bp.roles!.staff, next.roles!.staff, bp, next), voice(lang)).sections[0]!.rows.map((r) => r.after);
+  assert.deepEqual(rows("ja"), ["people", "はい", "受け持ちが「受付」である、かつ、（最後の日が空である、または、最後の日が今日以降である）とき"]);
+  assert.equal(rows("en")[2], "when 受け持ち is “受付”, and (最後の日 is empty, or 最後の日 is today or later)");
 });
