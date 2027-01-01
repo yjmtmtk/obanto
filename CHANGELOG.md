@@ -4,6 +4,13 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.59.1
+
+2027-01-01
+
+- **A condition of a role that becomes wider names whom it fits.** It can give the role to somebody by what is in their record already. `plan` now has them in `gives`, the page you decide on shows them, and whoever applies it as the owner says it along with it.
+- The input of an action cannot be called `gives` any more, since every operation takes that now. An action that has one goes on working as before, until the blueprint is changed next.
+
 ## 0.59.0
 
 2027-01-01
