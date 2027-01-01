@@ -98,6 +98,18 @@ test("a record with a confirmation that something else writes", () => {
   const asked = c.mk(owner, "sales", { item, q: 2 }); assert.ok(c.ask(asked)); assert.equal(n(), 1);
   assert.ok(w.do(owner, "update", { collection: "stock", id: item, data: { n: -1 } }).record, "by hand they know it");
 });
+test("what somebody typed themself asks no more because something else writes to it too", () => {
+  for (const ask of ["sum > 100", true] as const) {
+    const bp = wishes(); Object.assign(bp.collections.claims, { ask: { create: ask, update: ask } }); bp.collections.claims.fields.stamp = { type: "number" };
+    bp.actions.mark = { on: "claims", steps: [{ set: { stamp: "=sum + 1" } }] }; bp.actions.grow = { on: "claims", steps: [{ set: { sum: "=sum * 10" } }] };
+    bp.when = { m: { on: ["claims.create", "claims.update"], if: "stamp == null or sum != before.sum", run: "mark" } };
+    const c = company(bp), { w } = c, one = c.mk(owner, "claims", { who: c.h1, sum: 200 });
+    assert.equal(one.record?.stamp, 201, `${ask}`); assert.equal(w.do(owner, "update", { collection: "claims", id: one.record.id, data: { sum: 300 } }).record?.stamp, 301);
+    w.do(owner, "apply", { patch: { when: { m: { run: "grow", if: "sum < 100" } } } });
+    const grown = c.mk(owner, "claims", { who: c.h1, sum: 50 }); assert.equal(c.ask(grown), ask !== true, "500 they did not type");
+    assert.ok(c.ask(w.do(banto, "create", { collection: "claims", data: { who: c.h1, sum: 200 } })));
+  }
+});
 
 // ---- Without knowing the way ----
 

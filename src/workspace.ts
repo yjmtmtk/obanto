@@ -1328,7 +1328,7 @@ export class Workspace {
 
   private begin(actor: Actor, op: string, reason: string | null = null, approver: string | null = null): Tx {
     const now = this.clock();
-    return { id: newId("tx", now.getTime()), now, actor, op, reason, approver, entries: new Map(), was: new Map(), fresh: new Set(), loose: [], linked: new Map(), made: new Map(), unjudged: new Set(), opened: new Map(), stayed: new Map(), since: [], broken: [], still: new Map(), figures: new Map(), ran: { names: new Set(), done: new Set(), made: new Map() }, followed: new Set(), asks: [], subjects: new Set(), events: [], notes: [], shown: [], told: [], last: [] };
+    return { id: newId("tx", now.getTime()), now, actor, op, reason, approver, entries: new Map(), was: new Map(), fresh: new Set(), loose: [], linked: new Map(), made: new Map(), unjudged: new Set(), opened: new Map(), stayed: new Map(), since: [], broken: [], still: new Map(), figures: new Map(), ran: { names: new Set(), done: new Set(), made: new Map() }, followed: new Map(), asks: [], subjects: new Set(), events: [], notes: [], shown: [], told: [], last: [] };
   }
 
   private countWrite(actor: Actor, op = "", count = 1) {
@@ -1605,7 +1605,7 @@ export class Workspace {
     const key = `${collection}/${id}`;
     const known = tx.entries.get(key);
     const at = tx.now.toISOString();
-    if (tx.byItself) tx.followed.add(key);
+    if (tx.byItself && !tx.followed.has(key)) tx.followed.set(key, known?.after ?? null);
     tx.subjects.add(collection);
     const uses = after ? this.shelf.usedIn(collection, after) : [];
     const use = () => {
@@ -2513,9 +2513,15 @@ export class Workspace {
       if (!def?.ask) continue;
       const verb = !before ? "create" : !after ? "delete" : "update";
       const ask = def.ask[verb];
-      if (!ask || (!def.approver && asked.has(`${collection}.${verb}`)) || (!tx.followed.has(`${collection}/${record}`) && this.requests.exempt(tx.actor, collection, def.approver))) continue;
+      if (!ask || (!def.approver && asked.has(`${collection}.${verb}`)) ) continue;
+      const over = this.over(collection, tx.now, { actor: actorVar(tx.actor), before: beforeVar(def, before) });
+      if (this.requests.exempt(tx.actor, collection, def.approver)) {
+        // Whoever may approve knows what they wrote by hand. What followed from it they know only if it asked already as they wrote it.
+        const hand = tx.followed.get(`${collection}/${record}`);
+        if (hand === undefined || (hand && after && (ask === true || this.evaluate([ask], over, { collection, id: record, was: hand })[0] !== 0))) continue;
+      }
       const count = tx.asks.length;
-      this.maybeAsk(tx, [ask], def.approver, `${verb} in ${collection}`, this.over(collection, tx.now, { actor: actorVar(tx.actor), before: beforeVar(def, before) }), { collection, id: record, was: before });
+      this.maybeAsk(tx, [ask], def.approver, `${verb} in ${collection}`, over, { collection, id: record, was: before });
       if (tx.asks.length > count) asked.add(`${collection}.${verb}`);
     }
   }

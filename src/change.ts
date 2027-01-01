@@ -103,8 +103,8 @@ export interface Tx {
   figures: Map<string, Map<string, Data>>;
   /** Something the blueprint sets off is running, which nobody did by hand. */
   byItself?: boolean;
-  /** What it wrote, as in "jobs/job_1". Whoever may approve is asked about this too: they did something else, and have not seen it. */
-  followed: Set<string>;
+  /** What it wrote, as in "jobs/job_1", and how that record was by the hand of whoever did this until then, or null where they had not written it. */
+  followed: Map<string, Data | null>;
   /** Nothing is set off: an undo takes back what was, and an import brings in what already exists. */
   quiet?: boolean;
   /** Hooks hear nothing of it. */
