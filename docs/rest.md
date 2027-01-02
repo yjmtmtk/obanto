@@ -62,9 +62,31 @@ The workspace holds the content and decides what visitors get. The site is made 
 - **Forms.** The page sends `POST /api/create`, or an action, itself. Browsers send `Accept-Language`, so every refusal has a `text` in that language: show the one of the `error` above the form, and those in `details` beside the fields. Before publishing, look at what visitors get with `"as": "public"`.
 - **Before a release**, `preview_link` gives an address whose `/api/<name>` answers with POST as if the prepared changes were done.
 
-### A site people sign in to
+### Orders, payment and letters
 
-For a shop with accounts or a club, the server of the site speaks for each person who signed in to it. The blueprint says what they may do: see [Customers](blueprint.md#customers-people-from-outside-with-rights-of-their-own).
+With an account or without, this too goes [the way people already know](#from-joining-to-leaving-build-the-way-people-already-know), and has to [keep people apart](#keeping-people-apart-try-it-before-you-hand-it-over).
+
+- **Show the total the workspace works out**, from `"preview": true` of the same action, and send what the person saw along so that a `require` can compare it. Never add up prices in the site.
+- **Send a `requestId` with every order**, made when the page was, so that pressing twice orders once.
+- **Payment.** The site makes the page of the payment service, for example Stripe Checkout, with the id of the order in it. That it was paid comes to an [`inbox`](blueprint.md#inbox-another-service-sends-a-notice), never from the browser coming back. A `job` cancels what was not paid in time and gives back the stock.
+- **A letter to more than 1,000 people** is too much for one step. Let a `job` with `where` make them.
+
+### Protecting a form
+
+Whatever `public` may create, anyone may send, from anywhere, up to 30 a minute from one address. That is the address the call comes from: if a server of the site sends for everyone, they share the 30. For most inquiry forms it is enough. When you make one, mention in a sentence that a check against bots can be added, and leave it at that unless the person wants it.
+
+For such a check (Cloudflare Turnstile, hCaptcha and the like), or to take a form from one place only, a small server of the site stands in between, such as a Worker:
+
+1. A role that may only create these records, with only the fields of the form: `"contact_form": { "can": { "inquiries": { "create": { "fields": ["name", "text"] } } }, "limit": "30/minute" }`. All visitors now come with one key, so this limit counts them together.
+2. A member with this role and `"kind": "agent"`, and a key for it (`issue_key`). A person approves it, sees the key once and enters it as a secret of that server themselves. It never goes into a page.
+3. **Take the right to create these records from `public`.** Otherwise the way around stays open, and the check protects nothing. The same goes for a widget on the page that no server asks about.
+4. The form sends to that server. It asks the service whether the token is genuine, and only then calls `POST /api/create` here with the key.
+
+## A site people sign in to
+
+For a shop with accounts or a club, the server of the site speaks for each person who signed in to it. The blueprint says what they may do: see [Customers](blueprint.md#customers-people-from-outside-with-rights-of-their-own). All there is to know about joining, signing in and accounts stands in this chapter: how the site speaks for somebody, how joining and the rest go, and what has to hold.
+
+### Speaking for the person
 
 ```js
 const as = (customer, language) => (name, input = {}) => fetch(`${WORKSPACE}/api/${name}`, {
@@ -77,15 +99,8 @@ await as(session.customer, request.headers.get("Accept-Language") ?? "en")("find
 
 - **`Obanto-For` holds the id of their record.** The call is made as them, with their rights and limits, and files work the same way. Without it, the site acts for itself. So take care that a page for somebody who signed in never leaves it out. A 403 means that this person may do nothing here now, for example because they left.
 - **Pass on the `Accept-Language` of the browser.** Then every refusal has a `text` in the language of the person, in `error` and beside each field in `details`, also when the site acts for itself. `message` stays in English, for programs.
-- **Signing in is up to the site.** Without passwords, an action can do it: it stores the SHA-256 of a random ticket with an end in half an hour, and a hook mails the link. Opening the link shows a button, and only the button uses the ticket up, since mail programs open links by themselves. Keep a second random value in an `HttpOnly` cookie, and its SHA-256 as the session.
-- **Mail addresses differ in case.** Store them with `lower(trim(…))` in the action, or two accounts come of one address.
-- **Show the total the workspace works out**, from `"preview": true` of the same action, and send what the person saw along so that a `require` can compare it. Never add up prices in the site.
-- **Send a `requestId` with every order**, made when the page was, so that pressing twice orders once.
-- **Payment.** The site makes the page of the payment service, for example Stripe Checkout, with the id of the order in it. That it was paid comes to an [`inbox`](blueprint.md#inbox-another-service-sends-a-notice), never from the browser coming back. A `job` cancels what was not paid in time and gives back the stock.
-- **A letter to more than 1,000 people** is too much for one step. Let a `job` with `where` make them.
-- **When a customer goes**, [`erase`](blueprint.md#what-goes-by-itself-when-its-time-is-up-erase) also has to name the fields of orders and mails their name was copied to.
 
-### Build the way people already know
+### From joining to leaving: build the way people already know
 
 Whoever comes to the site brings habits from every other service they use.
 
@@ -93,6 +108,12 @@ Whoever comes to the site brings habits from every other service they use.
 2. **Want it otherwise? Say so before you build it**, to the person who asked for the site: usually it goes like this, here I would do that, and why.
 3. **Protect behind the usual way, not in front of it.** When a protection costs the customer a step or needs explaining, look for another one. Telling them what changed, and letting them take it back, often does the same work.
 4. **Walk through it before you hand it over**, as somebody who has never seen it, from the first page to the last, letters included, and also where things go wrong: a mistyped address, an old link, a lost phone. Repair dead ends, words a customer would not know, and letters that do not say what they are for.
+
+Three things to know for it:
+
+- **Signing in is up to the site.** Without passwords, an action can do it: it stores the SHA-256 of a random ticket with an end in half an hour, and a hook mails the link. Opening the link shows a button, and only the button uses the ticket up, since mail programs open links by themselves. Keep a second random value in an `HttpOnly` cookie, and its SHA-256 as the session.
+- **Mail addresses differ in case.** Store them with `lower(trim(…))` in the action, or two accounts come of one address.
+- **When a customer goes**, [`erase`](blueprint.md#what-goes-by-itself-when-its-time-is-up-erase) also has to name the fields of orders and mails their name was copied to.
 
 ### Keeping people apart: try it before you hand it over
 
@@ -105,17 +126,6 @@ A site that signs people in decides who is who, and Obanto believes it. However 
 5. **Nobody else's page acts or runs here**: forms sent from other sites, text of customers shown as HTML, cookies a neighbouring site could set.
 
 **Then attack it.** Knowing these is not enough: sites made with all of them in mind still had holes. Write a script that starts the site and tries to be somebody else in every way you can think of, for each page and each form, as a stranger, as another customer, and as somebody with a copy of all that went over the line. Repair the cause of what gets through, and run it all again until nothing does. Tell the person what you tried and what still remains.
-
-### Protecting a form
-
-Whatever `public` may create, anyone may send, from anywhere, up to 30 a minute from one address. That is the address the call comes from: if a server of the site sends for everyone, they share the 30. For most inquiry forms it is enough. When you make one, mention in a sentence that a check against bots can be added, and leave it at that unless the person wants it.
-
-For such a check (Cloudflare Turnstile, hCaptcha and the like), or to take a form from one place only, a small server of the site stands in between, such as a Worker:
-
-1. A role that may only create these records, with only the fields of the form: `"contact_form": { "can": { "inquiries": { "create": { "fields": ["name", "text"] } } }, "limit": "30/minute" }`. All visitors now come with one key, so this limit counts them together.
-2. A member with this role and `"kind": "agent"`, and a key for it (`issue_key`). A person approves it, sees the key once and enters it as a secret of that server themselves. It never goes into a page.
-3. **Take the right to create these records from `public`.** Otherwise the way around stays open, and the check protects nothing. The same goes for a widget on the page that no server asks about.
-4. The form sends to that server. It asks the service whether the token is genuine, and only then calls `POST /api/create` here with the key.
 
 ## A page, chart or app for people
 

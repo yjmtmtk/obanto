@@ -4,6 +4,12 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.62.2
+
+2027-01-02
+
+- What the guide for AIs says about customers who join and sign in to a site stands in one chapter now: [A site people sign in to](docs/rest.md#a-site-people-sign-in-to). Nothing was added to the rules. Orders and payment have a part of their own, since people also buy without an account.
+
 ## 0.62.1
 
 2027-01-02
@@ -179,7 +185,7 @@ This is about people who are records, new in 0.58.0. Upgrade before you use them
 
 2026-12-28
 
-- **Sites your AI builds feel familiar.** The guide for programs has it build joining, signing in, buying and leaving the way people know from other services, say so beforehand if it wants to do otherwise, and keep protection behind that way, not in front of it. Before handing the site over, it walks through all of it, letters included. See [Build the way people already know](docs/rest.md#build-the-way-people-already-know).
+- **Sites your AI builds feel familiar.** The guide for programs has it build joining, signing in, buying and leaving the way people know from other services, say so beforehand if it wants to do otherwise, and keep protection behind that way, not in front of it. Before handing the site over, it walks through all of it, letters included. See [Build the way people already know](docs/rest.md#from-joining-to-leaving-build-the-way-people-already-know).
 
 ## 0.51.1
 

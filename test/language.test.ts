@@ -109,3 +109,20 @@ test("whoever sends for somebody hears each refusal in the language of that pers
   for (const word of ["作成できません（n: 数で入れてください / day: 2026-12-23 のような日付で入れてください / yes: true か falseで入れてください）", "それはできません"]) assert.ok(heard.has(word), `${word} is not among ${[...heard].join("\n").slice(0, 300)}`);
   assert.ok([...heard].some((text) => text.includes("入 / 出")));
 });
+
+test("every link from one document to a heading of another, or of its own, finds it", () => {
+  const root = new URL("../", import.meta.url);
+  const docs = ["README.md", "README.ja.md", "CHANGELOG.md", ...(readdirSync(new URL("docs/", root), { recursive: true }) as string[]).filter((name) => name.endsWith(".md")).map((name) => `docs/${name.replaceAll("\\", "/")}`)];
+  // As GitHub makes them out of the words.
+  const slug = (words: string) => words.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim().toLowerCase().replace(/[^\p{L}\p{N}\p{M}\p{Pc} -]/gu, "").replaceAll(" ", "-");
+  const text = (path: string) => readFileSync(new URL(path, root), "utf8").replace(/^```[\s\S]*?^```/gm, "");
+  const headings = new Map(docs.map((path) => [path, new Set([...text(path).matchAll(/^#{1,6} (.+)$/gm)].map(([, words]) => slug(words!)))]));
+  let found = 0;
+  const lost = docs.flatMap((path) => [...text(path).replace(/`[^`\n]*`/g, "").matchAll(/\]\(([^)#\s:]*)#([^)\s]+)\)/g)].flatMap(([, file, id]) => {
+    const to = file ? new URL(file, new URL(path, root)).href.slice(root.href.length) : path;
+    found++;
+    return headings.get(to)?.has(decodeURIComponent(id!)) === false || (to.endsWith(".md") && !headings.has(to)) ? [`${path}: ${file}#${id}`] : [];
+  }));
+  assert.deepEqual(lost, []);
+  assert.ok(found > 50, `only ${found} links were looked at`);
+});
