@@ -7,6 +7,7 @@ import { basename, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type ErrorCode, fail } from "../common/errors.ts";
 import { isNear, type Near, nearOf, PLACES } from "../hosts/near.ts";
+import { reach } from "./reach.ts";
 import type { Data } from "../common/types.ts";
 import { compareVersions, VERSION } from "../version.ts";
 
@@ -80,7 +81,7 @@ export function onlineAt(folder: string): { url: string; keys: { owner: string; 
 /** Which engine a workspace runs. Versions before 0.2.0 do not say. null when it does not answer as it should. */
 export async function versionAt(url: string): Promise<{ version: string | null; format: number | null } | null> {
   try {
-    const health = (await (await fetch(`${url}/health`, { redirect: "error", signal: AbortSignal.timeout(10_000) })).json()) as Data;
+    const health = (await (await reach(url, "/health", { signal: AbortSignal.timeout(10_000) })).json()) as Data;
     return health.ok === true ? { version: typeof health.version === "string" ? health.version : null, format: typeof health.format === "number" ? health.format : null } : null;
   } catch {
     return null;
@@ -228,7 +229,7 @@ async function openAt(url: string, setup: string): Promise<NonNullable<Place["ke
   for (let n = 0; n < 40; n++) {
     if (n) await new Promise((next) => setTimeout(next, 3000));
     try {
-      const response = await fetch(`${url}/api/open`, { method: "POST", redirect: "error", headers: { Authorization: `Bearer ${setup}`, "Content-Type": "application/json" }, body: "{}" });
+      const response = await reach(url, "/api/open", { method: "POST", headers: { Authorization: `Bearer ${setup}`, "Content-Type": "application/json" }, body: "{}" });
       const body = (await response.json()) as Data;
       if (!body.error) return body as unknown as NonNullable<Place["keys"]>;
       last = String((body.error as Data).message);
@@ -286,7 +287,7 @@ export async function rewind(folder: string, options: { to?: string; back: boole
   const ask = async (body: Data): Promise<Data> => {
     const until = Date.now() + Number(process.env.OBANTO_PATIENCE ?? 120_000);
     for (;;) {
-      const answer = await fetch(`${url}/api/rewind`, { method: "POST", redirect: "error", headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) })
+      const answer = await reach(url, "/api/rewind", { method: "POST", headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) })
         .then(async (r) => ({ status: r.status, body: (await r.json()) as Data }), (e: Error) => ({ status: 0, body: { error: { message: e.message } } as Data }));
       if (answer.status === 200) return answer.body;
       if (answer.status === 404) return fail("refused", `${url} runs a version of Obanto that cannot go back yet`, "Bring it up to date first: obanto upgrade");

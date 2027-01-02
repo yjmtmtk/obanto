@@ -2,8 +2,9 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
-import { fail } from "../common/errors.ts";
+import { ObantoError, fail } from "../common/errors.ts";
 import { DAY } from "../common/time.ts";
+import { reach } from "./reach.ts";
 import type { Data } from "../common/types.ts";
 
 /**
@@ -65,7 +66,7 @@ export function loggedIn(url: string | null): { url: string; key: string } | nul
 }
 
 const send = async (url: string, path: string, form: Record<string, string>): Promise<Data> => {
-  const response = await fetch(url + path, { method: "POST", redirect: "error", body: new URLSearchParams(form) }).catch(() => fail("internal", `Cannot reach ${url}`));
+  const response = await reach(url, path, { method: "POST", body: new URLSearchParams(form) }).catch((e) => { throw e instanceof ObantoError ? e : new ObantoError("internal", `Cannot reach ${url}`); });
   return (await response.json().catch(() => fail("invalid", `${url} does not answer like an Obanto workspace`, "Its engine may be older than this one."))) as Data;
 };
 

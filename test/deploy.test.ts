@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ import { cli, owner, preset } from "./helpers.ts";
 import { openLocal } from "../src/hosts/node.ts";
 import { nearOf } from "../src/hosts/near.ts";
 import { call } from "../src/entry/ops.ts";
+import { reach } from "../src/cli/reach.ts";
 
 
 test("a workspace moves from a folder to Cloudflare with one command, and a second one only updates it", async () => {
@@ -18,6 +19,17 @@ test("a workspace moves from a folder to Cloudflare with one command, and a seco
   const calls: string[][] = [];
   const taken = new Set(["mine"]);
   let mf: Miniflare | null = null;
+  // Cloudflare in front of it: some of its machines do not know a new address yet.
+  let asked = 0, strays = 0;
+  const edge = createServer(async (req, res) => {
+    const parts: Buffer[] = [];
+    for await (const part of req) parts.push(part as Buffer);
+    if (asked++ % 2 === 0) return strays++, void res.writeHead(404, { "Content-Type": "text/html; charset=UTF-8" }).end("<!DOCTYPE html><title>Page not found</title>");
+    const { host: _, connection: __, "transfer-encoding": ___, ...headers } = req.headers as Record<string, string>;
+    const reply = await mf!.dispatchFetch(`http://127.0.0.1:${(edge.address() as { port: number }).port}${req.url}`, { method: req.method!, headers, ...(parts.length ? { body: Buffer.concat(parts) } : {}) });
+    res.writeHead(reply.status, Object.fromEntries(reply.headers as unknown as Iterable<[string, string]>)).end(Buffer.from(await reply.arrayBuffer()));
+  });
+  await new Promise<void>((r) => edge.listen(0, "127.0.0.1", r));
   // Stands in for wrangler. Deploying starts the Worker of the written configuration on workerd.
   const control = createServer(async (req, res) => {
     let text = "";
@@ -34,7 +46,8 @@ test("a workspace moves from a folder to Cloudflare with one command, and a seco
         durableObjects: { WORKSPACE: { className: config.durable_objects.bindings[0].class_name, useSQLite: true } }, r2Buckets: [config.r2_buckets[0].binding], bindings: secrets,
       }));
     }
-    answer(0, { url: String(await mf.ready).replace(/\/$/, "") });
+    await mf.ready;
+    answer(0, { url: `http://127.0.0.1:${(edge.address() as { port: number }).port}` });
   });
   await new Promise<void>((r) => control.listen(0, "127.0.0.1", r));
   const stand = join(folder, "wrangler.mjs");
@@ -69,6 +82,9 @@ process.exit(answer.code);`);
     const first = await obanto("deploy");
     assert.equal(first.code, 0, first.text);
     assert.match(first.text, /Your workspace is online/);
+    assert.ok(strays > 2, "some of it met a machine that did not know the address");
+    // From here on everybody knows it.
+    asked = -Infinity;
     const place = JSON.parse(readFileSync(join(workspace, ".obanto", "cloudflare", "place.json"), "utf8"));
     assert.deepEqual([place.name, place.setup, place.moving], ["my-workspace", undefined, undefined]);
     assert.ok(calls.some((c) => c.join(" ").startsWith("r2 bucket create my-workspace-files")));
@@ -112,6 +128,7 @@ process.exit(answer.code);`);
     }
   } finally {
     control.close();
+    edge.close();
     await (mf as Miniflare | null)?.dispose();
     rmSync(folder, { recursive: true, force: true });
   }
@@ -126,4 +143,27 @@ test("the time zone tells where the data is best kept", () => {
   for (const [place, zones] of Object.entries(places)) for (const zone of zones) assert.equal(nearOf(zone), place, zone);
   assert.equal(nearOf("UTC"), null);
   for (const zone of Intl.supportedValuesOf("timeZone")) assert.ok(/^(UTC|Antarctica)/.test(zone) || nearOf(zone), zone);
+});
+
+test("a request that never came to the workspace is asked again, and no other", async () => {
+  const said: [number, Record<string, string>, string][] = [];
+  let asked = 0;
+  const server = createServer((_, res) => { const [status, headers, body] = said[Math.min(asked++, said.length - 1)]!; res.writeHead(status, headers).end(body); });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const html = { "Content-Type": "text/html; charset=UTF-8" }, json = { "Content-Type": "application/json" };
+  const tries = async (...answers: typeof said) => { said.splice(0, said.length, ...answers); asked = 0; const { status } = await reach(url, "/api/find", { method: "POST", body: "{}" }); return [status, asked]; };
+  try {
+    assert.deepEqual(await tries([404, html, "nothing"], [200, json, "{}"]), [200, 2]);
+    // What the workspace itself refuses, and what broke inside it, may have done something.
+    for (const own of [[404, json, "{}"], [404, { ...html, "Obanto-Version": "1" }, ""], [500, html, "broke"], [503, html, ""]] as typeof said) assert.deepEqual(await tries(own), [own[0], 1]);
+    said.splice(0, said.length, [404, html, "nothing"]);
+    await assert.rejects(reach(url, "/health"), /There is no workspace at/);
+  } finally {
+    server.close();
+  }
+  // Whoever asks past it would meet those machines again.
+  const folder = new URL("../src/cli/", import.meta.url);
+  for (const file of [...readdirSync(folder).map((name) => new URL(name, folder)), new URL("../src/cli.ts", import.meta.url)])
+    if (!file.pathname.endsWith("/reach.ts")) assert.doesNotMatch(readFileSync(file, "utf8"), /(?<![\w.])fetch\(/, file.pathname);
 });

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { coerce, content, parseArgs, type Parsed, parseJson, said, split } from "./cli/args.ts";
 import { api, OBANTO, connect, type Connection, far, inTrial, NAMED, type Request_, SELF, theirs } from "./cli/connect.ts";
 import { deploy, rewind } from "./cli/deploy.ts";
+import { reach } from "./cli/reach.ts";
 import { ObantoError, fail } from "./common/errors.ts";
 import { login, logout, redeem, WAIT, workspacesKnown, workspaceUrl } from "./cli/login.ts";
 import { hasLocal, localKeys, openLocal, serve } from "./hosts/node.ts";
@@ -204,7 +205,7 @@ ${out.keys ? `
   Connect an AI       ${out.url}/mcp (claude.ai, ChatGPT and others take this as a connector)${told ? `
   Claude Code         claude, in this folder. .mcp.json now points to the workspace online` : ""}
 
-Next, the owner opens the first link on their own phone (a computer with a screen lock works too) and registers it. It works once, within 7 days.
+Next, the owner opens the first link on their own phone (a computer with a screen lock works too) and registers it. It works once, within 7 days. For the first minute a new address is not known everywhere: if a page says that there is nothing there, load it again.
 What for: from then on the AI asks there before it invites people, makes keys, erases records for good or gives itself more rights, and only a person can say yes. Unlocking the phone is all it takes.
 Others come later. Ask the AI to invite them. Each connects an AI of their own with the code in the invitation, and registers a device once they have something to decide or want notices. Whoever only visits a public site registers nothing.
 The keys are in .obanto/${temporary ? "cloudflare-trial" : "cloudflare"}/place.json, in case you lose the device.` : ""}${out.before ? `
@@ -254,7 +255,7 @@ async function upload({ rest, flags }: Call, workspace: Connection) {
   const path = rest[0] ?? fail("invalid", "A file name is needed");
   const address = said(flags, "link");
   const link = address ? new URL(address) : null;
-  const send: Request_ = link ? (to, init) => fetch(link.origin + to, { ...init, redirect: "error", headers: { ...(init?.headers as Record<string, string>), Authorization: `Bearer ${link.hash.slice(1)}` } }) : workspace.request;
+  const send: Request_ = link ? (to, init) => reach(link.origin, to, { ...init, headers: { ...(init?.headers as Record<string, string>), Authorization: `Bearer ${link.hash.slice(1)}` } }) : workspace.request;
   return print(await sendFile(send, path));
 }
 

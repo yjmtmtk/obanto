@@ -4,6 +4,7 @@ import { onlineAt } from "./deploy.ts";
 import { fail } from "../common/errors.ts";
 import { handle } from "../entry/http.ts";
 import { loggedIn, workspaceUrl } from "./login.ts";
+import { reach } from "./reach.ts";
 import { hasLocal, type LocalWorkspace, localKeys, openLocal } from "../hosts/node.ts";
 import type { Data } from "../common/types.ts";
 import { VERSION } from "../version.ts";
@@ -23,7 +24,7 @@ export type Request_ = (path: string, init?: RequestInit) => Promise<Response>;
 let last: string | null = null;
 export const theirs = () => last;
 export const far = (url: string, key: string): Request_ => async (path, init) => {
-  const response = await fetch(url + path, { ...init, redirect: "error", headers: { ...(init?.headers as Record<string, string>), Authorization: `Bearer ${key}` } });
+  const response = await reach(url, path, { ...init, headers: { ...(init?.headers as Record<string, string>), Authorization: `Bearer ${key}` } });
   last = response.headers.get("Obanto-Version") ?? last;
   return response;
 };

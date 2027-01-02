@@ -4,6 +4,13 @@
 
 `obanto upgrade` shows what is new here and brings Obanto up to date.
 
+## 0.62.1
+
+2027-01-02
+
+- **The first `obanto deploy` to a new address no longer stops halfway** with `Unexpected token '<'`. For about half a minute some machines of Cloudflare do not know a new address and answer in place of the workspace. The command line now tells such an answer from one of the workspace and asks again. This goes for every command, and for `obanto rewind`, which would have said that the workspace is too old.
+- An address where there is no workspace is now called that.
+
 ## 0.62.0
 
 2027-01-02
